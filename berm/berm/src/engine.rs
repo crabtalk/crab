@@ -31,6 +31,16 @@ use wasmtime::{
 /// The export a guest's linear memory is reached through.
 const MEMORY: &str = "memory";
 
+/// Host calls that wait on the network or on another service. While a guest
+/// waits on one, its call holds only the memory it has grown to.
+const WAITS: &[&str] = &[
+    abi::CALL,
+    abi::HTTP_FETCH,
+    abi::HTTP_FETCH_ROTATING,
+    abi::HTTP_FETCH_ALL,
+    abi::HTTP_FETCH_ALL_LITERAL_BODY,
+];
+
 /// How often the engine's epoch advances, and so how often a running guest's
 /// deadline and CPU time are checked.
 const TICK: Duration = Duration::from_millis(100);
@@ -265,6 +275,8 @@ impl Image {
                             Door::Builtin(call) => call(&mut caller, ptr, len),
                             Door::Hosted(call) => match syscall::request(&mut caller, ptr, len) {
                                 Ok((at, request)) => {
+                                    let (waits, deadline) =
+                                        (WAITS.contains(&syscall.as_ref()), at.deadline);
                                     let deck = caller.data().tape.clone();
                                     let asked = deck.as_ref().map(|_| tape::asked(&request));
                                     let replayed =
@@ -277,12 +289,33 @@ impl Image {
                                             let through = deck
                                                 .is_some_and(|deck| deck.lock().through(&syscall));
                                             if through {
+                                                if waits {
+                                                    caller.data_mut().held.wait();
+                                                }
                                                 let _ = call(at, request).await;
+                                                if waits
+                                                    && let Err(error) = caller
+                                                        .data_mut()
+                                                        .held
+                                                        .resume(deadline)
+                                                        .await
+                                                {
+                                                    return Err(error).to_wasmtime_result();
+                                                }
                                             }
                                             Ok(syscall::stage(&mut caller, answer.reply()))
                                         }
                                         None => {
+                                            if waits {
+                                                caller.data_mut().held.wait();
+                                            }
                                             let reply = call(at, request).await;
+                                            if waits
+                                                && let Err(error) =
+                                                    caller.data_mut().held.resume(deadline).await
+                                            {
+                                                return Err(error).to_wasmtime_result();
+                                            }
                                             if let Some((deck, asked)) = deck.zip(asked) {
                                                 deck.lock().record(
                                                     &syscall,

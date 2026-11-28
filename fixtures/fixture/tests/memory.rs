@@ -5,7 +5,7 @@ use anyhow::Result;
 use berm_api::{Budget, Meter, Output};
 use berm_build::fixture;
 use berm_host::{Denied, test::TestHost};
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 /// A page of linear memory.
 const PAGE: u64 = 64 << 10;
@@ -220,5 +220,33 @@ async fn a_call_cannot_raise_its_memory_or_lower_it_below_what_it_holds() -> Res
             .await?;
         assert!(matches!(ran.result, Output::Failed(_)), "{:?}", ran.result);
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_call_waiting_on_a_fetch_holds_only_the_memory_it_grew_to() -> Result<()> {
+    const URL: &str = "http://127.0.0.1/slow";
+    const WAIT: Duration = Duration::from_millis(300);
+    let host = TestHost::open(0).await?;
+    host.deploy("fixture", &fixture::image("berm-fixture")?)
+        .await?;
+    host.arrange_after("GET", URL, 200, "slow", WAIT);
+    let meter = host
+        .call(
+            "fixture",
+            "fetch",
+            format!(r#"{{"url":"{URL}"}}"#).as_bytes(),
+        )
+        .await?
+        .meter;
+    // Held is in MiB-microseconds: the wait at what the guest grew to, never
+    // at its budget.
+    let wait = WAIT.as_micros() as f64;
+    let grown = meter.memory as f64 / (1 << 20) as f64;
+    let budget = (berm_host::Config::default().budget.memory >> 20) as f64;
+    assert!(grown < budget, "{meter:?}");
+    assert!(meter.held as f64 >= grown * wait * 0.9, "{meter:?}");
+    let held = meter.held as f64;
+    assert!(held < (grown + budget) / 2.0 * wait, "{meter:?}");
     Ok(())
 }

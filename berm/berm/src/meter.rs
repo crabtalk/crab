@@ -17,6 +17,7 @@ use std::{
     },
     time::Instant,
 };
+use tokio::sync::Notify;
 use wasmtime::ToWasmtimeResult;
 
 /// Meters by service and the tool of it that ran.
@@ -71,6 +72,8 @@ pub struct Pool {
     loaded: AtomicU64,
     running: AtomicU64,
     pub(crate) codes: Mutex<Vec<Weak<Code>>>,
+    /// Woken whenever an invocation gives memory back.
+    freed: Notify,
 }
 
 /// Retained code and running guests exceed a scope's memory allowance.
@@ -167,6 +170,12 @@ impl Pool {
         }
     }
 
+    /// Give `bytes` of an invocation's back, waking those waiting for room.
+    pub(crate) fn release(&self, bytes: u64) {
+        self.running.fetch_sub(bytes, Ordering::Relaxed);
+        self.freed.notify_waiters();
+    }
+
     /// Take `bytes` more for an invocation, refused past its limit.
     pub(crate) fn grow(&self, bytes: u64) -> Result<()> {
         let running = self.running.fetch_add(bytes, Ordering::Relaxed) + bytes;
@@ -201,6 +210,9 @@ pub(crate) struct Held {
     since: Instant,
     /// Byte-microseconds of budget held before `since`.
     spent: u128,
+    /// The budget it gave back to wait on a host call, taken again before it
+    /// runs.
+    waiting: Option<u64>,
 }
 
 impl Held {
@@ -224,6 +236,7 @@ impl Held {
             budget,
             since: Instant::now(),
             spent: 0,
+            waiting: None,
         })
     }
 
@@ -242,13 +255,55 @@ impl Held {
                 self.memory
             )));
         }
+        self.set(budget);
+        Ok(())
+    }
+
+    /// Hold only the memory it has grown to while it waits on a host call: a
+    /// suspended guest cannot grow. [`Self::resume`] takes the rest back.
+    pub(crate) fn wait(&mut self) {
+        if self.waiting.is_none() {
+            self.waiting = Some(self.budget);
+            self.set(self.memory.min(self.budget));
+        }
+    }
+
+    /// Take back the budget it gave up in [`Self::wait`] before it runs again,
+    /// waiting for room in its reserve until `deadline`.
+    pub(crate) async fn resume(&mut self, deadline: Instant) -> Result<()> {
+        let Some(budget) = self.waiting.take() else {
+            return Ok(());
+        };
+        let more = budget - self.budget;
+        loop {
+            let freed = self.reserve.freed.notified();
+            tokio::pin!(freed);
+            freed.as_mut().enable();
+            if self.reserve.grow(more).is_ok() {
+                break;
+            }
+            if tokio::time::timeout_at(deadline.into(), freed)
+                .await
+                .is_err()
+            {
+                let busy = Busy::Memory;
+                return Err(anyhow::Error::new(Refused(busy.message().to_owned()))
+                    .context(Failure::from(busy)));
+            }
+        }
         self.spent = self.held_until_now();
         self.since = Instant::now();
-        self.reserve
-            .running
-            .fetch_sub(self.budget - budget, Ordering::Relaxed);
         self.budget = budget;
         Ok(())
+    }
+
+    /// Hold `budget` from now on, at most what it holds, giving the rest of
+    /// its reservation back.
+    fn set(&mut self, budget: u64) {
+        self.spent = self.held_until_now();
+        self.since = Instant::now();
+        self.reserve.release(self.budget - budget);
+        self.budget = budget;
     }
 
     /// Its budget held over its wall-clock time so far, each budget for as
@@ -264,9 +319,7 @@ impl Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
-        self.reserve
-            .running
-            .fetch_sub(self.budget, Ordering::Relaxed);
+        self.reserve.release(self.budget);
         self.running.calls.fetch_sub(1, Ordering::Relaxed);
         self.running
             .memory

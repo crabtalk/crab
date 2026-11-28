@@ -221,6 +221,19 @@ impl TestHost {
 
     /// Answer `method` on `url` with `status` and `body`, from now on.
     pub fn arrange(&self, method: &str, url: &str, status: u16, body: impl Into<Vec<u8>>) {
+        self.arrange_after(method, url, status, body, Duration::ZERO);
+    }
+
+    /// Answer `method` on `url` with `status` and `body` after `delay`, from
+    /// now on.
+    pub fn arrange_after(
+        &self,
+        method: &str,
+        url: &str,
+        status: u16,
+        body: impl Into<Vec<u8>>,
+        delay: Duration,
+    ) {
         self.fetch.respond(
             method,
             url,
@@ -229,7 +242,7 @@ impl TestHost {
                 headers: Vec::new(),
                 body: body.into(),
             },
-            Duration::ZERO,
+            delay,
         );
     }
 
