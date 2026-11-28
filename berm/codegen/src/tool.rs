@@ -23,6 +23,8 @@ pub(crate) struct Options {
     webhook: Option<berm_api::webhook::Scheme>,
     events: Option<String>,
     request: bool,
+    /// `socket`.
+    socket: bool,
 }
 
 impl Options {
@@ -65,6 +67,7 @@ impl Options {
         let flag = match &meta.path {
             path if path.is_ident("query") => &mut self.query,
             path if path.is_ident("cron") => &mut self.cron,
+            path if path.is_ident("socket") => &mut self.socket,
             _ => return self.declaration.parse(meta, false),
         };
         *flag = true;
@@ -167,6 +170,7 @@ impl Tool {
             options.webhook.is_some(),
             options.events.is_some(),
             options.request,
+            options.socket,
         ]
         .into_iter()
         .filter(|set| *set)
@@ -175,7 +179,19 @@ impl Tool {
         {
             return Err(syn::Error::new_spanned(
                 ident,
-                "a tool is at most one of `cron`, `webhook`, `events` and `request`",
+                "a tool is at most one of `cron`, `webhook`, `events`, `request` and `socket`",
+            ));
+        }
+        if options.socket && options.query {
+            return Err(syn::Error::new_spanned(
+                ident,
+                "a socket tool is not a query: its events may write",
+            ));
+        }
+        if options.socket && params.len() != 1 {
+            return Err(syn::Error::new_spanned(
+                &function.sig.inputs,
+                "a socket tool takes one parameter, its `berm_lang::socket::Event`",
             ));
         }
         if options.cron && !params.is_empty() {
@@ -198,6 +214,7 @@ impl Tool {
         validation.insert("description".into(), serde_json::json!(description));
         validation.insert("parameters".into(), serde_json::json!({"type":"object"}));
         validation.insert("cron".into(), serde_json::json!(options.cron));
+        validation.insert("socket".into(), serde_json::json!(options.socket));
         if let Some(scheme) = options.webhook {
             validation.insert("webhook".into(), serde_json::json!(scheme));
         }
@@ -276,6 +293,7 @@ impl Tool {
             (options.request, "request"),
             (self.deprecated, "deprecated"),
             (options.cron, "cron"),
+            (options.socket, "socket"),
         ] {
             if set {
                 out.text(&format!(r#","{key}":true"#));

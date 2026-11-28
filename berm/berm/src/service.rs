@@ -388,6 +388,7 @@ impl Service {
                 Client::default(),
                 1,
                 true,
+                true,
                 deadline,
                 chain::next().into(),
                 Arc::new(Journal::default()),
@@ -429,13 +430,16 @@ impl Service {
             Arc::default(),
             chain::next(),
             Taping::Off,
+            true,
         )
         .await
     }
 
     /// [`Service::call`] on behalf of `user` and `client`, which every call in
     /// the chain reads off its [`Callsite`], metered in `meters`. `chain`, from
-    /// [`chain::next`], is the chain's [`Callsite::chain`].
+    /// [`chain::next`], is the chain's [`Callsite::chain`]. `run` is whether it
+    /// counts a run: an event on a WebSocket connection after its opening does
+    /// not.
     #[allow(clippy::too_many_arguments)]
     pub async fn call_as(
         &self,
@@ -448,6 +452,7 @@ impl Service {
         meters: Arc<Meters>,
         chain: impl Into<chain::Id>,
         taping: Taping,
+        run: bool,
     ) -> Result<Outcome> {
         let journal = Arc::new(Journal::default());
         let Ended { result, denied } = self
@@ -460,6 +465,7 @@ impl Service {
                 client,
                 1,
                 false,
+                run,
                 Instant::now() + self.deadline,
                 chain.into(),
                 journal.clone(),
@@ -511,6 +517,7 @@ impl Service {
                 client,
                 depth,
                 query,
+                true,
                 deadline,
                 chain::next().into(),
                 journal.clone(),
@@ -547,6 +554,7 @@ impl Service {
         client: Client,
         depth: u32,
         query: bool,
+        run: bool,
         deadline: Instant,
         chain: chain::Id,
         journal: Arc<Journal>,
@@ -641,7 +649,7 @@ impl Service {
             database: Arc::default(),
         };
         at.meter(Meter {
-            runs: u64::from(depth == 1 && !control),
+            runs: u64::from(run && depth == 1 && !control),
             calls: 1,
             ..Meter::default()
         });

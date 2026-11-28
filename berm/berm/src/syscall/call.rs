@@ -266,6 +266,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                         at.client.clone(),
                         at.depth + 1,
                         at.query,
+                        true,
                         at.deadline,
                         at.chain.into(),
                         at.journal.clone(),

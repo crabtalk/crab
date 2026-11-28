@@ -83,6 +83,7 @@ async fn time_asleep_inside_a_host_call_is_not_charged_as_cpu() -> Result<()> {
             meters.clone(),
             chain::next(),
             Taping::Off,
+            true,
         )
         .await?;
     assert_eq!(called.result, Output::Done(r#""unset""#.into()));

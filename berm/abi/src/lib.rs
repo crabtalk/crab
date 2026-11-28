@@ -124,6 +124,20 @@ macro_rules! host_calls {
             /// undergo secret substitution. The request and reply framing are unchanged.
             HTTP_FETCH_ALL_LITERAL_BODY = "berm.http.fetch_all.literal_body";
 
+            /// Send one text message to WebSocket connections of this service.
+            /// `(ptr, len) -> staged length`
+            ///
+            /// Request fields are the message, then each connection's ID; the reply is
+            /// empty. A connection that closed is skipped; one another service holds is
+            /// refused.
+            SOCKET_SEND = "berm.socket.send";
+
+            /// Close one WebSocket connection of this service. `(ptr, len) -> staged length`
+            ///
+            /// Request fields are the connection's ID and the close code as decimal text;
+            /// the reply is empty. Closing one that closed already succeeds.
+            SOCKET_CLOSE = "berm.socket.close";
+
             /// Emit one log. `(ptr, len) -> staged length`
             ///
             /// Request fields are the data, then each topic, all UTF-8; the reply is

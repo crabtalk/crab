@@ -218,6 +218,7 @@ impl<E: Env> Host<E> {
                         &wake.tool,
                         wake.args.clone().into_bytes(),
                         Taping::Record(recorder.clone()),
+                        true,
                     ),
                 )
                 .await;

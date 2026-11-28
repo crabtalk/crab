@@ -13,7 +13,7 @@ categories = ["wasm", "virtualization"]
 semver.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 anyhow.workspace = true
-axum.workspace = true
+axum = { workspace = true, features = ["ws"] }
 berm = { workspace = true, features = ["sqlite"] }
 berm-api = { workspace = true, features = ["rusqlite"] }
 berm-abi.workspace = true

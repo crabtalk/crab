@@ -673,6 +673,7 @@ impl<E: Env> Host<E> {
                 &tool,
                 event,
                 Taping::Record(recorder.clone()),
+                true,
             )
             .await;
         let outcome = match &invoked {

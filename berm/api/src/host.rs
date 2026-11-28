@@ -895,8 +895,9 @@ pub struct Metered {
     pub cpu: u64,
     /// The largest linear memory one of them reached, in bytes.
     pub memory: u64,
-    /// Their budgets of memory, each held from its start to its return,
-    /// waiting included, in MiB-microseconds.
+    /// Their budgets of memory, each held from its start to its return, in
+    /// MiB-microseconds. While one waits on a fetch or another service, it
+    /// holds only the memory it has grown to.
     #[serde(default)]
     pub held: u64,
     /// Rows read and written in the service's database and state.

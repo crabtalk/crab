@@ -31,6 +31,7 @@ impl<E: Env> Host<E> {
             tool,
             args,
             Taping::Off,
+            true,
         )
         .await
     }
@@ -38,7 +39,7 @@ impl<E: Env> Host<E> {
     /// Run `tool` on `service` as the first link of a chain, as call `call`,
     /// and commit what it wrote. A writing call into a service with a database
     /// commits that database when it returns. What the chain emits is kept
-    /// beside `call` whatever it returns.
+    /// beside `call` whatever it returns. `run` is whether it counts a run.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn invoke(
         &self,
@@ -51,6 +52,7 @@ impl<E: Env> Host<E> {
         tool: &str,
         args: Vec<u8>,
         taping: Taping,
+        run: bool,
     ) -> Result<Invoked> {
         let meters = Arc::new(Meters::default());
         let outcome = deployed
@@ -64,6 +66,7 @@ impl<E: Env> Host<E> {
                 meters.clone(),
                 chain::Id::recorded(call),
                 taping,
+                run,
             )
             .await;
         let nested = self.calls.take_nested(call);

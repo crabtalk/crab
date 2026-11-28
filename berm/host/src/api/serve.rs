@@ -1,11 +1,19 @@
 //! The routes a host serves for one service, and for one scope, for a daemon
 //! to nest under the paths it names them by.
 
-use crate::{Called, CalledOutcome, Denied, env::Env, host::Host};
+use crate::{
+    Called, CalledOutcome, Denied,
+    env::Env,
+    host::Host,
+    socket::{self, Frame, Socket},
+};
 use axum::{
     Extension, Json, Router,
     body::{Body, Bytes},
-    extract::{Path, Query, State},
+    extract::{
+        Path, Query, State,
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+    },
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{AppendHeaders, IntoResponse, Response},
     routing::{get, post, put},
@@ -69,6 +77,7 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
             post(call::<E>).get(query::<E>).patch(update::<E>),
         )
         .route("/tools/{tool}/webhook", post(webhook::<E>))
+        .route("/sockets/{tool}", get(socket::<E>))
         .route("/vars", get(vars::<E>))
         .route("/vars/{var}", put(var::<E>))
         .with_state(host)
@@ -347,6 +356,67 @@ async fn webhook<E: Env>(
 ) -> Result<StatusCode, Denied> {
     host.webhook(&service, &tool, event.to_vec()).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Open a WebSocket connection on a socket tool, as the request's caller. The
+/// tool takes the `open` event before the upgrade, so a refusal answers the
+/// request itself.
+async fn socket<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    caller: Option<Extension<Caller>>,
+    Path(Tool { tool }): Path<Tool>,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Result<Response, Denied> {
+    let caller = caller.map(|Extension(caller)| caller);
+    let socket = host.open_socket(&service, &tool, caller, headers).await?;
+    Ok(upgrade.on_upgrade(move |client| bridge(host, socket, client)))
+}
+
+/// Carry frames between `client` and `socket` until either end closes, then
+/// hand its tool the `close` event. A refused message closes the connection.
+async fn bridge<E: Env>(host: Host<E>, mut socket: Socket, mut client: WebSocket) {
+    let code = loop {
+        tokio::select! {
+            frame = socket.frames.recv() => match frame {
+                Some(Frame::Text(text)) => {
+                    if client.send(Message::Text(text.into())).await.is_err() {
+                        break socket::ABNORMAL;
+                    }
+                }
+                Some(Frame::Close(code)) => {
+                    let _ = client
+                        .send(Message::Close(Some(CloseFrame { code, reason: "".into() })))
+                        .await;
+                    break code;
+                }
+                None => break socket::ABNORMAL,
+            },
+            message = client.recv() => match message {
+                Some(Ok(Message::Text(text))) => {
+                    if let Err(denied) = host.socket_message(&socket.id, text.to_string()).await {
+                        let code = if denied.status.is_client_error() { 1008 } else { 1011 };
+                        let reason = denied.message.chars().take(120).collect::<String>();
+                        let _ = client
+                            .send(Message::Close(Some(CloseFrame { code, reason: reason.into() })))
+                            .await;
+                        break code;
+                    }
+                }
+                Some(Ok(Message::Binary(_))) => {
+                    let _ = client
+                        .send(Message::Close(Some(CloseFrame { code: 1003, reason: "text messages only".into() })))
+                        .await;
+                    break 1003;
+                }
+                Some(Ok(Message::Close(frame))) => break frame.map_or(1005, |frame| frame.code),
+                Some(Ok(_)) => {}
+                Some(Err(_)) | None => break socket::ABNORMAL,
+            },
+        }
+    };
+    host.close_socket(&socket.id, code).await;
 }
 
 /// Set or clear a deprecated tool's sunset.

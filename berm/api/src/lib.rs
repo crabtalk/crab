@@ -360,6 +360,10 @@ pub struct ToolSpec {
     /// Called with a body verified using this tool's signature scheme.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook: Option<webhook::Scheme>,
+    /// Takes the events of the WebSocket connections opened on it, and no
+    /// calls.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub socket: bool,
 }
 
 impl ToolSpec {

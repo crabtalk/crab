@@ -74,6 +74,7 @@ pub fn tape(from: &Client, service: &str, id: u64, build: Option<&Path>) -> Resu
                 tape,
                 through: vec![abi::EMIT.to_owned()],
             },
+            true,
         ),
     );
     match replayed {
