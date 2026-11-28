@@ -260,6 +260,23 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
         }
     }
 
+    let response = client
+        .router
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/services/{}/fixture/skills/fixture-guide/references/notes.md",
+                crabtalk_sdk::client::LOCAL
+            ))
+            .header("host", "localhost")
+            .header(host::CALLER, alice)
+            .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let notes = body::to_bytes(response.into_body(), 1 << 20).await?;
+    assert_eq!(&notes[..], b"Echo answers what it was sent.\n");
+
     let (_, _, listed) = client
         .post(
             json!({"jsonrpc": "2.0", "id": 5, "method": skill::LIST}),

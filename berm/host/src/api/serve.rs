@@ -103,9 +103,16 @@ async fn idl<E: Env>(
 async fn skill_file<E: Env>(
     State(host): State<Host<E>>,
     Extension(Named(service)): Extension<Named>,
-    Path((skill, path)): Path<(String, String)>,
+    Path(SkillFile { skill, path }): Path<SkillFile>,
 ) -> Result<Vec<u8>, Denied> {
     host.skill_file(&service, &skill, &path)
+}
+
+/// The skill file a path names, among the daemon's own path parameters.
+#[derive(Deserialize)]
+struct SkillFile {
+    skill: String,
+    path: String,
 }
 
 /// How the service runs, for its owners.
