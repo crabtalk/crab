@@ -222,6 +222,7 @@ fn tools<'a>(
             let mut marks: Vec<String> = [
                 (tool.query, "query"),
                 (tool.cron, "cron"),
+                (tool.socket, "socket"),
                 (tool.deprecated, "deprecated"),
             ]
             .into_iter()

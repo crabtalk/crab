@@ -447,8 +447,12 @@ impl ToolSpec {
         }
     }
 
-    /// Access for an outside caller; excludes service-to-service calls.
+    /// Access for an outside caller; excludes service-to-service calls. A
+    /// socket tool takes no calls.
     pub fn callable_by(&self, caller: Option<&host::Caller>) -> bool {
+        if self.socket {
+            return false;
+        }
         match self.access() {
             Some(Access::Anonymous) => true,
             Some(Access::Public | Access::Accounts) => !caller.is_none_or(host::Caller::anonymous),
