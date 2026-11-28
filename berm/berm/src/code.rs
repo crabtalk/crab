@@ -10,7 +10,7 @@ use lru::LruCache;
 use parking_lot::Mutex;
 use std::{
     fs,
-    io::Write,
+    io::{Read, Seek, SeekFrom, Write},
     ptr,
     sync::{
         Arc, Weak,
@@ -194,6 +194,16 @@ impl Source {
             source.engine.code.insert(source.id, image);
         }
         Ok(source)
+    }
+
+    /// `len` bytes of the staged image from `at`.
+    pub(crate) fn read(&self, at: u64, len: usize) -> Result<Vec<u8>> {
+        let mut file = fs::File::open(self.file.path()).context("reading a deployed image")?;
+        file.seek(SeekFrom::Start(at))?;
+        let mut bytes = vec![0; len];
+        file.read_exact(&mut bytes)
+            .context("reading a deployed image")?;
+        Ok(bytes)
     }
 
     fn track(&self, mut image: Image) -> Arc<Image> {

@@ -43,6 +43,8 @@ pub struct Service {
     /// sha256 of the image; different bytes deployed under one name differ here.
     pub digest: String,
     image: Arc<Source>,
+    /// Where its image's [`abi::SKILLS_SECTION`] data starts.
+    skills: usize,
     reserve: Arc<Pool>,
     /// Image length plus compiled image range recorded at deployment.
     pub bytes: u64,
@@ -112,27 +114,34 @@ impl Service {
 
         let manifest = Manifest::try_from(image)?;
         let mut tools = BTreeMap::new();
+        let mut skills = 0;
         for payload in Parser::new(0).parse_all(image) {
-            if let Payload::ExportSection(exports) = payload? {
-                for export in exports {
-                    let export = export?;
-                    if export.kind != ExternalKind::Func {
-                        continue;
-                    }
-                    let Some(name) = export.name.strip_prefix(abi::TOOL_PREFIX) else {
-                        continue;
-                    };
-                    let spec = manifest.tools.iter().find(|spec| spec.name == name);
-                    tools.insert(
-                        name.to_owned(),
-                        Tool {
-                            query: spec.is_some_and(|spec| spec.query),
-                            budget: spec
-                                .and_then(|spec| spec.budget)
-                                .map_or(engine.budget, |limits| limits.over(engine.budget)),
-                        },
-                    );
+            let exports = match payload? {
+                Payload::ExportSection(exports) => exports,
+                Payload::CustomSection(section) if section.name() == abi::SKILLS_SECTION => {
+                    skills = section.data_offset();
+                    continue;
                 }
+                _ => continue,
+            };
+            for export in exports {
+                let export = export?;
+                if export.kind != ExternalKind::Func {
+                    continue;
+                }
+                let Some(name) = export.name.strip_prefix(abi::TOOL_PREFIX) else {
+                    continue;
+                };
+                let spec = manifest.tools.iter().find(|spec| spec.name == name);
+                tools.insert(
+                    name.to_owned(),
+                    Tool {
+                        query: spec.is_some_and(|spec| spec.query),
+                        budget: spec
+                            .and_then(|spec| spec.budget)
+                            .map_or(engine.budget, |limits| limits.over(engine.budget)),
+                    },
+                );
             }
         }
         if tools.is_empty() && manifest.workflows.is_empty() {
@@ -211,6 +220,7 @@ impl Service {
             digest: digest::hex(image),
             storage_id: Default::default(),
             image: source,
+            skills,
             reserve: engine.reserve.clone(),
             bytes,
             deps: Arc::new(manifest.deps.clone()),
@@ -225,6 +235,16 @@ impl Service {
             pool,
             deadline: engine.deadline,
         })
+    }
+
+    /// The bytes of its skill `skill`'s file `path`, read from its staged
+    /// image; `None` for a file it carries none of.
+    pub fn skill_file(&self, skill: &str, path: &str) -> Result<Option<Vec<u8>>> {
+        let Some(range) = berm_api::skill::range(&self.manifest.skills, skill, path) else {
+            return Ok(None);
+        };
+        let at = (self.skills + range.start) as u64;
+        self.image.read(at, range.len()).map(Some)
     }
 
     /// What one invocation of `tool` is held to; `None` for a tool it does
@@ -326,6 +346,7 @@ impl Service {
             repository,
             readme,
             logo,
+            skills,
             tools,
             workflows,
         } = &self.manifest;
@@ -337,6 +358,7 @@ impl Service {
             repository: repository.clone(),
             readme: readme.clone(),
             logo: logo.clone(),
+            skills: skills.clone(),
             digest: self.digest.clone(),
             tools: tools
                 .iter()

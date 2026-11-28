@@ -54,6 +54,7 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
     Router::new()
         .route("/", get(listing::<E>))
         .route("/idl", get(idl::<E>))
+        .route("/skills/{skill}/{*path}", get(skill_file::<E>))
         .route(host::EXPORT, get(export::<E>))
         .route("/runtime", get(runtime::<E>))
         .route("/terms", get(terms::<E>))
@@ -96,6 +97,15 @@ async fn idl<E: Env>(
     Extension(Named(service)): Extension<Named>,
 ) -> Result<Json<Service>, Denied> {
     Ok(Json(host.idl(&service)?))
+}
+
+/// One file of one of the service's skills, as its image holds it.
+async fn skill_file<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    Path((skill, path)): Path<(String, String)>,
+) -> Result<Vec<u8>, Denied> {
+    host.skill_file(&service, &skill, &path)
 }
 
 /// How the service runs, for its owners.

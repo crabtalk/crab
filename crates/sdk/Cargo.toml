@@ -20,6 +20,10 @@ serde_json = { workspace = true, features = ["std"] }
 toml = { workspace = true, features = ["preserve_order"] }
 utoipa = { workspace = true, optional = true }
 
+[build-dependencies]
+berm-api.workspace = true
+serde_json = { workspace = true, features = ["std"] }
+
 [features]
 client = ["dep:reqwest", "dep:tokio"]
 utoipa = ["dep:utoipa", "berm-api/utoipa"]

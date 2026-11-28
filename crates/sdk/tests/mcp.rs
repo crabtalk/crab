@@ -30,3 +30,37 @@ fn discovery_does_not_return_schemas_and_query_refuses_writes() {
     tool.query = true;
     assert!(Action::Query.check_tool(&tool).is_ok());
 }
+
+#[test]
+fn crab_uris_name_a_readme_or_a_skill_file_by_the_hosts_address_shape() {
+    use crabtalk_sdk::mcp::Resource;
+    for (uri, segments, expected) in [
+        ("crab://acme/svc", 2, Some(Resource::Readme("acme/svc"))),
+        ("crab://svc", 1, Some(Resource::Readme("svc"))),
+        (
+            "crab://acme/skills/skills/guide/references/a.md",
+            2,
+            Some(Resource::Skill {
+                service: "acme/skills",
+                skill: "guide",
+                path: "references/a.md",
+            }),
+        ),
+        (
+            "crab://svc/skills/guide/SKILL.md",
+            1,
+            Some(Resource::Skill {
+                service: "svc",
+                skill: "guide",
+                path: "SKILL.md",
+            }),
+        ),
+        ("crab://svc", 2, None),
+        ("crab://acme/svc/other/guide/SKILL.md", 2, None),
+        ("crab://acme/svc/skills/guide", 2, None),
+        ("crab://acme//skills/guide/SKILL.md", 2, None),
+        ("skill://guide/SKILL.md", 1, None),
+    ] {
+        assert_eq!(Resource::parse(uri, segments), expected, "{uri}");
+    }
+}

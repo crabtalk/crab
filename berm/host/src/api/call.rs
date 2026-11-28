@@ -42,6 +42,14 @@ impl<E: Env> Host<E> {
         Ok(deployed.idl(host::split(service).1))
     }
 
+    /// The bytes of `service`'s skill `skill`'s file `path`.
+    pub fn skill_file(&self, service: &str, skill: &str, path: &str) -> Result<Vec<u8>, Denied> {
+        self.deployed(service)?
+            .skill_file(skill, path)
+            .map_err(|e| deny(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
+            .ok_or_else(|| deny(StatusCode::NOT_FOUND, "no such skill file"))
+    }
+
     /// `service` as anyone it is visible to sees it.
     pub async fn listing(&self, service: &str) -> Result<Listing, Denied> {
         let idl = self.idl(service)?;

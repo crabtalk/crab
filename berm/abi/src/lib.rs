@@ -47,6 +47,10 @@ pub const SERVICE_SECTION: &str = ".berm.service";
 /// by name.
 pub const KITS_SECTION: &str = ".berm.kits";
 
+/// The section the build appends for the service's skills: every file's bytes
+/// back to back, in the order the service record's `skills` lists them.
+pub const SKILLS_SECTION: &str = ".berm.skills";
+
 /// Set on a staged length when the bytes are an error message. A length never
 /// reaches this bit on its own.
 pub const ERROR: u64 = 1 << 63;

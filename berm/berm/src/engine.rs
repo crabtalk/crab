@@ -340,7 +340,12 @@ impl Image {
         }
 
         let compiled = module.image_range();
-        let bytes = image.len() as u64 + (compiled.end as usize - compiled.start as usize) as u64;
+        // Skill files are read from the staged image, never loaded.
+        let skills = berm_api::Image(image)
+            .section(abi::SKILLS_SECTION)?
+            .map_or(0, <[u8]>::len);
+        let bytes = (image.len() - skills) as u64
+            + (compiled.end as usize - compiled.start as usize) as u64;
         let image = Self {
             exports: module
                 .exports()

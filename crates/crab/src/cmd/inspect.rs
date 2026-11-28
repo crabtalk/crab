@@ -68,6 +68,7 @@ pub fn directory(dir: &Path, packages: &[String], json: bool) -> Result<()> {
                 repository: manifest.repository.clone(),
                 readme: manifest.readme.clone(),
                 logo: manifest.logo.clone(),
+                skills: manifest.skills.clone(),
                 digest: digest::prefixed(&digest::hex(&bytes)),
                 tools: manifest.tools.clone(),
                 workflows: manifest
@@ -119,6 +120,9 @@ pub fn show(
         for line in service.readme.lines() {
             println!("  {line}");
         }
+    }
+    for skill in &service.skills {
+        println!("  skill {}: {}", skill.name, skill.description());
     }
     if workflows.is_empty() {
         for workflow in &service.workflows {

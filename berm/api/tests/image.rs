@@ -39,6 +39,7 @@ fn service_record() -> Vec<u8> {
         repository: String::new(),
         readme: String::new(),
         logo: None,
+        skills: Vec::new(),
         buffer: 1024,
         deps: Deps {
             secrets: vec!["own".to_owned()],

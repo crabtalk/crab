@@ -29,6 +29,7 @@ pub mod project;
 pub mod reference;
 pub mod schedule;
 pub mod schema;
+pub mod skill;
 #[cfg(feature = "rusqlite")]
 mod sql;
 pub mod storage;
@@ -76,6 +77,10 @@ pub struct Service {
     pub readme: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<Logo>,
+    /// The skills it carries, by name; each file's bytes are its host's to
+    /// serve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<skill::Skill>,
     /// sha256 of the image.
     pub digest: String,
     /// Its public tools.

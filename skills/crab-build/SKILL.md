@@ -18,6 +18,7 @@ Browse agent services in `services/agents/` and website tools in `services/web/`
 - `crab build` builds its image and prints the path. A bare `cargo build` writes an image a host refuses. `crab build` installs missing Rust build tools through the official rustup installer and adds the `wasm32-unknown-unknown` target; no manual toolchain setup is required.
 - A service with standard-library dependencies enables `berm-lang = { workspace = true, features = ["std"] }` and omits `#![no_std]`. Default guest builds remain `no_std`.
 - Host calls are discovered from the final Wasm imports. Configure direct fetch destinations outside your credentials under `[http]` with `fetch = ["api.example.com"]`; missing or empty lists add no hosts. Library destinations merge into the service.
+- Skills for the service's callers go in `skills/` beside `crab.toml`, one directory per skill holding a `SKILL.md` with `name` (the directory's name) and `description` frontmatter; `[image] skills` names another directory. The build embeds them and refuses a skill of more than 512 files or 16 MiB.
 - A setting whoever deploys a copy chooses, such as the keywords a monitor watches, is a var: declared under `[vars]` in `crab.toml` with a `default` and a `description`, read with `berm_lang::var("name")`. A secret is never a var.
 - `http::Request::new(method, url, headers, body).rotating().send()` opts one request into hosted rotating egress. Declare the destination under `[http] fetch`. Local `crab dev` fetches directly and logs a warning.
 

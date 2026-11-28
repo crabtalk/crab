@@ -15,10 +15,11 @@ use crate::{
     toolchain::Toolchain,
 };
 use anyhow::{Context, Result, bail};
-use berm_abi::{KITS_SECTION, SERVICE_SECTION};
+use berm_abi::{KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION};
 use berm_api::{
     Database, Image, Kit, Manifest, Migration, ServiceRecord,
     project::{self, Project},
+    skill::Skills,
 };
 use std::{
     fs,
@@ -65,6 +66,11 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
             service.name
         );
     }
+    let skills = project
+        .skills(service.manifest_path.dir())
+        .map(|dir| Skills::read(&dir))
+        .transpose()?
+        .unwrap_or_default();
     let mut record = ServiceRecord {
         public: project.image.as_ref().is_some_and(|image| image.public),
         deploy: project.image.as_ref().is_some_and(|image| image.deploy),
@@ -83,6 +89,7 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
             None => String::new(),
         },
         logo: project.image.as_ref().and_then(|image| image.logo.clone()),
+        skills: skills.index,
         buffer: project.buffer(),
         deps: project.deps(),
         database: project
@@ -135,6 +142,10 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
         .unwrap_or_default();
 
     project.check_credentials(&kits)?;
+    let bytes = match skills.content.is_empty() {
+        true => bytes,
+        false => Image(&bytes).with_section(SKILLS_SECTION, &skills.content)?,
+    };
     let bare = Image(&bytes).with_section(SERVICE_SECTION, &serde_json::to_vec(&record)?)?;
     let bare = Image(&bare).with_section(KITS_SECTION, &serde_json::to_vec(&kits)?)?;
     let declared = Manifest::try_from(bare.as_slice())
