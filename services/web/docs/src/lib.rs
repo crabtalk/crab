@@ -12,8 +12,11 @@ use webpage::{markdown, page::Page, reading::Reading};
 pub mod section;
 pub mod store;
 
-/// One minute, in milliseconds.
-const MINUTE: u64 = 60 * 1000;
+/// One day, in milliseconds.
+const DAY: u64 = 24 * 60 * 60 * 1000;
+
+/// The key of when the crawl under way began.
+const PASS: &str = "pass";
 
 /// The kind every docs page is kept as.
 const DOC: &str = "doc";
@@ -59,20 +62,19 @@ fn page_url(page: &str) -> Result<String, CallError> {
     Ok(String::from(url))
 }
 
-/// The crawler: the site's sitemap URLs under `paths`, read every 15 minutes.
-/// A page's Markdown copy is kept as served; turning a page's HTML into
-/// Markdown instead costs tens of milliseconds of a call's 100 ms of CPU, so a
-/// run fetches four.
+/// The crawler: the site's sitemap URLs under `paths`. A page answered as
+/// Markdown costs about a millisecond of CPU to keep, and one read from HTML
+/// tens of milliseconds, so a run takes 20 pages and one page of HTML at most.
 pub struct Docs;
 
 impl Crawler for Docs {
     const SCHEDULE: Schedule = Schedule {
-        recrawl: 15 * MINUTE,
-        refetch: 24 * 60 * MINUTE,
+        recrawl: DAY,
+        refetch: DAY,
         sites: 1,
         sitemaps: 4 << 20,
-        pages: 4,
-        html: 1 << 20,
+        pages: 20,
+        html: 512 << 10,
         page: 512 << 10,
         failures: 3,
         timeout: 10_000,
@@ -124,7 +126,8 @@ impl Crawler for Docs {
 
 /// Read the docs site
 ///
-/// Read the site's sitemaps and fetch the docs pages that changed.
+/// Read the site's sitemaps and fetch the docs pages that are new, changed or
+/// failed last time, a run after another until none is left.
 #[tool(
     cron,
     access = "internal",
@@ -133,7 +136,20 @@ impl Crawler for Docs {
 pub fn crawl() -> Result<()> {
     let host = site()?.host_str().unwrap_or_default().to_owned();
     crawl::watch(&[host])?;
-    crawl::tick::<Docs>()
+    let since = match berm_lang::get::<u64>(PASS)? {
+        Some(since) => since,
+        None => {
+            let now = berm_lang::now();
+            berm_lang::set(PASS, &now)?;
+            now
+        }
+    };
+    if crawl::pass::<Docs>(since)? {
+        berm_lang::after(0, "", "crawl", "{}")?;
+    } else {
+        berm_lang::delete(PASS)?;
+    }
+    Ok(())
 }
 
 /// Search the docs

@@ -92,7 +92,8 @@ async fn a_tick_keeps_the_pages_of_a_kind_robots_allows() -> Result<()> {
             .await?,
         0
     );
-    host.call_json("site", "tick", json!({})).await?;
+    // Everything due was read and fetched.
+    assert_eq!(host.call_json("site", "tick", json!({})).await?, false);
 
     let urls = host
         .call_json("site", "urls", json!({"domain": "example.com"}))
@@ -331,6 +332,36 @@ async fn a_tick_takes_a_page_of_each_site_due_before_a_second_of_any() -> Result
 }
 
 #[tokio::test]
+async fn a_page_that_answered_an_error_is_fetched_again_a_refetch_on() -> Result<()> {
+    let host = deployed().await?;
+    arrange(&host);
+    host.arrange("GET", "https://example.com/pricing", 503, "unavailable");
+    host.call_json("site", "watch", json!({"domains": ["example.com"]}))
+        .await?;
+    assert_eq!(host.call_json("site", "tick", json!({})).await?, false);
+
+    // Its sitemap lastmod is unchanged, and it is fetched again all the same.
+    host.arrange("GET", "https://example.com/pricing", 200, PRICING);
+    host.advance(30 * DAY);
+    let before = fetched(&host).len();
+    host.call_json("site", "tick", json!({})).await?;
+    assert!(
+        fetched(&host)[before..].contains(&"https://example.com/pricing".to_owned()),
+        "{:?}",
+        &fetched(&host)[before..]
+    );
+    let pricing = host
+        .call_json(
+            "site",
+            "page",
+            json!({"url": "https://example.com/pricing"}),
+        )
+        .await?;
+    assert_eq!(pricing["status"], 200);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_site_that_answers_a_page_with_nothing_is_fetched_no_more_that_tick() -> Result<()> {
     let host = deployed().await?;
     host.arrange("GET", "https://example.com/robots.txt", 200, ROBOTS);
@@ -338,7 +369,8 @@ async fn a_site_that_answers_a_page_with_nothing_is_fetched_no_more_that_tick() 
     host.arrange("GET", "https://example.com/sitemap-pages.xml", 200, PAGES);
     host.call_json("site", "watch", json!({"domains": ["example.com"]}))
         .await?;
-    host.call_json("site", "tick", json!({})).await?;
+    // A page is left due, but the site answered nothing: no more right away.
+    assert_eq!(host.call_json("site", "tick", json!({})).await?, false);
     // Neither page is arranged: the first answers nothing, the second is left.
     let pages: Vec<String> = fetched(&host)
         .into_iter()

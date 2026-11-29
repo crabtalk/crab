@@ -15,6 +15,8 @@ const NOW: u64 = 1_795_910_400_000;
 
 const SERVICE: &str = "docs";
 
+const HOUR: u64 = 60 * 60 * 1000;
+
 const SITEMAP: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://docs.example.com/docs/domains</loc><lastmod>2026-11-28</lastmod></url>
@@ -73,8 +75,15 @@ async fn crawled() -> Result<TestHost> {
         Duration::ZERO,
     );
     host.arrange("GET", "https://docs.example.com/blog/launch", 200, LAUNCH);
-    host.call_json(SERVICE, "crawl", json!({})).await?;
+    crawl(&host).await?;
     Ok(host)
+}
+
+/// Crawl, a run after another until none is left.
+async fn crawl(host: &TestHost) -> Result<()> {
+    host.call_json(SERVICE, "crawl", json!({})).await?;
+    while !host.fire().await?.is_empty() {}
+    Ok(())
 }
 
 #[tokio::test]
@@ -204,7 +213,7 @@ async fn a_page_dropped_from_the_sitemap_is_no_longer_answered() -> Result<()> {
     );
     host.arrange("GET", "https://docs.example.com/sitemap.xml", 200, unlisted);
     host.advance(16 * 60 * 1000);
-    host.call_json(SERVICE, "crawl", json!({})).await?;
+    crawl(&host).await?;
 
     let hits = host
         .call_json(SERVICE, "search", json!({"query": "memory budget"}))
@@ -226,5 +235,67 @@ async fn a_page_dropped_from_the_sitemap_is_no_longer_answered() -> Result<()> {
         .call_json(SERVICE, "grep", json!({"text": "128 MB"}))
         .await?;
     assert_eq!(unknown, json!([]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn one_crawl_reads_every_page_a_run_after_another() -> Result<()> {
+    let host = TestHost::open(NOW).await?;
+    host.deploy(SERVICE, &fixture::image("crab-docs")?).await?;
+    host.host
+        .set_var(SERVICE, "site", Some("https://docs.example.com".into()))
+        .await?;
+    let urls: Vec<String> = (0..45)
+        .map(|page| format!("https://docs.example.com/docs/page-{page}"))
+        .collect();
+    let sitemap: String = urls
+        .iter()
+        .map(|url| format!("<url><loc>{url}</loc></url>"))
+        .collect();
+    host.arrange("GET", "https://docs.example.com/robots.txt", 404, "");
+    host.arrange(
+        "GET",
+        "https://docs.example.com/sitemap.xml",
+        200,
+        format!(
+            r#"<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{sitemap}</urlset>"#
+        ),
+    );
+    for (page, url) in urls.iter().enumerate() {
+        host.fetch.respond(
+            "GET",
+            url,
+            markdown(&format!("# Page {page}\n\nThe text of page {page}.\n")),
+            Duration::ZERO,
+        );
+    }
+
+    // An hour between runs: a page a run fetched stays done for the rest of
+    // the crawl, and none is fetched twice.
+    host.call_json(SERVICE, "crawl", json!({})).await?;
+    host.advance(HOUR);
+    while !host.fire().await?.is_empty() {
+        host.advance(HOUR);
+    }
+    let fetched: Vec<String> = host
+        .fetched()
+        .into_iter()
+        .map(|request| request.url)
+        .filter(|url| url.contains("/docs/page-"))
+        .collect();
+    assert_eq!(fetched.len(), urls.len(), "{fetched:?}");
+    let pages = host.call_json(SERVICE, "read", json!({})).await?;
+    let list = pages["markdown"].as_str().unwrap();
+    assert_eq!(list.lines().count(), urls.len(), "{list}");
+
+    // The next crawl checks each page whose sitemap gives no lastmod once.
+    let before = host.fetched().len();
+    host.call_json(SERVICE, "crawl", json!({})).await?;
+    while !host.fire().await?.is_empty() {}
+    let checked = host.fetched()[before..]
+        .iter()
+        .filter(|request| request.url.contains("/docs/page-"))
+        .count();
+    assert_eq!(checked, urls.len());
     Ok(())
 }

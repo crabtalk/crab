@@ -8,10 +8,14 @@ use berm_lang::{CallError, Schema, rows, serde::Serialize, serde_json};
 /// The most hits `search` answers.
 const HITS: u64 = 10;
 
+/// How many times a word in a section's heading counts as one in its body, in
+/// a search's ranking.
+const HEADING: f64 = 10.0;
+
 /// Words a question is phrased with that say nothing about what it asks.
 const STOPWORDS: &[&str] = &[
-    "a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "in", "is", "it", "my", "of",
-    "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
+    "a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "in", "is", "it", "many",
+    "much", "my", "of", "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
 ];
 
 /// The most lines `grep` answers.
@@ -75,8 +79,8 @@ pub fn save(url: &str, title: &str, markdown: &str, now: u64) -> Result<usize, C
     Ok(markdown.len())
 }
 
-/// The sections that match every word of `query` but its stopwords, else any
-/// of them, best first.
+/// The sections that match any word of `query` but its stopwords, best first:
+/// those matching more of its words, and in their headings, rank higher.
 pub fn search(query: &str) -> Result<Vec<Hit>, CallError> {
     let words: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric() && c != '_')
@@ -87,30 +91,24 @@ pub fn search(query: &str) -> Result<Vec<Hit>, CallError> {
     if words.is_empty() {
         return Ok(Vec::new());
     }
-    for joined in [words.join(" "), words.join(" OR ")] {
-        let found = rows::<(String, String, String, String, String)>(
-            "SELECT s.url, p.title, s.heading, s.anchor, snippet(docs_search, 1, '', '', '…', 24)
-               FROM docs_search
-               JOIN docs_sections s ON s.id = docs_search.rowid
-               JOIN docs_pages p ON p.url = s.url
-              WHERE docs_search MATCH ? AND s.url IN (SELECT url FROM crawl_urls)
-              ORDER BY rank LIMIT ?",
-            &(&joined, HITS),
-        )?;
-        if !found.is_empty() {
-            return Ok(found
-                .into_iter()
-                .map(|(url, title, heading, anchor, excerpt)| Hit {
-                    url,
-                    title,
-                    heading,
-                    anchor,
-                    excerpt,
-                })
-                .collect());
-        }
-    }
-    Ok(Vec::new())
+    Ok(rows::<(String, String, String, String, String)>(
+        "SELECT s.url, p.title, s.heading, s.anchor, snippet(docs_search, 1, '', '', '…', 24)
+           FROM docs_search
+           JOIN docs_sections s ON s.id = docs_search.rowid
+           JOIN docs_pages p ON p.url = s.url
+          WHERE docs_search MATCH ? AND s.url IN (SELECT url FROM crawl_urls)
+          ORDER BY bm25(docs_search, ?, 1.0) LIMIT ?",
+        &(words.join(" OR "), HEADING, HITS),
+    )?
+    .into_iter()
+    .map(|(url, title, heading, anchor, excerpt)| Hit {
+        url,
+        title,
+        heading,
+        anchor,
+        excerpt,
+    })
+    .collect())
 }
 
 /// Each line that holds `text`, ignoring case, page by page.

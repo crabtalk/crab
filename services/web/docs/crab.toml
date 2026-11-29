@@ -7,7 +7,7 @@ migrations = "migrations"
 size = "128MiB"
 
 [schedules]
-crawl = "* * * * *"
+crawl = "0 0 * * *"
 
 [image]
 name = "crabtalk/docs"
