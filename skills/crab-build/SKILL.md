@@ -24,11 +24,11 @@ Browse agent services in `services/agents/` and website tools in `services/web/`
 
 ## Tool declarations and titles
 
-Declare metadata beside the function: `#[tool(query, catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. Access defaults to `public`; use `access = "internal"` for internal calls, or `anonymous`, `accounts` or `services`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Repeat `example = "find recent Rust releases"` up to three times, at most 120 characters per task. The service page turns them into copyable agent prompts; `crab inspect` lists them.
+Declare metadata beside the function: `#[tool(query, catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. Access defaults to `public`; use `access = "internal"` for internal calls, or `anonymous`, `accounts` or `services`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Give every tool agents call one to three tasks in the caller's words, `example = "find recent Rust releases"` each, at most 120 characters. The service page turns them into copyable agent prompts; `crab inspect` lists them.
 
 The first doc-comment line is the title: at most 60 characters, no final period. Name the action verb first, such as "Send email" or "Count daily site views". Omit the service name and filler such as "This tool" or "Allows you to". After a blank comment line, describe inputs, side effects and limits.
 
-Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/guides/catalog). Internal cron and webhook handlers stay unclassified. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
+Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/guides/catalog). Internal cron and webhook handlers stay unclassified and take no examples. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
 
 ## Storage
 
