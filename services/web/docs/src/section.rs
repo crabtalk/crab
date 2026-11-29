@@ -29,9 +29,10 @@ impl Section {
                 if !current.body.trim().is_empty() {
                     sections.push(current);
                 }
+                let (text, fragment) = plain(heading);
                 current = Section {
-                    anchor: anchor(heading),
-                    heading: heading.to_owned(),
+                    anchor: fragment.unwrap_or_else(|| anchor(&text)),
+                    heading: text,
                     body: String::new(),
                 };
             }
@@ -52,6 +53,44 @@ fn heading(line: &str) -> Option<&str> {
     (1..=3)
         .contains(&level)
         .then(|| text.trim().trim_end_matches('#').trim())
+}
+
+/// `heading` as plain text, and the fragment of the link it is wrapped in,
+/// such as `[Limits](https://example.com/docs/domains#limits)`, which is the
+/// site's own anchor for it. Code spans and emphasis lose their markers.
+fn plain(heading: &str) -> (String, Option<String>) {
+    let mut text = String::new();
+    let mut fragment = None;
+    let mut rest = heading;
+    while let Some(open) = rest.find('[') {
+        text.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some((label, tail)) = after.split_once("](").and_then(|(label, tail)| {
+            tail.split_once(')')
+                .map(|(target, tail)| (label, (target, tail)))
+        }) else {
+            text.push_str(&rest[open..]);
+            rest = "";
+            break;
+        };
+        let (target, tail) = tail;
+        text.push_str(label);
+        if fragment.is_none() {
+            fragment = target
+                .split_once('#')
+                .map(|(_, fragment)| fragment.to_owned());
+        }
+        rest = tail;
+    }
+    text.push_str(rest);
+    let text: String = text
+        .chars()
+        .filter(|c| !matches!(c, '`' | '*' | '\\'))
+        .collect();
+    (
+        text.trim().to_owned(),
+        fragment.filter(|fragment| !fragment.is_empty()),
+    )
 }
 
 /// The fragment GitHub and most docs sites give `heading`: lowercase, spaces

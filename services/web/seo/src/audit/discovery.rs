@@ -1,6 +1,7 @@
 use crate::{
+    AGENT,
     audit::{
-        AGENT, MAX_CHECKED, MAX_URL_BYTES,
+        MAX_CHECKED, MAX_URL_BYTES,
         markdown::{Coverage, Method},
         run::Run,
     },

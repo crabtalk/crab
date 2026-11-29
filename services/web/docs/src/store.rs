@@ -8,6 +8,12 @@ use berm_lang::{CallError, Schema, rows, serde::Serialize, serde_json};
 /// The most hits `search` answers.
 const HITS: u64 = 10;
 
+/// Words a question is phrased with that say nothing about what it asks.
+const STOPWORDS: &[&str] = &[
+    "a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "in", "is", "it", "my", "of",
+    "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
+];
+
 /// The most lines `grep` answers.
 const LINES: usize = 50;
 
@@ -69,13 +75,14 @@ pub fn save(url: &str, title: &str, markdown: &str, now: u64) -> Result<usize, C
     Ok(markdown.len())
 }
 
-/// The sections that match every word of `query`, else any of them, best
-/// first.
+/// The sections that match every word of `query` but its stopwords, else any
+/// of them, best first.
 pub fn search(query: &str) -> Result<Vec<Hit>, CallError> {
     let words: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter(|word| !word.is_empty())
-        .map(|word| format!("\"{}\"", word.to_lowercase()))
+        .map(str::to_lowercase)
+        .filter(|word| !word.is_empty() && !STOPWORDS.contains(&word.as_str()))
+        .map(|word| format!("\"{word}\""))
         .collect();
     if words.is_empty() {
         return Ok(Vec::new());

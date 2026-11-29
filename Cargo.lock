@@ -1055,6 +1055,7 @@ name = "crab-docs"
 version = "0.1.12"
 dependencies = [
  "anyhow",
+ "berm",
  "berm-api",
  "berm-build",
  "berm-host",

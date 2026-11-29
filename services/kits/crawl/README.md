@@ -27,7 +27,7 @@ pub fn crawl() -> Result<()> {
 
 ## A crawler
 
-Implement `Crawler` with a `Schedule`, its `User-Agent`, and the kind of each URL a sitemap lists that it fetches:
+Implement `Crawler` with a `Schedule`, its `User-Agent`, and the kind of each URL a sitemap lists that it fetches. `ACCEPT`, `text/html` unless set, is the `Accept` pages are fetched with:
 
 ```rust,ignore
 use crabkit::crawl::{Crawler, Schedule};
@@ -60,10 +60,10 @@ impl Crawler for Pages {
 - Each request fails when nothing answered within `Schedule::timeout` milliseconds. A site that answered a page with nothing is fetched no more that tick.
 - A site is read every `recrawl`: its robots.txt, then the sitemaps it names, else `/sitemap.xml`, at most 12 sitemap files, `.gz` ones skipped. The URLs of a kind that robots.txt allows replace the site's last. robots.txt is read as RFC 9309 says, the group for the token before the `/` in `AGENT`, else `*`, its patterns matched against the URL's path and query percent-encoded, octets outside ASCII encoded and escapes in uppercase hex; a 4xx allows everything, and a 5xx or a failed request fails the read. A read whose sitemaps timed out or answered 5xx, none answering that names no sitemaps or lists URLs, keeps the site's last URLs and the failure as its error, and logs it in `Read`'s `sitemaps`; a sitemap answering anything else but 200 is absent, and a site whose sitemaps are all absent has no URLs. A failed read is tried again on a later tick until `failures` in a row, and then `recrawl` after the last. A site keeps its last error and when it failed, a page that answered nothing its last error.
 - A page is fetched when new, when its URL's `lastmod` changed, or, with no `lastmod`, `refetch` after it last was, with `If-None-Match` and `If-Modified-Since` from what it last answered. A redirect is followed within the site, five at most. Sites watched first are read and fetched before the rest.
-- A page keeps its title (`<title>`, else `og:title`), its description (`description`, else `og:description`) and up to 64 KiB of its text. A page that holds no text, such as one rendered by JavaScript, is stored without text.
-- `Crawler::read` is handed each page that answered `200` with HTML, its domain, URL, kind and HTML, in the call that stored it, and answers the bytes it stored itself; by default it stores nothing.
+- A page answered with HTML keeps its title (`<title>`, else `og:title`), its description (`description`, else `og:description`) and up to 64 KiB of its text. A page that holds no text, such as one rendered by JavaScript, is stored without text. A page answered as `text/markdown` keeps its first level-one heading as its title and up to 64 KiB of its Markdown as its text.
+- `Crawler::read` is handed each page that answered `200` with HTML or Markdown, its domain, URL, kind and `Body`, in the call that stored it, and answers the bytes it stored itself; by default it stores nothing.
 - A site sees one request at a time; a tick's requests go out in batches over `berm.http.fetch_all`.
-- A tick stops at 8 MiB stored, or at `html` bytes of HTML read, and leaves the rest due; all of it commits with the call. The first site due is read for `sitemaps` bytes of sitemaps; the rest share as many, and one cut at its share is left due. A page is read for its first `page` bytes of HTML, or the bytes it was listed with; one listed with more than the tick's HTML has left is left due, unless it is the tick's first, which is read past `html`. A robots.txt is read for its first 500 KiB. Each request takes at most the bytes left for it, and the host cuts the rest of its answer.
+- A tick stops at 8 MiB stored, or at `html` bytes of HTML read, Markdown not counted, and leaves the rest due; all of it commits with the call. The first site due is read for `sitemaps` bytes of sitemaps; the rest share as many, and one cut at its share is left due. A page is read for its first `page` bytes of HTML, or the bytes it was listed with; one listed with more than the tick's HTML has left is left due, unless it is the tick's first, which is read past `html`. A robots.txt is read for its first 500 KiB. Each request takes at most the bytes left for it, and the host cuts the rest of its answer.
 - A tick logs `Read` for each site read and `ReadFailed` and `FetchFailed` for each failure.
 - `store::site`, `store::urls` and `store::page` read back a site, its URLs by kind, and a page; `store::failed` the sites whose last read failed.
 

@@ -12,7 +12,7 @@ extern crate alloc;
 use alloc::{format, string::String, vec::Vec};
 use berm_lang::{CallError, Result, Schema, tool};
 use crawl::{
-    Crawler, Schedule,
+    Body, Crawler, Schedule,
     store::{self, Listed, Page},
 };
 use url::Url;
@@ -101,7 +101,10 @@ impl Crawler for Pages {
         }
     }
 
-    fn read(domain: &str, url: &str, kind: &str, html: &str) -> Result<usize, CallError> {
+    fn read(domain: &str, url: &str, kind: &str, body: &Body) -> Result<usize, CallError> {
+        let Body::Html(html) = body else {
+            return Ok(0);
+        };
         let read = Read {
             kind: String::from(kind),
             length: html.len() as u64,

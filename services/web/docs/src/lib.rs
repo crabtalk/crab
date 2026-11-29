@@ -3,11 +3,11 @@
 //! `grep` answer from. `crawl` keeps them current.
 
 use berm_lang::{CallError, Result, http::Response, tool};
-use crawl::{Crawler, Schedule};
+use crawl::{Body, Crawler, Schedule};
 use std::sync::OnceLock;
 use store::{Document, Hit, Line};
 use url::Url;
-use webpage::{page::Page, reading::Reading};
+use webpage::{markdown, page::Page, reading::Reading};
 
 pub mod section;
 pub mod store;
@@ -60,8 +60,9 @@ fn page_url(page: &str) -> Result<String, CallError> {
 }
 
 /// The crawler: the site's sitemap URLs under `paths`, read every 15 minutes.
-/// Turning a page's HTML into Markdown costs most of a call's 100 ms of CPU
-/// for a few pages, so a run fetches two.
+/// A page's Markdown copy is kept as served; turning a page's HTML into
+/// Markdown instead costs tens of milliseconds of a call's 100 ms of CPU, so a
+/// run fetches four.
 pub struct Docs;
 
 impl Crawler for Docs {
@@ -70,13 +71,14 @@ impl Crawler for Docs {
         refetch: 24 * 60 * MINUTE,
         sites: 1,
         sitemaps: 4 << 20,
-        pages: 2,
+        pages: 4,
         html: 1 << 20,
         page: 512 << 10,
         failures: 3,
         timeout: 10_000,
     };
-    const AGENT: &'static str = "crab-docs/0.1";
+    const AGENT: &'static str = "CrabTalk-Docs/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
+    const ACCEPT: &'static str = "text/markdown, text/html;q=0.9";
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         let path = url.path();
@@ -86,10 +88,23 @@ impl Crawler for Docs {
             .then_some(DOC)
     }
 
-    fn read(_domain: &str, url: &str, _kind: &str, html: &str) -> Result<usize, CallError> {
+    fn read(_domain: &str, url: &str, _kind: &str, body: &Body) -> Result<usize, CallError> {
+        let title = body.title().unwrap_or_else(|| String::from(url));
+        let html = match body {
+            Body::Markdown(markdown) => {
+                return store::save(url, &title, markdown, berm_lang::now());
+            }
+            Body::Html(html) => html,
+        };
         let Ok(parsed) = Url::parse(url) else {
             return Ok(0);
         };
+        let schedule = Self::SCHEDULE;
+        if let Some(copy) = markdown::copy(&parsed, Self::AGENT, schedule.timeout, schedule.page)
+            .map_err(|error| CallError::Failed(error.to_string()))?
+        {
+            return store::save(url, &title, &copy, berm_lang::now());
+        }
         let response = Response {
             status: 200,
             headers: vec![("content-type".into(), "text/html".into())],
@@ -103,8 +118,7 @@ impl Crawler for Docs {
                     return Ok(0);
                 }
             };
-        let title = reading.title.as_deref().unwrap_or(url);
-        store::save(url, title, &reading.markdown, berm_lang::now())
+        store::save(url, &title, &reading.markdown, berm_lang::now())
     }
 }
 

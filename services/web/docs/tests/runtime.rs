@@ -1,11 +1,14 @@
 //! The docs service against an arranged site: the sitemap's pages under the
 //! `paths` var read into sections, searched, read whole or by section and
-//! grepped, and a page dropped from the sitemap no longer answered.
+//! grepped, a page's Markdown kept in place of its HTML, and a page dropped
+//! from the sitemap no longer answered.
 
 use anyhow::Result;
+use berm::syscall::http::Response;
 use berm_build::fixture;
 use berm_host::test::TestHost;
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// 2026-11-29T00:00:00Z.
 const NOW: u64 = 1_795_910_400_000;
@@ -16,21 +19,33 @@ const SITEMAP: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://docs.example.com/docs/domains</loc><lastmod>2026-11-28</lastmod></url>
   <url><loc>https://docs.example.com/docs/budgets</loc><lastmod>2026-11-28</lastmod></url>
+  <url><loc>https://docs.example.com/docs/secrets</loc><lastmod>2026-11-28</lastmod></url>
   <url><loc>https://docs.example.com/blog/launch</loc><lastmod>2026-11-28</lastmod></url>
 </urlset>"#;
 
-const DOMAINS: &str = r#"<html><head><title>Custom domains</title></head><body>
-<nav><a href="/docs/budgets">Budgets</a></nav>
-<main><h1>Custom domains</h1><p>Serve a service at a hostname of your own.</p>
-<h2>Adding a domain</h2><p>Run <code>crab domain add acme/search mcp.acme.dev</code> and create the DNS records it prints.</p>
-<h2>Limits</h2><p>Each custom domain costs $0.10 a month. Refusals carry E0110.</p></main>
-<footer>Footer text</footer></body></html>"#;
+/// The domains page, which answers its URL with Markdown to an `Accept` that
+/// names it.
+const DOMAINS: &str = "# Custom domains\n\nServe a service at a hostname of your own.\n\n## Adding a domain\n\nRun `crab domain add acme/search mcp.acme.dev` and create the DNS records it prints.\n\n## [Limits](https://docs.example.com/docs/domains#limits)\n\nEach custom domain costs $0.10 a month. Refusals carry E0110.\n";
+
+const SECRETS: &str = r#"<html><head><title>Secrets</title></head><body><main>
+<h1>Secrets</h1><p>HTML the Markdown copy stands in for.</p></main></body></html>"#;
+
+/// The secrets page's Markdown copy at its `.md` URL.
+const SECRETS_COPY: &str = "# Secrets\n\nSet a provider key with `crab secret set`.\n";
 
 const BUDGETS: &str = r#"<html><head><title>Budgets</title></head><body><main>
 <h1>Budgets</h1><p>Each tool declares a memory budget from 1 to 128 MB.</p></main></body></html>"#;
 
 const LAUNCH: &str = r#"<html><head><title>Launch</title></head><body><main>
 <h1>Launch</h1><p>We launched custom domains today.</p></main></body></html>"#;
+
+fn markdown(body: &str) -> Response {
+    Response {
+        status: 200,
+        headers: vec![("content-type".into(), "text/markdown; charset=utf-8".into())],
+        body: body.into(),
+    }
+}
 
 async fn crawled() -> Result<TestHost> {
     let host = TestHost::open(NOW).await?;
@@ -43,8 +58,20 @@ async fn crawled() -> Result<TestHost> {
         .await?;
     host.arrange("GET", "https://docs.example.com/robots.txt", 404, "");
     host.arrange("GET", "https://docs.example.com/sitemap.xml", 200, SITEMAP);
-    host.arrange("GET", "https://docs.example.com/docs/domains", 200, DOMAINS);
+    host.fetch.respond(
+        "GET",
+        "https://docs.example.com/docs/domains",
+        markdown(DOMAINS),
+        Duration::ZERO,
+    );
     host.arrange("GET", "https://docs.example.com/docs/budgets", 200, BUDGETS);
+    host.arrange("GET", "https://docs.example.com/docs/secrets", 200, SECRETS);
+    host.fetch.respond(
+        "GET",
+        "https://docs.example.com/docs/secrets.md",
+        markdown(SECRETS_COPY),
+        Duration::ZERO,
+    );
     host.arrange("GET", "https://docs.example.com/blog/launch", 200, LAUNCH);
     host.call_json(SERVICE, "crawl", json!({})).await?;
     Ok(host)
@@ -53,14 +80,39 @@ async fn crawled() -> Result<TestHost> {
 #[tokio::test]
 async fn reads_only_the_docs_paths_into_searchable_sections() -> Result<()> {
     let host = crawled().await?;
-    let fetched: Vec<String> = host
-        .fetched()
-        .into_iter()
-        .map(|request| request.url)
-        .collect();
+    let fetched = host.fetched();
+    let urls: Vec<&str> = fetched.iter().map(|request| request.url.as_str()).collect();
     assert!(
-        !fetched.iter().any(|url| url.ends_with("/blog/launch")),
-        "{fetched:?}"
+        !urls.iter().any(|url| url.ends_with("/blog/launch")),
+        "{urls:?}"
+    );
+    assert!(
+        !urls.contains(&"https://docs.example.com/docs/domains.md"),
+        "{urls:?}"
+    );
+    let header = |request: &berm::syscall::http::Request, name: &str| {
+        request
+            .headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.clone())
+    };
+    for request in &fetched {
+        let agent = header(request, "user-agent").unwrap_or_default();
+        assert!(
+            agent.starts_with("CrabTalk-Docs/"),
+            "{}: {agent}",
+            request.url
+        );
+    }
+    let domains = fetched
+        .iter()
+        .find(|request| request.url == "https://docs.example.com/docs/domains")
+        .unwrap();
+    assert!(
+        header(domains, "accept").is_some_and(|accept| accept.starts_with("text/markdown")),
+        "{:?}",
+        domains.headers
     );
 
     let hits = host
@@ -102,9 +154,23 @@ async fn reads_only_the_docs_paths_into_searchable_sections() -> Result<()> {
             json!({"page": "https://docs.example.com/docs/domains"}),
         )
         .await?;
-    let markdown = page["markdown"].as_str().unwrap();
-    assert!(markdown.contains("crab domain add") && markdown.contains("E0110"));
-    assert!(!markdown.contains("Footer text"), "{markdown}");
+    assert_eq!(page["markdown"], DOMAINS);
+    assert_eq!(page["title"], "Custom domains");
+
+    let copy = host
+        .call_json(SERVICE, "read", json!({"page": "/docs/secrets"}))
+        .await?;
+    assert_eq!(copy["markdown"], SECRETS_COPY);
+
+    let converted = host
+        .call_json(SERVICE, "read", json!({"page": "/docs/budgets"}))
+        .await?;
+    let markdown = converted["markdown"].as_str().unwrap();
+    assert!(
+        markdown.contains("memory budget from 1 to 128 MB"),
+        "{markdown}"
+    );
+    assert!(!markdown.contains("<main>"), "{markdown}");
 
     let pages = host.call_json(SERVICE, "read", json!({})).await?;
     let list = pages["markdown"].as_str().unwrap();

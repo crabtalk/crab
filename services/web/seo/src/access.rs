@@ -3,16 +3,17 @@
 //! response, and whether pages have Markdown copies.
 
 use crate::{
+    AGENT,
     crawlers::{AGENTS, Crawler, Robots, Rule},
     llms::{self, CHECKED_LINKS, LlmsTxt},
-    markdown,
     report::{Level, Report},
 };
 use berm_lang::{Result, Schema, http};
 use scraper::{Node, Selector};
 use url::Url;
-use webpage::page::Page;
+use webpage::{markdown, page::Page};
 
+const USER_AGENT: (&str, &str) = ("User-Agent", AGENT);
 const TIMEOUT: u64 = 10_000;
 const MAX_TEXT_FILE: usize = 512 * 1024;
 /// Characters of visible text below which a page that runs scripts is taken
@@ -72,7 +73,7 @@ pub struct Access {
 
 impl Access {
     pub fn inspect(site: &str) -> Result<Self> {
-        Self::try_from(&Page::fetch(site)?)
+        Self::try_from(&Page::fetch(site, AGENT)?)
     }
 }
 
@@ -86,10 +87,10 @@ impl TryFrom<&Page> for Access {
         let (robots_url, llms_url) = (at("/robots.txt")?, at("/llms.txt")?);
         let suffix_url = markdown::copy_url(&url);
         let mut answers = http::fetch_all(&[
-            get(&robots_url, &[], MAX_TEXT_FILE),
-            get(&llms_url, &[], MAX_TEXT_FILE),
-            get(&suffix_url, &[], 1),
-            get(&url, &[markdown::ACCEPT], 1),
+            get(&robots_url, &[USER_AGENT], MAX_TEXT_FILE),
+            get(&llms_url, &[USER_AGENT], MAX_TEXT_FILE),
+            get(&suffix_url, &[USER_AGENT], 1),
+            get(&url, &[USER_AGENT, markdown::ACCEPT], 1),
         ])?
         .into_iter()
         .map(Result::ok);
@@ -125,7 +126,10 @@ impl TryFrom<&Page> for Access {
             let links = llms::links(&text, &llms_url);
             llms.links = links.len();
             let checked: Vec<_> = links.iter().take(CHECKED_LINKS).collect();
-            let requests: Vec<_> = checked.iter().map(|link| get(link, &[], 1)).collect();
+            let requests: Vec<_> = checked
+                .iter()
+                .map(|link| get(link, &[USER_AGENT], 1))
+                .collect();
             for (link, answered) in checked.iter().zip(http::fetch_all(&requests)?) {
                 if !answered.is_ok_and(|response| response.is_success()) {
                     llms.broken.push(link.to_string());

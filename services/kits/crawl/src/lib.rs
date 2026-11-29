@@ -58,16 +58,40 @@ pub trait Crawler {
     /// Its `User-Agent`. The part before the first `/` is the token its
     /// robots.txt group is matched by, before `*`.
     const AGENT: &'static str;
+    /// The `Accept` a page is fetched with. A page answered as
+    /// `text/markdown` is handed to `read` as [`Body::Markdown`].
+    const ACCEPT: &'static str = "text/html";
     /// The kind of `url`, listed by `domain`'s sitemaps, when it is a page
     /// fetched.
     fn kind(domain: &str, url: &Url) -> Option<&'static str>;
 
-    /// Read `html`, the page at `url` of `kind` on `domain`, fetched answering
-    /// `200` with HTML, in the call that stored it. Answers the bytes it
-    /// stored, which count toward the tick's budget. Stores nothing unless
-    /// implemented.
-    fn read(_domain: &str, _url: &str, _kind: &str, _html: &str) -> Result<usize, CallError> {
+    /// Read `body`, the page at `url` of `kind` on `domain`, fetched answering
+    /// `200` with HTML or Markdown, in the call that stored it. Answers the
+    /// bytes it stored, which count toward the tick's budget. Stores nothing
+    /// unless implemented.
+    fn read(_domain: &str, _url: &str, _kind: &str, _body: &Body) -> Result<usize, CallError> {
         Ok(0)
+    }
+}
+
+/// A page answered `200`, as its `Content-Type` names it.
+pub enum Body {
+    Html(String),
+    Markdown(String),
+}
+
+impl Body {
+    /// The page's title: its `<title>`, or its Markdown's first level-one
+    /// heading.
+    pub fn title(&self) -> Option<String> {
+        match self {
+            Self::Html(html) => html::title(html),
+            Self::Markdown(markdown) => markdown
+                .lines()
+                .find_map(|line| line.strip_prefix("# "))
+                .map(|title| String::from(title.trim()))
+                .filter(|title| !title.is_empty()),
+        }
     }
 }
 
@@ -225,11 +249,13 @@ pub fn tick<C: Crawler>() -> Result<()> {
             }
             stored += store::fetched(page, now, &fetched)?;
             if let page::Fetched::Answered {
-                html: Some(html), ..
+                body: Some(body), ..
             } = &fetched
             {
-                read += html.len();
-                stored += C::read(&page.domain, &page.url, &page.kind, html)?;
+                if let Body::Html(html) = body {
+                    read += html.len();
+                }
+                stored += C::read(&page.domain, &page.url, &page.kind, body)?;
             }
         }
     }

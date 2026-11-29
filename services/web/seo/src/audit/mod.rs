@@ -20,7 +20,6 @@ const AUDIT_BATCH: usize = 10;
 const MAX_CHECKED: usize = 1_000;
 const CHECK_BATCH: usize = 40;
 const MAX_URL_BYTES: usize = 512;
-const AGENT: &str = "CrabTalkSEO";
 const CHECK_TIMEOUT: u64 = 1_800;
 const FINISH_BUDGET_MS: u64 = 12_000;
 
