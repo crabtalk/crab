@@ -3,7 +3,7 @@
 //! and the timer calls each when it is due.
 
 use crate::{
-    deny,
+    Denied, deny,
     env::{Env, Peers},
     execution::Invoked,
     host::{self, Host, Inner},
@@ -19,7 +19,7 @@ use berm::{
 };
 use berm_api::{
     Output,
-    host::{Kind, Link, Outcome, Reply, Source},
+    host::{CronJob, Kind, Link, Outcome, Reply, Source},
     workflow::{run::Failure, spend::Context},
 };
 use std::{sync::Weak, time::Duration};
@@ -147,10 +147,83 @@ impl<E: Env> Host<E> {
         table::claim(&self.store, now, now + LEASE, CLAIM).await
     }
 
+    /// Run `service`'s cron tool `tool` now, with no caller, as its schedule
+    /// would, and answer it as [`Host::crons`] lists it once the run ended. Its
+    /// next scheduled run is its expression's next firing after this one.
+    pub async fn run_cron(&self, service: &str, tool: &str) -> Result<CronJob, Denied> {
+        self.deployed(service)?;
+        let (scope, name) = host::split(service);
+        let paused = if self.holds.holds(scope) {
+            Some("held")
+        } else if self.stops.stopped(service) {
+            Some("stopped")
+        } else {
+            None
+        };
+        if let Some(paused) = paused {
+            return Err(
+                deny(StatusCode::FORBIDDEN, format!("{service} is {paused}"))
+                    .explained(Denied::PAUSED),
+            );
+        }
+        let Some(_running) = self.running(service, tool) else {
+            return Err(
+                deny(StatusCode::CONFLICT, format!("{service}.{tool} is running"))
+                    .explained(CronJob::RUNNING),
+            );
+        };
+        let lease = (self.now)() as i64 + LEASE;
+        let Some(wake) = table::take(&self.store, scope, name, tool, lease).await? else {
+            return Err(deny(
+                StatusCode::NOT_FOUND,
+                format!("{service} has no cron tool named {tool:?}"),
+            ));
+        };
+        self.wake(wake).await;
+        self.crons(service)
+            .await?
+            .crons
+            .into_iter()
+            .find(|job| job.tool == tool)
+            .ok_or_else(|| {
+                deny(
+                    StatusCode::NOT_FOUND,
+                    format!("{service} has no cron tool named {tool:?}"),
+                )
+            })
+    }
+
+    /// `service`'s cron tool `tool` marked running until the answer is
+    /// dropped; `None` while it is running already.
+    fn running(&self, service: &str, tool: &str) -> Option<Running<E>> {
+        let key = (service.to_owned(), tool.to_owned());
+        self.firing.lock().insert(key.clone()).then(|| Running {
+            host: self.clone(),
+            key,
+        })
+    }
+
+    /// [`Host::wake`] one wake, a cron tool's only while it is not running
+    /// already: then it is put off by [`RETRY`].
+    pub(crate) async fn fire(&self, wake: table::Wake) -> Option<Invoked> {
+        if wake.slot.is_empty() {
+            return self.wake(wake).await;
+        }
+        let service = host::join(&wake.scope, &wake.name);
+        let Some(_running) = self.running(&service, &wake.slot) else {
+            let due = (self.now)() as i64 + RETRY;
+            if let Err(error) = table::defer(&self.store, &wake, due).await {
+                tracing::error!(service = wake.name, %error, "putting off a running cron failed");
+            }
+            return None;
+        };
+        self.wake(wake).await
+    }
+
     /// Call one wake's tool with no caller and commit what it did, here or on
     /// the peer its target runs on. A wake that fails fires again after
     /// [`RETRY`]. Answers how the call ended when it ran here.
-    pub(crate) async fn fire(&self, wake: table::Wake) -> Option<Invoked> {
+    async fn wake(&self, wake: table::Wake) -> Option<Invoked> {
         let mut ran = None;
         let mut deferred = false;
         let fired = async {
@@ -290,5 +363,17 @@ impl<E: Env> Host<E> {
         }
         self.waking.notify_one();
         ran
+    }
+}
+
+/// A cron tool marked running in [`Inner::firing`], until dropped.
+struct Running<E: Env> {
+    host: Host<E>,
+    key: (String, String),
+}
+
+impl<E: Env> Drop for Running<E> {
+    fn drop(&mut self) {
+        self.host.firing.lock().remove(&self.key);
     }
 }

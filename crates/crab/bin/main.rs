@@ -194,7 +194,7 @@ enum Command {
         #[command(subcommand)]
         action: Option<EarningsCommand>,
     },
-    /// List a service's cron schedules and runs.
+    /// List a service's cron schedules and runs, or run a cron tool now.
     #[command(subcommand)]
     Cron(CronCommand),
     /// A service's vars: listed, set, returned to their defaults.
@@ -260,6 +260,9 @@ enum Command {
 enum CronCommand {
     /// List a service's cron tools, each with its expression and next run.
     Ls { name: String },
+    /// Run one of a service's cron tools now, as its schedule would, and
+    /// print how the run ended. Each run is billed as a scheduled one is.
+    Run { name: String, tool: String },
 }
 
 #[derive(Subcommand)]
@@ -747,6 +750,9 @@ fn run() -> Result<ExitCode> {
             action: Some(EarningsCommand::Dashboard),
         } => cmd::earnings::dashboard(&client()?)?,
         Command::Cron(CronCommand::Ls { name }) => cmd::cron::ls(&client()?, name, json)?,
+        Command::Cron(CronCommand::Run { name, tool }) => {
+            cmd::cron::run(&client()?, name, tool, json)?
+        }
         Command::Domain(DomainCommand::Ls { name }) => cmd::domain::ls(&client()?, name, json)?,
         Command::Domain(DomainCommand::Add { name, host }) => {
             cmd::domain::add(&client()?, name, host, json)?

@@ -33,7 +33,7 @@ use berm_api::{
 };
 use parking_lot::Mutex;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Deref,
     path::Path,
     sync::{Arc, Weak},
@@ -122,6 +122,8 @@ pub struct Inner<E: Env> {
     pub(crate) deadline: Duration,
     /// Held by a deploy of the service keyed by its key.
     deploying: Mutex<HashMap<String, Arc<sync::Mutex<()>>>>,
+    /// The cron tools running now, each as its service's key and its name.
+    pub(crate) firing: Mutex<HashSet<(String, String)>>,
     /// [`Edges::clock`].
     pub(crate) now: Now,
 }
@@ -266,6 +268,7 @@ impl<E: Env> Host<E> {
                 sockets: Sockets::default(),
                 deadline: config.deadline,
                 deploying: Mutex::default(),
+                firing: Mutex::default(),
                 now,
             }
         })))

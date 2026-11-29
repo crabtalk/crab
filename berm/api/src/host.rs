@@ -581,6 +581,11 @@ pub struct CronJob {
     pub last: Option<Call>,
 }
 
+impl CronJob {
+    /// The explanation of a run asked for while the tool is running.
+    pub const RUNNING: &'static str = "E0116";
+}
+
 /// The wakes armed to call a service's tools that have not run.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]

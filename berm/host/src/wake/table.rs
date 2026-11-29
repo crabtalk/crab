@@ -87,6 +87,41 @@ pub(crate) async fn claim(store: &Store, now: i64, lease: i64, limit: i64) -> Re
         .await
 }
 
+/// Take the cron tool `slot` of `scope/name` to run now, pushing its `due` to
+/// `lease` as [`claim`] does. `None` when it is no cron tool of the service, or
+/// has no expression.
+pub(crate) async fn take(
+    store: &Store,
+    scope: &str,
+    name: &str,
+    slot: &str,
+    lease: i64,
+) -> Result<Option<Wake>> {
+    let (scope, name, slot) = (scope.to_owned(), name.to_owned(), slot.to_owned());
+    store
+        .run(move |conn| {
+            conn.query_row(
+                "UPDATE service_wakes SET due = ?4
+                  WHERE scope = ?1 AND name = ?2 AND slot = ?3 AND slot <> '' AND cron IS NOT NULL
+                  RETURNING scope, name, service, tool, args, armed, slot",
+                params![scope, name, slot, lease],
+                |row| {
+                    Ok(Wake {
+                        scope: row.get(0)?,
+                        name: row.get(1)?,
+                        service: row.get(2)?,
+                        tool: row.get(3)?,
+                        args: row.get(4)?,
+                        armed: row.get(5)?,
+                        slot: row.get(6)?,
+                    })
+                },
+            )
+            .optional()
+        })
+        .await
+}
+
 pub(crate) async fn defer(store: &Store, wake: &Wake, due: i64) -> Result<()> {
     let (scope, name, slot, armed) = (
         wake.scope.clone(),

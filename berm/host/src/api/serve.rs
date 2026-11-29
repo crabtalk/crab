@@ -21,7 +21,7 @@ use axum::{
 use berm_api::{
     Listing, Runtime, Service, Setting, Terms, VarValue,
     host::{
-        self, CallPage, CallStats, Caller, Crons, Live, Memory, Metered, NestedCall, Page,
+        self, CallPage, CallStats, Caller, CronJob, Crons, Live, Memory, Metered, NestedCall, Page,
         ToolUpdate, Usage, Wakes,
     },
     workflow::{Offer, run::Binding},
@@ -72,6 +72,7 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
         .route("/calls/{id}/tape", get(call_tape::<E>))
         .route("/calls/{id}/image", get(call_image::<E>))
         .route("/crons", get(crons::<E>))
+        .route("/crons/{tool}/runs", post(run_cron::<E>))
         .route("/wakes", get(wakes::<E>))
         .route(
             "/tools/{tool}",
@@ -281,6 +282,15 @@ async fn crons<E: Env>(
     Extension(Named(service)): Extension<Named>,
 ) -> Result<Json<Crons>, Denied> {
     Ok(Json(host.crons(&service).await?))
+}
+
+/// Run one of the service's cron tools now, and answer it once the run ended.
+async fn run_cron<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    Path(Tool { tool }): Path<Tool>,
+) -> Result<Json<CronJob>, Denied> {
+    Ok(Json(host.run_cron(&service, &tool).await?))
 }
 
 /// The wakes armed to call the service's tools that have not run.
