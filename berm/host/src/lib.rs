@@ -41,6 +41,7 @@ pub mod fixture;
 mod host;
 mod images;
 mod record;
+pub mod socket;
 mod state;
 #[cfg(feature = "test")]
 pub mod test;
@@ -82,6 +83,10 @@ impl Denied {
     pub(crate) const SERVICE_CALLERS: &'static str = "E0049";
 
     pub(crate) const PAUSED: &'static str = "E0018";
+
+    /// A socket tool reached by a call, or a connection opened on a tool that
+    /// is not one.
+    pub(crate) const SOCKET: &'static str = "E0114";
 
     pub(crate) const MEMORY: &str = "E0019";
 

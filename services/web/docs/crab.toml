@@ -1,0 +1,15 @@
+[vars]
+site = { default = "", description = "The docs site's URL, such as https://docs.example.com" }
+paths = { default = "/", description = "Path prefixes of the docs pages, comma-separated, such as /docs/,/guides/" }
+
+[storage]
+migrations = "migrations"
+size = "128MiB"
+
+[schedules]
+crawl = "0 0 * * *"
+
+[image]
+name = "crabtalk/docs"
+public = true
+deploy = true

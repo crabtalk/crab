@@ -88,6 +88,7 @@ async fn client_context_survives_tape_replay() -> Result<()> {
             Arc::default(),
             chain::next(),
             Taping::Record(recorder.clone()),
+            true,
         )
         .await?;
     let replayed = service
@@ -104,6 +105,7 @@ async fn client_context_survives_tape_replay() -> Result<()> {
                 tape: recorder.tape(),
                 through: Vec::new(),
             },
+            true,
         )
         .await?;
     assert_eq!(recorded.result, replayed.result);

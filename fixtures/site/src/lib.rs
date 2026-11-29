@@ -12,7 +12,7 @@ extern crate alloc;
 use alloc::{format, string::String, vec::Vec};
 use berm_lang::{CallError, Result, Schema, tool};
 use crawl::{
-    Crawler, Schedule,
+    Body, Crawler, Schedule,
     store::{self, Listed, Page},
 };
 use url::Url;
@@ -45,9 +45,10 @@ pub fn list(domain: String, urls: Vec<String>, bytes: Option<u64>) -> Result<u64
 
 /// Reads the sites due and fetches the pages due
 ///
-/// Reads the sites due and fetches the pages due.
+/// Reads the sites due and fetches the pages due, and answers whether it left
+/// more due.
 #[tool(cron, access = "internal", budget(memory = 32))]
-pub fn tick() -> Result<()> {
+pub fn tick() -> Result<bool> {
     crawl::tick::<Pages>()
 }
 
@@ -101,7 +102,10 @@ impl Crawler for Pages {
         }
     }
 
-    fn read(domain: &str, url: &str, kind: &str, html: &str) -> Result<usize, CallError> {
+    fn read(domain: &str, url: &str, kind: &str, body: &Body) -> Result<usize, CallError> {
+        let Body::Html(html) = body else {
+            return Ok(0);
+        };
         let read = Read {
             kind: String::from(kind),
             length: html.len() as u64,

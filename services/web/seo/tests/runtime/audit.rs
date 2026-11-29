@@ -224,7 +224,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
         "GET",
         &robots,
         200,
-        "User-agent: CrabTalkSEO\nDisallow: /blocked",
+        "User-agent: CrabTalk-SEO\nDisallow: /blocked",
     );
     let a_body = "<a href='/b'>b</a><a href='/dead'>dead</a><a href='/missing'>missing</a><img alt='before'>";
     let b_body = "<a href='/c'>c</a><a href='/a'>a</a>";
@@ -399,7 +399,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
         "GET",
         &robots,
         200,
-        "User-agent: CrabTalkSEO\nDisallow: /blocked",
+        "User-agent: CrabTalk-SEO\nDisallow: /blocked",
     );
 
     host.arrange(

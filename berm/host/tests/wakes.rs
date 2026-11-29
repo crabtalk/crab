@@ -1,8 +1,14 @@
 use anyhow::Result;
-use berm_api::Output;
+use axum::http::StatusCode;
+use berm::syscall::http::Response;
+use berm_api::{Output, host::CronJob};
 use berm_build::fixture;
 use berm_host::test::TestHost;
 use serde_json::json;
+use std::time::Duration;
+
+/// 2026-11-29T00:00:30Z: a while before its feed's next tick.
+const NOW: u64 = 1_795_910_430_000;
 
 #[tokio::test]
 async fn an_empty_target_wakes_the_current_deployment_after_restart() -> Result<()> {
@@ -58,5 +64,86 @@ async fn a_stopped_target_keeps_its_wake_until_it_starts() -> Result<()> {
         Some(b"kept".to_vec())
     );
     assert!(host.wakes().await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cron_run_now_runs_once_beside_its_schedule() -> Result<()> {
+    const FEED: &str = "http://127.0.0.1/feed.xml";
+    let host = TestHost::open(NOW).await?;
+    host.deploy("feed", &fixture::image("berm-feed")?).await?;
+    let scheduled = host.host.crons("feed").await?.crons[0].due;
+    let ready = host.fetch.respond_blocked(
+        "GET",
+        FEED,
+        Response {
+            status: 200,
+            headers: Vec::new(),
+            body: br#"<?xml version="1.0"?><rss version="2.0"><channel><title>Feed</title></channel></rss>"#.to_vec(),
+        },
+    );
+
+    let running = host.host.clone();
+    let run = tokio::spawn(async move { running.run_cron("feed", "tick").await });
+    while host.fetch.fetched().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let again = host.host.run_cron("feed", "tick").await.unwrap_err();
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.explain, Some(CronJob::RUNNING));
+
+    ready.notify_one();
+    let job = run
+        .await?
+        .map_err(|denied| anyhow::anyhow!(denied.message))?;
+    assert_eq!(job.last.expect("it ran").tool, "tick");
+    assert_eq!(job.due, scheduled);
+
+    let other = host.host.run_cron("feed", "posts").await.unwrap_err();
+    assert_eq!(other.status, StatusCode::NOT_FOUND);
+
+    assert!(host.host.stop("feed").await?);
+    let stopped = host.host.run_cron("feed", "tick").await.unwrap_err();
+    assert_eq!(stopped.status, StatusCode::FORBIDDEN);
+    assert_eq!(stopped.explain, Some("E0018"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cron_schedule_its_owner_sets_outlives_a_redeploy_until_unset() -> Result<()> {
+    let host = TestHost::open(NOW).await?;
+    let image = fixture::image("berm-feed")?;
+    host.deploy("feed", &image).await?;
+
+    let hourly = host
+        .host
+        .set_cron("feed", "tick", Some("0 * * * *".to_owned()))
+        .await?;
+    assert_eq!(hourly.cron.as_deref(), Some("0 * * * *"));
+    assert_eq!(hourly.default.as_deref(), Some("* * * * *"));
+    // 2026-11-29T01:00:00Z, the next hour.
+    assert_eq!(hourly.due, Some(1_795_914_000_000));
+
+    host.deploy("feed", &image).await?;
+    let kept = host.host.crons("feed").await?.crons.remove(0);
+    assert_eq!(kept.cron.as_deref(), Some("0 * * * *"));
+    assert_eq!(kept.due, hourly.due);
+
+    let default = host.host.set_cron("feed", "tick", None).await?;
+    assert_eq!(default.cron.as_deref(), Some("* * * * *"));
+    assert_eq!(default.due, Some(1_795_910_460_000));
+
+    let invalid = host
+        .host
+        .set_cron("feed", "tick", Some("every hour".to_owned()))
+        .await
+        .unwrap_err();
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
+    let other = host
+        .host
+        .set_cron("feed", "posts", Some("0 * * * *".to_owned()))
+        .await
+        .unwrap_err();
+    assert_eq!(other.status, StatusCode::NOT_FOUND);
     Ok(())
 }

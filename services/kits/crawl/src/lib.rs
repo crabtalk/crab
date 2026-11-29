@@ -26,9 +26,11 @@ const BUDGET: usize = 8 << 20;
 
 /// When a crawler reads and fetches. Times are in milliseconds.
 pub struct Schedule {
-    /// Before a site's robots.txt and sitemaps are read again.
+    /// Before a site's robots.txt and sitemaps are read again by [`tick`]; a
+    /// [`pass`] reads each once.
     pub recrawl: u64,
-    /// Before a page whose URL has no `lastmod` is fetched again.
+    /// Before a page whose URL has no `lastmod`, or whose fetch failed, is
+    /// fetched again by [`tick`]; a [`pass`] fetches each once.
     pub refetch: u64,
     /// Sites read per tick.
     pub sites: usize,
@@ -42,11 +44,11 @@ pub struct Schedule {
     /// 2026-10-21), about 11ns of CPU at 10,000 instructions a microsecond.
     pub html: usize,
     /// Bytes of HTML a page is read for, unless its service listed it with
-    /// its own. A page listed with more than the tick's HTML has left is left
+    /// its own. A page read for more than the tick's HTML has left is left
     /// due, unless it is the tick's first, which is read past `html`.
     pub page: usize,
     /// Failed reads in a row after which a site is read again only `recrawl`
-    /// after its last failed.
+    /// after its last failed, or in a later pass.
     pub failures: u64,
     /// Milliseconds a request waits for an answer before it fails.
     pub timeout: u64,
@@ -58,16 +60,40 @@ pub trait Crawler {
     /// Its `User-Agent`. The part before the first `/` is the token its
     /// robots.txt group is matched by, before `*`.
     const AGENT: &'static str;
+    /// The `Accept` a page is fetched with. A page answered as
+    /// `text/markdown` is handed to `read` as [`Body::Markdown`].
+    const ACCEPT: &'static str = "text/html";
     /// The kind of `url`, listed by `domain`'s sitemaps, when it is a page
     /// fetched.
     fn kind(domain: &str, url: &Url) -> Option<&'static str>;
 
-    /// Read `html`, the page at `url` of `kind` on `domain`, fetched answering
-    /// `200` with HTML, in the call that stored it. Answers the bytes it
-    /// stored, which count toward the tick's budget. Stores nothing unless
-    /// implemented.
-    fn read(_domain: &str, _url: &str, _kind: &str, _html: &str) -> Result<usize, CallError> {
+    /// Read `body`, the page at `url` of `kind` on `domain`, fetched answering
+    /// `200` with HTML or Markdown, in the call that stored it. Answers the
+    /// bytes it stored, which count toward the tick's budget. Stores nothing
+    /// unless implemented.
+    fn read(_domain: &str, _url: &str, _kind: &str, _body: &Body) -> Result<usize, CallError> {
         Ok(0)
+    }
+}
+
+/// A page answered `200`, as its `Content-Type` names it.
+pub enum Body {
+    Html(String),
+    Markdown(String),
+}
+
+impl Body {
+    /// The page's title: its `<title>`, or its Markdown's first level-one
+    /// heading.
+    pub fn title(&self) -> Option<String> {
+        match self {
+            Self::Html(html) => html::title(html),
+            Self::Markdown(markdown) => markdown
+                .lines()
+                .find_map(|line| line.strip_prefix("# "))
+                .map(|title| String::from(title.trim()))
+                .filter(|title| !title.is_empty()),
+        }
     }
 }
 
@@ -148,16 +174,32 @@ pub fn same_site(host: &str, domain: &str) -> bool {
     within(host, domain) || within(domain, host)
 }
 
-/// One tick of `C`.
-pub fn tick<C: Crawler>() -> Result<()> {
+/// One tick of `C`: the sites last read `recrawl` ago and the pages due by
+/// `refetch`. Answers whether it left sites or pages due, none of its sites
+/// having failed a page: another tick right away would read or fetch more.
+pub fn tick<C: Crawler>() -> Result<bool> {
+    let now = berm_lang::now();
+    run::<C>(
+        now.saturating_sub(C::SCHEDULE.recrawl),
+        now.saturating_sub(C::SCHEDULE.refetch),
+    )
+}
+
+/// One run of a pass of `C` begun at `since`: the sites not read since it
+/// began, and the pages new, changed, or fetched or failed before it began. A
+/// page fetched or failed in the pass is not due again within it, however
+/// long the pass runs. Answers what [`tick`] answers, within the pass.
+pub fn pass<C: Crawler>(since: u64) -> Result<bool> {
+    let before = since.saturating_sub(1);
+    run::<C>(before, before)
+}
+
+/// Read the sites last read by `sites`, then fetch the pages due by `pages`.
+fn run<C: Crawler>(sites: u64, pages: u64) -> Result<bool> {
     let schedule = C::SCHEDULE;
     let now = berm_lang::now();
     let mut stored = 0;
-    let due = store::sites_due(
-        now.saturating_sub(schedule.recrawl),
-        schedule.failures,
-        schedule.sites,
-    )?;
+    let due = store::sites_due(sites, schedule.failures, schedule.sites)?;
     let reads = site::read_all::<C>(&due, schedule.sitemaps);
     for (domain, read) in due.into_iter().zip(reads) {
         match read {
@@ -176,12 +218,15 @@ pub fn tick<C: Crawler>() -> Result<()> {
             }
         }
     }
-    let mut due: VecDeque<store::Due> =
-        store::pages_due(now.saturating_sub(schedule.refetch), schedule.pages)?.into();
+    let mut due: VecDeque<store::Due> = store::pages_due(pages, schedule.pages)?.into();
     let mut read = 0;
     // The sites that answered a page with nothing this tick.
     let mut silent: Vec<String> = Vec::new();
-    while !due.is_empty() && stored < BUDGET && read < schedule.html {
+    while !due.is_empty()
+        && stored < BUDGET
+        && read < schedule.html
+        && berm_lang::deadline() > schedule.timeout
+    {
         // A page a site a round, each with the bytes it is read for.
         let mut left = schedule.html - read;
         let mut round: Vec<(store::Due, usize)> = Vec::new();
@@ -195,12 +240,8 @@ pub fn tick<C: Crawler>() -> Result<()> {
                 None
             } else if bytes <= left {
                 Some(bytes)
-            } else if !round.is_empty() {
-                None
-            } else if page.bytes.is_none() {
-                Some(left)
             } else {
-                (read == 0).then_some(bytes)
+                (round.is_empty() && read == 0).then_some(bytes)
             };
             match bytes {
                 Some(bytes) => {
@@ -225,13 +266,17 @@ pub fn tick<C: Crawler>() -> Result<()> {
             }
             stored += store::fetched(page, now, &fetched)?;
             if let page::Fetched::Answered {
-                html: Some(html), ..
+                body: Some(body), ..
             } = &fetched
             {
-                read += html.len();
-                stored += C::read(&page.domain, &page.url, &page.kind, html)?;
+                if let Body::Html(html) = body {
+                    read += html.len();
+                }
+                stored += C::read(&page.domain, &page.url, &page.kind, body)?;
             }
         }
     }
-    Ok(())
+    Ok(silent.is_empty()
+        && (!store::pages_due(pages, 1)?.is_empty()
+            || !store::sites_due(sites, schedule.failures, 1)?.is_empty()))
 }

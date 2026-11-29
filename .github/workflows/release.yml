@@ -72,6 +72,9 @@ jobs:
             os: windows-latest
     runs-on: ${{ matrix.os }}
     steps:
+      # crates/sdk/skills is a symlink to skills/, which the SDK's build reads.
+      - if: runner.os == 'Windows'
+        run: git config --global core.symlinks true
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:

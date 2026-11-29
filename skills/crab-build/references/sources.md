@@ -7,8 +7,9 @@ Repository paths refer to the public Crab checkout; use the source links when no
 | The CLI, contexts, `crab.toml` | [crates/crab/README.md](https://github.com/crabtalk/crab/blob/main/crates/crab/README.md) |
 | The ChatGPT plugin bundle and installation | [plugins/README.md](https://github.com/crabtalk/crab/blob/main/plugins/README.md) |
 | A whole working service to start from: its files and the commands that test, build, deploy and call it | https://crabtalk.ai/docs/development/complete-service |
-| `#[tool(...)]` and its `query`, `cron`, `webhook`; `#[derive(Schema)]`, `#[event]`, `emit!`, `#[error_code]`, `declare_service!`: what each accepts and generates | https://crabtalk.ai/docs/development/macros |
+| `#[tool(...)]` and its `query`, `cron`, `webhook`, `socket`; `#[derive(Schema)]`, `#[event]`, `emit!`, `#[error_code]`, `declare_service!`: what each accepts and generates | https://crabtalk.ai/docs/development/macros |
 | Durable `#[tool(events = "name")]` sources, typed event pages and resume cursors | [berm/lang/README.md#durable-event-sources](https://github.com/crabtalk/crab/blob/main/berm/lang/README.md#durable-event-sources), [berm/host/README.md](https://github.com/crabtalk/crab/blob/main/berm/host/README.md) |
+| Socket tools: their events, sending and closing, and how a client connects on Cloud and locally | https://crabtalk.ai/docs/development/sockets, https://crabtalk.ai/docs/guides/sockets |
 | Every `berm_lang` function and type, with its signature | https://crabtalk.ai/docs/development/api |
 | Callers, data, HTTP, calls between services, crons and wakes, vars: each one's rules | the capability pages in [Development](https://crabtalk.ai/docs/development/introduction) |
 | `crab.toml` runtime keys, `[http]`, secrets, credentials, libraries | https://crabtalk.ai/docs/development/crab-toml |

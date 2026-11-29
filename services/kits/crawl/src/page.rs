@@ -1,7 +1,7 @@
 //! The fetches of pages due, a batch at a time.
 
 use crate::{
-    Crawler,
+    Body, Crawler,
     fetch::{self, Get},
     store::Due,
 };
@@ -23,10 +23,10 @@ pub enum Fetched {
         title: Option<String>,
         description: Option<String>,
         /// Its text, cut at [`TEXT`] bytes; `None` when it holds no text or
-        /// names a `Content-Type` other than HTML.
+        /// names a `Content-Type` other than HTML or Markdown.
         text: Option<String>,
-        /// The HTML read of it, when it answered `200` with HTML.
-        html: Option<String>,
+        /// Its body, when it answered `200` with HTML or Markdown.
+        body: Option<Body>,
     },
     /// Nothing was answered.
     Failed(String),
@@ -41,7 +41,7 @@ pub fn fetch_all<C: Crawler>(dues: &[(Due, usize)]) -> Vec<Fetched> {
     for (due, limit) in dues {
         match Url::parse(&due.url) {
             Ok(url) => {
-                let mut headers = vec![("Accept", "text/html")];
+                let mut headers = vec![("Accept", C::ACCEPT)];
                 if let Some(etag) = &due.etag {
                     headers.push(("If-None-Match", etag.as_str()));
                 }
@@ -81,10 +81,12 @@ fn read(answer: Response) -> Fetched {
     }
     let etag = answer.header("etag").map(String::from);
     let modified = answer.header("last-modified").map(String::from);
-    let is_html = answer
-        .header("content-type")
-        .is_none_or(|kind| kind.to_ascii_lowercase().contains("html"));
-    if status != 200 || !is_html {
+    let kind = answer.header("content-type").map(str::to_ascii_lowercase);
+    let is_markdown = kind
+        .as_deref()
+        .is_some_and(|kind| kind.split(';').next().unwrap_or_default().trim() == "text/markdown");
+    let is_html = kind.as_deref().is_none_or(|kind| kind.contains("html"));
+    if status != 200 || !(is_html || is_markdown) {
         return Fetched::Answered {
             status,
             etag,
@@ -92,11 +94,25 @@ fn read(answer: Response) -> Fetched {
             title: None,
             description: None,
             text: None,
-            html: None,
+            body: None,
         };
     }
     let page = String::from_utf8(answer.body)
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+    if is_markdown {
+        let mut text = page.clone();
+        text.truncate(text.floor_char_boundary(TEXT));
+        let body = Body::Markdown(page);
+        return Fetched::Answered {
+            status,
+            etag,
+            modified,
+            title: body.title(),
+            description: None,
+            text: (!text.trim().is_empty()).then_some(text),
+            body: Some(body),
+        };
+    }
     let mut text = html::text(&page);
     text.truncate(text.floor_char_boundary(TEXT));
     let html::Head { title, metas } =
@@ -109,6 +125,6 @@ fn read(answer: Response) -> Fetched {
         title: title.or(og_title),
         description: description.or(og_description),
         text: (!text.is_empty()).then_some(text),
-        html: Some(page),
+        body: Some(Body::Html(page)),
     }
 }

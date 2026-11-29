@@ -1,0 +1,22 @@
+[package]
+name = "berm-socket"
+description = "A reference guest whose socket tool keeps a room of WebSocket connections"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+berm-lang.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+berm-api.workspace = true
+berm-build.workspace = true
+berm-host = { workspace = true, features = ["test"] }
+tokio.workspace = true

@@ -4,6 +4,7 @@
 #   curl -fsSL https://crabtalk.ai/install.sh | sh
 #
 # CRAB_INSTALL_DIR sets where `crab` goes; it defaults to ~/.local/bin.
+# CRAB_VERSION installs that release, such as 0.1.12, in place of the latest.
 
 set -eu
 
@@ -54,7 +55,11 @@ trap 'rm -rf "$tmp"' EXIT
 # The latest release's asset for this target, and the sha256 GitHub records for
 # it. The API answers one field a line, an asset's `digest` before its
 # `browser_download_url`.
-api="https://api.github.com/repos/$REPO/releases/latest"
+if [ -n "${CRAB_VERSION:-}" ]; then
+  api="https://api.github.com/repos/$REPO/releases/tags/v${CRAB_VERSION#v}"
+else
+  api="https://api.github.com/repos/$REPO/releases/latest"
+fi
 curl -fsSL "$api" -o "$tmp/release.json" || err "could not read $api"
 asset=$(awk -v name="crab-$target.tar.xz" '
   /"digest":/ { digest = $2 }
@@ -68,7 +73,7 @@ asset=$(awk -v name="crab-$target.tar.xz" '
     }
   }
 ' "$tmp/release.json")
-[ -n "$asset" ] || err "the latest release has no crab-$target.tar.xz"
+[ -n "$asset" ] || err "the release has no crab-$target.tar.xz"
 digest=${asset%% *}
 url=${asset#* }
 case "$digest" in

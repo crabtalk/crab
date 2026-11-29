@@ -1,13 +1,14 @@
 use crate::{
+    AGENT,
     audit::{
-        AGENT, CHECK_TIMEOUT, FINISH_BUDGET_MS,
+        CHECK_TIMEOUT, FINISH_BUDGET_MS,
         discovery::{allowed, request},
     },
     crawlers::Robots,
-    markdown,
 };
 use berm_lang::{Result, caller_storage, deadline, http};
 use url::Url;
+use webpage::markdown;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Method {

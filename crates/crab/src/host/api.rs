@@ -8,7 +8,7 @@ use crate::host::{Node, mcp::Mcp, secret_resources};
 use axum::{
     Extension, Json, Router,
     body::Bytes,
-    extract::{Path, Request, State},
+    extract::{DefaultBodyLimit, Path, Request, State},
     http::{HeaderMap, StatusCode, header},
     middleware::{self, Next},
     response::Response,
@@ -30,6 +30,9 @@ use std::{collections::BTreeMap, sync::Arc};
 
 const HEALTH: &str = "/meta/health";
 
+/// The most bytes an uploaded image may hold.
+const MAX_IMAGE: usize = 64 << 20;
+
 impl Node {
     /// The control API, at Cloud's paths for the one account [`LOCAL`], and
     /// MCP, at `/mcp`.
@@ -50,7 +53,10 @@ impl Node {
                 Router::new()
                     .route("/", put(deploy).delete(undeploy))
                     .route("/image", post(image))
-                    .route("/image/{sha256}", put(upload))
+                    .route(
+                        "/image/{sha256}",
+                        put(upload).layer(DefaultBodyLimit::max(MAX_IMAGE)),
+                    )
                     .route("/start", post(start))
                     .route("/stop", post(stop))
                     .route("/secrets", get(secrets))

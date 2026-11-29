@@ -1,0 +1,24 @@
+name: Set up crab
+description: Install the crab CLI, the release this action is used at, to deploy and run CrabTalk services from a workflow.
+author: CrabTalk
+branding:
+  icon: terminal
+  color: orange
+inputs:
+  version:
+    description: The crab release to install, such as 0.1.12. Defaults to the release tag this action is used at, else the latest release.
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Install crab
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version || github.action_ref }}
+        CRAB_INSTALL_DIR: ${{ runner.temp }}/crab/bin
+      run: |
+        case "$VERSION" in
+          v[0-9]* | [0-9]*) export CRAB_VERSION="$VERSION" ;;
+        esac
+        sh "$GITHUB_ACTION_PATH/install.sh"
+        echo "$CRAB_INSTALL_DIR" >> "$GITHUB_PATH"

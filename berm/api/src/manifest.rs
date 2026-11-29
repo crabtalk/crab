@@ -7,13 +7,17 @@ use crate::{
     events::Source,
     host,
     logo::Logo,
+    skill::Skill,
     workflow::{
         config::{Config, Invalid, Spec},
         graph::Entry,
     },
 };
 use anyhow::{Context, Result, bail};
-use berm_abi::{self as abi, ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION, secrets::Id};
+use berm_abi::{
+    self as abi, ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION,
+    secrets::Id,
+};
 use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use std::{
@@ -54,6 +58,10 @@ pub struct Manifest {
     pub readme: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<Logo>,
+    /// The skills its [`berm_abi::SKILLS_SECTION`] holds the files of, by
+    /// name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<Skill>,
     /// By name.
     pub tools: Vec<ToolSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -113,6 +121,8 @@ pub struct ServiceRecord {
     pub readme: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<Logo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<Skill>,
     pub buffer: usize,
     #[serde(default, deserialize_with = "Deps::deserialize")]
     pub deps: Deps,
@@ -729,6 +739,7 @@ impl TryFrom<&[u8]> for Manifest {
             repository,
             readme,
             logo,
+            skills,
             buffer,
             mut deps,
             credential_hosts,
@@ -738,6 +749,15 @@ impl TryFrom<&[u8]> for Manifest {
             workflows: _,
             crons,
         } = service;
+        let content = image.section(SKILLS_SECTION)?.map_or(0, <[u8]>::len) as u64;
+        let indexed: u64 = skills
+            .iter()
+            .flat_map(|skill| &skill.files)
+            .map(|file| file.size)
+            .sum();
+        if content != indexed {
+            bail!("service's {SKILLS_SECTION} holds {content} bytes; its skills list {indexed}");
+        }
         for tool in tools.iter().filter(|tool| tool.webhook.is_some()) {
             for name in deps
                 .credentials
@@ -791,6 +811,7 @@ impl TryFrom<&[u8]> for Manifest {
             repository,
             readme,
             logo,
+            skills,
             tools,
             workflows,
             crons,

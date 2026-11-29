@@ -18,16 +18,18 @@ Browse agent services in `services/agents/` and website tools in `services/web/`
 - `crab build` builds its image and prints the path. A bare `cargo build` writes an image a host refuses. `crab build` installs missing Rust build tools through the official rustup installer and adds the `wasm32-unknown-unknown` target; no manual toolchain setup is required.
 - A service with standard-library dependencies enables `berm-lang = { workspace = true, features = ["std"] }` and omits `#![no_std]`. Default guest builds remain `no_std`.
 - Host calls are discovered from the final Wasm imports. Configure direct fetch destinations outside your credentials under `[http]` with `fetch = ["api.example.com"]`; missing or empty lists add no hosts. Library destinations merge into the service.
+- Skills for the service's callers go in `skills/` beside `crab.toml`, one directory per skill holding a `SKILL.md` with `name` (the directory's name) and `description` frontmatter; `[image] skills` names another directory. The build embeds them and refuses a skill of more than 512 files or 16 MiB.
 - A setting whoever deploys a copy chooses, such as the keywords a monitor watches, is a var: declared under `[vars]` in `crab.toml` with a `default` and a `description`, read with `berm_lang::var("name")`. A secret is never a var.
+- A client that holds a live connection, such as a chat room or live updates, connects to a socket tool, `#[tool(socket)]`. The host holds each WebSocket and calls the tool once per `Open`, `Message` and `Close` event, as the caller who opened it; the tool answers with `berm_lang::socket::send`, `send_all` and `close`, and keeps what it knows about a connection in storage under the connection's ID. See [WebSockets](https://crabtalk.ai/docs/development/sockets).
 - `http::Request::new(method, url, headers, body).rotating().send()` opts one request into hosted rotating egress. Declare the destination under `[http] fetch`. Local `crab dev` fetches directly and logs a warning.
 
 ## Tool declarations and titles
 
-Declare metadata beside the function: `#[tool(query, catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. Access defaults to `public`; use `access = "internal"` for internal calls, or `anonymous`, `accounts` or `services`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Repeat `example = "find recent Rust releases"` up to three times, at most 120 characters per task. The service page turns them into copyable agent prompts; `crab inspect` lists them.
+Declare metadata beside the function: `#[tool(query, catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. Access defaults to `public`; use `access = "internal"` for internal calls, or `anonymous`, `accounts` or `services`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Give every tool agents call one to three tasks in the caller's words, `example = "find recent Rust releases"` each, at most 120 characters. The service page turns them into copyable agent prompts; `crab inspect` lists them.
 
 The first doc-comment line is the title: at most 60 characters, no final period. Name the action verb first, such as "Send email" or "Count daily site views". Omit the service name and filler such as "This tool" or "Allows you to". After a blank comment line, describe inputs, side effects and limits.
 
-Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/guides/catalog). Internal cron and webhook handlers stay unclassified. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
+Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/guides/catalog). Internal cron and webhook handlers stay unclassified and take no examples. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
 
 ## Storage
 

@@ -878,6 +878,7 @@ async fn replay_answers_the_original_context_readings() -> Result<()> {
             Arc::default(),
             berm::chain::next(),
             berm::tape::Taping::Record(recorder.clone()),
+            true,
         )
         .await?;
     let tape = recorder.tape();
@@ -908,6 +909,7 @@ async fn replay_answers_the_original_context_readings() -> Result<()> {
                 tape,
                 through: vec![],
             },
+            true,
         )
         .await?;
     assert!(matches!(original.result, Output::Failed(_)));

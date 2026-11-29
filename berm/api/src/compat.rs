@@ -44,16 +44,23 @@ impl Manifest {
                     .iter()
                     .find(|old| old.name == tool.name)
                     .map_or_else(
-                        || tool.public || tool.webhook.is_some() || tool.cron,
+                        || tool.public || tool.webhook.is_some() || tool.cron || tool.socket,
                         |old| {
-                            (old.access(), old.webhook, old.cron, &old.events, old.price)
-                                != (
-                                    tool.access(),
-                                    tool.webhook,
-                                    tool.cron,
-                                    &tool.events,
-                                    tool.price,
-                                )
+                            (
+                                old.access(),
+                                old.webhook,
+                                old.cron,
+                                old.socket,
+                                &old.events,
+                                old.price,
+                            ) != (
+                                tool.access(),
+                                tool.webhook,
+                                tool.cron,
+                                tool.socket,
+                                &tool.events,
+                                tool.price,
+                            )
                         },
                     )
             })
@@ -165,6 +172,16 @@ fn tool(old: &ToolSpec, new: &ToolSpec, found: &mut Vec<String>) {
     }
     if old.query && !new.query {
         found.push("no longer a query".to_owned());
+    }
+    if old.socket != new.socket {
+        found.push(
+            if old.socket {
+                "no longer takes WebSocket connections"
+            } else {
+                "takes WebSocket connections instead of calls"
+            }
+            .to_owned(),
+        );
     }
     if old.events.is_some() && old.events != new.events {
         found.push("event source removed or renamed".to_owned());

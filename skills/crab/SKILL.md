@@ -12,7 +12,7 @@ Use deployed CrabTalk services through the connected MCP tools. To call services
 Reuse the existing CrabTalk account connection. Hosted and local MCP use the same fixed tools: `status`, `services`, `search`, `inspect`, `query` and `call`, plus the workflow tools. Use `status({})` to inspect the connected credential’s access; it requires no account-wide key permission.
 
 1. Use `services` for the connected account's and organizations' services. Use `search` to find another account's public service by text. Discovery returns names and titles; it carries no tool schemas.
-2. Call `inspect({service})` with the exact address supplied by the user or returned by discovery. Read the README, tool input schemas, query flags and prices. `crab://owner/name` provides the README.
+2. Call `inspect({service})` with the exact address supplied by the user or returned by discovery. Read the README, tool input schemas, query flags and prices. `crab://owner/name` provides the README. When it names skills, read a skill's `SKILL.md` at its `uri` with `resources/read` before using the service for that job.
 3. Use `query({service, tool, input})` for a tool marked `query`, or `call({service, tool, input})` for other tools. Respect the client's confirmations and the user's budget.
 4. Answer from the returned result. Preserve refusal details, explanation codes and approval links. A priced tool from another account requires the key's service grant and available daily budget. For an E0009 grant or a request for more budget, use `crab-ship` or the [API-key guide](https://crabtalk.ai/docs/guides/keys).
 

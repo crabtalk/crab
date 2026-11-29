@@ -83,6 +83,7 @@ pub mod key;
 mod requests;
 pub mod schema;
 pub mod secret;
+pub mod socket;
 mod sql;
 pub mod store;
 pub mod test;

@@ -87,6 +87,84 @@ pub(crate) async fn claim(store: &Store, now: i64, lease: i64, limit: i64) -> Re
         .await
 }
 
+/// Take the cron tool `slot` of `scope/name` to run now, pushing its `due` to
+/// `lease` as [`claim`] does. `None` when it is no cron tool of the service, or
+/// has no expression.
+pub(crate) async fn take(
+    store: &Store,
+    scope: &str,
+    name: &str,
+    slot: &str,
+    lease: i64,
+) -> Result<Option<Wake>> {
+    let (scope, name, slot) = (scope.to_owned(), name.to_owned(), slot.to_owned());
+    store
+        .run(move |conn| {
+            conn.query_row(
+                "UPDATE service_wakes SET due = ?4
+                  WHERE scope = ?1 AND name = ?2 AND slot = ?3 AND slot <> '' AND cron IS NOT NULL
+                  RETURNING scope, name, service, tool, args, armed, slot",
+                params![scope, name, slot, lease],
+                |row| {
+                    Ok(Wake {
+                        scope: row.get(0)?,
+                        name: row.get(1)?,
+                        service: row.get(2)?,
+                        tool: row.get(3)?,
+                        args: row.get(4)?,
+                        armed: row.get(5)?,
+                        slot: row.get(6)?,
+                    })
+                },
+            )
+            .optional()
+        })
+        .await
+}
+
+/// Set the cron tool `slot` of `scope/name` to run on `cron`, or on its
+/// default when `None`, next at its first firing after `now`. `false` when it
+/// is no cron tool of the service.
+pub(crate) async fn set(
+    store: &Store,
+    scope: &str,
+    name: &str,
+    slot: &str,
+    cron: Option<String>,
+    now: i64,
+) -> Result<bool> {
+    let (scope, name, slot) = (scope.to_owned(), name.to_owned(), slot.to_owned());
+    store
+        .run(move |conn| {
+            let tx = conn.transaction()?;
+            let Some(declared) = tx
+                .query_row(
+                    "SELECT declared FROM service_wakes
+                      WHERE scope = ?1 AND name = ?2 AND slot = ?3 AND slot <> ''",
+                    params![scope, name, slot],
+                    |row| row.get::<_, Option<String>>(0),
+                )
+                .optional()?
+            else {
+                return Ok(false);
+            };
+            let cron = cron.or(declared);
+            let due = cron
+                .as_deref()
+                .map(|cron| cron::next(cron, now))
+                .transpose()
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+            tx.execute(
+                "UPDATE service_wakes SET cron = ?4, due = ?5
+                  WHERE scope = ?1 AND name = ?2 AND slot = ?3",
+                params![scope, name, slot, cron, due],
+            )?;
+            tx.commit()?;
+            Ok(true)
+        })
+        .await
+}
+
 pub(crate) async fn defer(store: &Store, wake: &Wake, due: i64) -> Result<()> {
     let (scope, name, slot, armed) = (
         wake.scope.clone(),
@@ -174,7 +252,7 @@ pub(crate) async fn crons(
             // The last run, as `calls::call` reads one.
             let mut statement = conn.prepare_cached(
                 "SELECT last_call, last_at, slot, last_source, last_caller, last_outcome, last_ms,
-                        last_meter, last_logs, slot, cron, due, failures
+                        last_meter, last_logs, slot, cron, due, failures, declared
                    FROM service_wakes
                   WHERE scope = ?1 AND name = ?2 AND slot <> ''
                   ORDER BY slot",
@@ -189,6 +267,7 @@ pub(crate) async fn crons(
                     cron: row.get(10)?,
                     due: row.get::<_, Option<i64>>(11)?.map(|due| due as u64),
                     failures: row.get::<_, i64>(12)? as u64,
+                    default: row.get(13)?,
                     last,
                 })
             })?;

@@ -4,8 +4,10 @@ use webpage::{
     reading::Reading,
 };
 
+const AGENT: &str = "test/1.0";
+
 fn read(url: String) -> berm_lang::Result<Reading> {
-    Reading::try_from(&Page::fetch(&url)?)
+    Reading::try_from(&Page::fetch(&url, AGENT)?)
 }
 
 fn response(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Response {
@@ -28,6 +30,7 @@ fn extracts_main_content_preserving_structure_and_resolving_links() {
         <ul><li>One</li><li>Two</li></ul><pre><code class="language-rust">let x = 1;</code></pre>
         <script>alert("ignored")</script><footer>Footer</footer></main><aside>Sidebar</aside></body></html>"#));
     let read = read("https://example.com/docs/start".into()).unwrap();
+    assert_eq!(test::fetched()[0].header("User-Agent"), Some(AGENT));
     assert_eq!(read.title.as_deref(), Some("Read & use"));
     assert_eq!(read.description.as_deref(), Some("A guide"));
     assert_eq!(read.region, "main");
@@ -79,15 +82,15 @@ fn follows_relative_redirects_and_uses_the_final_page_url() {
 
 #[test]
 fn refuses_unsupported_urls_redirect_loops_and_non_html_responses() {
-    assert!(Page::fetch("file:///etc/passwd").is_err());
-    assert!(Page::fetch("https://user:password@example.com").is_err());
+    assert!(Page::fetch("file:///etc/passwd", AGENT).is_err());
+    assert!(Page::fetch("https://user:password@example.com", AGENT).is_err());
     test::respond_with(
         "GET",
         "https://example.com/loop",
         response(301, &[("location", "/loop")], b""),
     );
     assert!(
-        Page::fetch("https://example.com/loop")
+        Page::fetch("https://example.com/loop", AGENT)
             .err()
             .unwrap()
             .message
@@ -98,13 +101,13 @@ fn refuses_unsupported_urls_redirect_loops_and_non_html_responses() {
         "https://example.com/json",
         response(200, &[("content-type", "application/json")], b"{}"),
     );
-    assert!(Page::fetch("https://example.com/json").is_err());
+    assert!(Page::fetch("https://example.com/json", AGENT).is_err());
     test::respond_with(
         "GET",
         "https://example.com/fail",
         response(503, &[("content-type", "text/html")], b"Unavailable"),
     );
-    assert!(Page::fetch("https://example.com/fail").is_err());
+    assert!(Page::fetch("https://example.com/fail", AGENT).is_err());
 }
 
 #[test]
@@ -118,7 +121,7 @@ fn refuses_oversized_html_and_empty_extraction() {
             &vec![b'a'; MAX_HTML + 1],
         ),
     );
-    assert!(Page::fetch("https://example.com/large").is_err());
+    assert!(Page::fetch("https://example.com/large", AGENT).is_err());
     test::respond_with(
         "GET",
         "https://example.com/empty",
@@ -150,7 +153,7 @@ fn bounds_html_nodes_and_depth_during_parsing() {
             response(200, &[("content-type", "text/html")], body.as_bytes()),
         );
         assert!(
-            Page::fetch("https://example.com/complex")
+            Page::fetch("https://example.com/complex", AGENT)
                 .err()
                 .unwrap()
                 .message
@@ -190,7 +193,7 @@ fn bounds_attributes_before_dom_tokenization() {
         ),
     );
     assert!(
-        Page::fetch("https://example.com/attributes")
+        Page::fetch("https://example.com/attributes", AGENT)
             .err()
             .unwrap()
             .message
@@ -216,7 +219,7 @@ fn bounds_total_token_work_even_when_the_dom_would_be_small() {
             response(200, &[("content-type", "text/html")], body.as_bytes()),
         );
         assert!(
-            Page::fetch("https://example.com/tokens")
+            Page::fetch("https://example.com/tokens", AGENT)
                 .err()
                 .unwrap()
                 .message

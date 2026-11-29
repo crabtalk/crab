@@ -60,6 +60,7 @@ async fn replay(image: &[u8], tool: &str, args: &str, tape: Tape) -> Result<Outp
                 tape,
                 through: Vec::new(),
             },
+            true,
         )
         .await?;
     Ok(outcome.result)

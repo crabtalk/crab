@@ -51,7 +51,7 @@ async fn measures_the_image_and_recommends_an_unclipped_budget() -> Result<()> {
 }
 
 #[tokio::test]
-async fn fixture_waits_hold_the_declared_memory_and_are_priced_at_supplied_rates() -> Result<()> {
+async fn fixture_waits_hold_the_memory_grown_and_are_priced_at_supplied_rates() -> Result<()> {
     let case = serde_json::from_value(
         json!({"name":"fetch", "args":{"url":"http://127.0.0.1/page"}, "http":[{"method":"GET", "url":"http://127.0.0.1/page", "status":200, "headers":{"content-type":"text/html"}, "body":"hello", "delay_ms":20}]}),
     )?;
@@ -68,7 +68,7 @@ async fn fixture_waits_hold_the_declared_memory_and_are_priced_at_supplied_rates
     .await?;
     assert!(report.passed, "{report:?}");
     let sample = &report.cases[0].samples[0];
-    assert!(sample.chain.held >= (berm_api::Budget::DEFAULT.memory >> 20) * 20_000);
+    assert!(sample.chain.held >= (sample.chain.memory >> 20) * 20_000);
     assert_eq!(
         report.statistics.max_cost_micros_decimal,
         Some(rates.rates.cost_decimal(

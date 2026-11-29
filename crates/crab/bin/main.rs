@@ -194,7 +194,8 @@ enum Command {
         #[command(subcommand)]
         action: Option<EarningsCommand>,
     },
-    /// List a service's cron schedules and runs.
+    /// List a service's cron schedules and runs, set a schedule, or run a
+    /// cron tool now.
     #[command(subcommand)]
     Cron(CronCommand),
     /// A service's vars: listed, set, returned to their defaults.
@@ -260,6 +261,18 @@ enum Command {
 enum CronCommand {
     /// List a service's cron tools, each with its expression and next run.
     Ls { name: String },
+    /// Run one of a service's cron tools now, as its schedule would, and
+    /// print how the run ended. Each run is billed as a scheduled one is.
+    Run { name: String, tool: String },
+    /// Run a cron tool on another schedule, five fields in UTC, such as
+    /// "0 * * * *" for hourly. Kept by later deploys that still schedule it.
+    Set {
+        name: String,
+        tool: String,
+        cron: String,
+    },
+    /// Return a cron tool to the schedule its image sets.
+    Unset { name: String, tool: String },
 }
 
 #[derive(Subcommand)]
@@ -747,6 +760,15 @@ fn run() -> Result<ExitCode> {
             action: Some(EarningsCommand::Dashboard),
         } => cmd::earnings::dashboard(&client()?)?,
         Command::Cron(CronCommand::Ls { name }) => cmd::cron::ls(&client()?, name, json)?,
+        Command::Cron(CronCommand::Run { name, tool }) => {
+            cmd::cron::run(&client()?, name, tool, json)?
+        }
+        Command::Cron(CronCommand::Set { name, tool, cron }) => {
+            cmd::cron::set(&client()?, name, tool, Some(cron), json)?
+        }
+        Command::Cron(CronCommand::Unset { name, tool }) => {
+            cmd::cron::set(&client()?, name, tool, None, json)?
+        }
         Command::Domain(DomainCommand::Ls { name }) => cmd::domain::ls(&client()?, name, json)?,
         Command::Domain(DomainCommand::Add { name, host }) => {
             cmd::domain::add(&client()?, name, host, json)?

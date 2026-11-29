@@ -14,6 +14,7 @@ use crate::{
         meter::{self, Meters as Pending},
         usage::{self, Counts},
     },
+    socket::{self, Sockets},
     state::{
         self, caller, commit::Commits, hold::Holds, pool::Pools, routes::Routes, service, sql,
         stop::Stops, store::Store,
@@ -32,7 +33,7 @@ use berm_api::{
 };
 use parking_lot::Mutex;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Deref,
     path::Path,
     sync::{Arc, Weak},
@@ -115,10 +116,14 @@ pub struct Inner<E: Env> {
     pub(crate) secrets: E::Secrets,
     /// [`Edges::layers`] around the host's own service.
     pub(crate) outside: Outside,
+    /// The WebSocket connections it holds open.
+    pub(crate) sockets: Sockets,
     /// How long a chain of calls runs before it is stopped.
     pub(crate) deadline: Duration,
     /// Held by a deploy of the service keyed by its key.
     deploying: Mutex<HashMap<String, Arc<sync::Mutex<()>>>>,
+    /// The cron tools running now, each as its service's key and its name.
+    pub(crate) firing: Mutex<HashSet<(String, String)>>,
     /// [`Edges::clock`].
     pub(crate) now: Now,
 }
@@ -222,6 +227,7 @@ impl<E: Env> Host<E> {
             syscalls.push(sql::syscall(host));
             syscalls.extend(secrets::syscalls(host));
             syscalls.push(wake::syscall(host));
+            syscalls.extend(socket::syscalls(host));
             let calls = nest::calls(
                 host,
                 config.depth,
@@ -259,8 +265,10 @@ impl<E: Env> Host<E> {
                 images,
                 secrets,
                 outside: layers.layer(Outside::new(Bottom(host.clone()))),
+                sockets: Sockets::default(),
                 deadline: config.deadline,
                 deploying: Mutex::default(),
+                firing: Mutex::default(),
                 now,
             }
         })))

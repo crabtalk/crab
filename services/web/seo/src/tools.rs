@@ -1,4 +1,4 @@
-use crate::{access::Access, report::Report};
+use crate::{AGENT, access::Access, report::Report};
 use berm_lang::{Result, tool};
 use webpage::page::Page;
 
@@ -16,7 +16,7 @@ pub fn check(
     /// Absolute HTTP or HTTPS URL, without embedded credentials.
     url: String,
 ) -> Result<Report> {
-    Report::try_from(&Page::fetch(&url)?)
+    Report::try_from(&Page::fetch(&url, AGENT)?)
 }
 
 /// Check AI crawler access

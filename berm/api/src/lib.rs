@@ -29,6 +29,7 @@ pub mod project;
 pub mod reference;
 pub mod schedule;
 pub mod schema;
+pub mod skill;
 #[cfg(feature = "rusqlite")]
 mod sql;
 pub mod storage;
@@ -76,6 +77,10 @@ pub struct Service {
     pub readme: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<Logo>,
+    /// The skills it carries, by name; each file's bytes are its host's to
+    /// serve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<skill::Skill>,
     /// sha256 of the image.
     pub digest: String,
     /// Its public tools.
@@ -360,6 +365,10 @@ pub struct ToolSpec {
     /// Called with a body verified using this tool's signature scheme.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook: Option<webhook::Scheme>,
+    /// Takes the events of the WebSocket connections opened on it, and no
+    /// calls.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub socket: bool,
 }
 
 impl ToolSpec {
@@ -443,8 +452,12 @@ impl ToolSpec {
         }
     }
 
-    /// Access for an outside caller; excludes service-to-service calls.
+    /// Access for an outside caller; excludes service-to-service calls. A
+    /// socket tool takes no calls.
     pub fn callable_by(&self, caller: Option<&host::Caller>) -> bool {
+        if self.socket {
+            return false;
+        }
         match self.access() {
             Some(Access::Anonymous) => true,
             Some(Access::Public | Access::Accounts) => !caller.is_none_or(host::Caller::anonymous),

@@ -130,8 +130,9 @@ pub(crate) fn read(domain: &str, now: u64, site: &Site) -> Result<usize, CallErr
             "INSERT INTO crawl_urls (url, domain, kind, lastmod, due)
              SELECT j.value ->> 0, ?1, j.value ->> 1, j.value ->> 2,
                     CASE WHEN p.url IS NULL THEN 0
-                         WHEN j.value ->> 2 IS NULL THEN p.fetched
-                         WHEN j.value ->> 2 IS NOT p.lastmod THEN 0 END
+                         WHEN j.value ->> 2 IS NOT NULL AND j.value ->> 2 IS NOT p.lastmod THEN 0
+                         WHEN j.value ->> 2 IS NULL OR p.status NOT BETWEEN 200 AND 299
+                         THEN p.fetched END
                FROM json_each(?2) AS j LEFT JOIN crawl_pages p ON p.url = j.value ->> 0
               WHERE true
              ON CONFLICT (url) DO UPDATE SET kind = excluded.kind, lastmod = excluded.lastmod,
@@ -239,11 +240,16 @@ pub(crate) fn pages_due(before: u64, limit: usize) -> Result<Vec<Due>, CallError
 
 /// Store what fetching `due` at `now` found. Answers the bytes written.
 pub(crate) fn fetched(due: &Due, now: u64, fetched: &Fetched) -> Result<usize, CallError> {
+    let failed = match fetched {
+        Fetched::Unchanged => false,
+        Fetched::Answered { status, .. } => !(200..300).contains(status),
+        Fetched::Failed(_) => true,
+    };
     berm_lang::rows::<()>(
-        "UPDATE crawl_urls SET due = CASE WHEN lastmod IS NULL THEN ?1
-                                          WHEN lastmod IS NOT ?2 THEN 0 END
-          WHERE url = ?3",
-        &(now, &due.lastmod, &due.url),
+        "UPDATE crawl_urls SET due = CASE WHEN ?1 OR lastmod IS NULL THEN ?2
+                                          WHEN lastmod IS NOT ?3 THEN 0 END
+          WHERE url = ?4",
+        &(failed, now, &due.lastmod, &due.url),
     )?;
     match fetched {
         Fetched::Unchanged => {

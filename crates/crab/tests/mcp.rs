@@ -7,7 +7,7 @@ use axum::{
 use berm_api::host::{self, Deploy};
 use berm_build::fixture;
 use crab_agent::host::Node;
-use crabtalk_sdk::mcp::Inspection;
+use crabtalk_sdk::mcp::{Inspection, skill};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time;
@@ -100,6 +100,10 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
         .await?;
     assert_eq!(status, StatusCode::OK);
     assert!(initialized["result"].is_object(), "{initialized}");
+    assert_eq!(
+        initialized["result"]["capabilities"]["extensions"][skill::EXTENSION],
+        json!({})
+    );
     client.session = Some(headers["mcp-session-id"].to_str()?.to_owned());
     let (status, _, _) = client
         .post(
@@ -216,6 +220,112 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
         inspection.definition.readme
     );
     assert_eq!(resource["result"]["contents"].as_array().unwrap().len(), 1);
+
+    let guide = "crab://fixture/skills/fixture-guide/SKILL.md";
+    assert_eq!(inspection.skills.len(), 1);
+    assert_eq!(inspection.skills[0].name, "fixture-guide");
+    assert_eq!(
+        inspection.skills[0].description,
+        "Call the fixture service's echo tool."
+    );
+    assert_eq!(inspection.skills[0].uri, guide);
+    assert!(inspection.definition.skills.is_empty());
+    for (uri, caller, expected) in [
+        (guide, Some(alice), Some("# Fixture guide")),
+        (
+            "crab://fixture/skills/fixture-guide/references/notes.md",
+            Some(alice),
+            Some("Echo answers what it was sent."),
+        ),
+        (guide, None, None),
+        (
+            "crab://fixture/skills/fixture-guide/missing.md",
+            Some(alice),
+            None,
+        ),
+    ] {
+        let (_, _, read) = client
+            .post(
+                json!({"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": uri}}),
+                caller,
+            )
+            .await?;
+        match expected {
+            Some(text) => {
+                let contents = &read["result"]["contents"][0];
+                assert!(contents["text"].as_str().unwrap().contains(text), "{read}");
+                assert_eq!(contents["mimeType"], "text/markdown");
+            }
+            None => assert_eq!(read["error"]["code"], -32002, "{read}"),
+        }
+    }
+
+    let response = client
+        .router
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/services/{}/fixture/skills/fixture-guide/references/notes.md",
+                crabtalk_sdk::client::LOCAL
+            ))
+            .header("host", "localhost")
+            .header(host::CALLER, alice)
+            .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let notes = body::to_bytes(response.into_body(), 1 << 20).await?;
+    assert_eq!(&notes[..], b"Echo answers what it was sent.\n");
+
+    let (_, _, listed) = client
+        .post(
+            json!({"jsonrpc": "2.0", "id": 5, "method": skill::LIST}),
+            None,
+        )
+        .await?;
+    let skills = listed["result"]["skills"].as_array().unwrap();
+    assert_eq!(listed["result"]["resultType"], "complete");
+    assert!(
+        skills
+            .iter()
+            .all(|entry| !entry["uri"].as_str().unwrap().starts_with("crab://"))
+    );
+    let crab = skills
+        .iter()
+        .find(|entry| entry["uri"] == "skill://crab/SKILL.md")
+        .unwrap();
+    assert_eq!(crab["frontmatter"]["name"], "crab");
+    let (_, _, got) = client
+        .post(
+            json!({"jsonrpc": "2.0", "id": 6, "method": skill::GET, "params": {"uri": "skill://crab/SKILL.md"}}),
+            None,
+        )
+        .await?;
+    assert_eq!(got["result"]["skill"], *crab);
+    let (_, _, read) = client
+        .post(
+            json!({"jsonrpc": "2.0", "id": 7, "method": "resources/read", "params": {"uri": "skill://crab/SKILL.md"}}),
+            None,
+        )
+        .await?;
+    let text = read["result"]["contents"][0]["text"].as_str().unwrap();
+    let file = &crab["resources"][0];
+    assert_eq!(file["uri"], "skill://crab/SKILL.md");
+    assert_eq!(file["size"], text.len());
+    assert_eq!(file["digest"], berm_api::digest::of(text.as_bytes()));
+    for uri in [
+        guide,
+        "skill://missing/SKILL.md",
+        "skill://crab/references/cli.md",
+    ] {
+        let (_, _, got) = client
+            .post(
+                json!({"jsonrpc": "2.0", "id": 8, "method": skill::GET, "params": {"uri": uri}}),
+                None,
+            )
+            .await?;
+        assert_eq!(got["error"]["code"], -32602, "{got}");
+    }
 
     for (service, caller) in [
         ("fixture", None),

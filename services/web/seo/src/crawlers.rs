@@ -156,7 +156,9 @@ impl From<&str> for Robots {
 }
 
 impl Robots {
+    /// The groups for `agent`'s token, the part before its first `/`, else `*`.
     fn groups_for<'a>(&self, agent: &'a str) -> (&'a str, Vec<(usize, &Group)>) {
+        let agent = agent.split('/').next().unwrap_or_default();
         let named = |name| {
             self.groups
                 .iter()

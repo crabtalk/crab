@@ -47,6 +47,10 @@ pub const SERVICE_SECTION: &str = ".berm.service";
 /// by name.
 pub const KITS_SECTION: &str = ".berm.kits";
 
+/// The section the build appends for the service's skills: every file's bytes
+/// back to back, in the order the service record's `skills` lists them.
+pub const SKILLS_SECTION: &str = ".berm.skills";
+
 /// Set on a staged length when the bytes are an error message. A length never
 /// reaches this bit on its own.
 pub const ERROR: u64 = 1 << 63;
@@ -123,6 +127,20 @@ macro_rules! host_calls {
             /// [`HTTP_FETCH_ALL`] with body bytes sent literally. Only header values
             /// undergo secret substitution. The request and reply framing are unchanged.
             HTTP_FETCH_ALL_LITERAL_BODY = "berm.http.fetch_all.literal_body";
+
+            /// Send one text message to WebSocket connections of this service.
+            /// `(ptr, len) -> staged length`
+            ///
+            /// Request fields are the message, then each connection's ID; the reply is
+            /// empty. A connection that closed is skipped; one another service holds is
+            /// refused.
+            SOCKET_SEND = "berm.socket.send";
+
+            /// Close one WebSocket connection of this service. `(ptr, len) -> staged length`
+            ///
+            /// Request fields are the connection's ID and the close code as decimal text;
+            /// the reply is empty. Closing one that closed already succeeds.
+            SOCKET_CLOSE = "berm.socket.close";
 
             /// Emit one log. `(ptr, len) -> staged length`
             ///

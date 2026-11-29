@@ -16,9 +16,11 @@ The library is also the crate `crabkit-webpage` on its own. Its `crab.toml` decl
 ```rust,ignore
 use crabkit::webpage::{page::Page, reading::Reading};
 
-let page = Page::fetch("https://example.com")?;
+let page = Page::fetch("https://example.com", "Example/1.0 (+https://example.com/bot)")?;
 let markdown = Reading::try_from(&page)?;
 ```
+
+`Page::fetch` and `markdown::copy` send the `User-Agent` they are given. `markdown::copy(&url, agent, timeout, limit)` answers a page's Markdown copy at its URL with `.md` appended (`index.html.md` for a directory URL), and `None` when the site serves none there; `markdown::negotiated` checks an answer to `Accept: text/markdown` (`markdown::ACCEPT`), and `copy_url` and `has_copy` the `.md` copy.
 
 `Page` retains the final URL, resolved base URL, HTTP response and parsed HTML document with original link attributes. `Page::metas` returns matching meta elements, including empty declarations. `Reading` resolves or removes link and image URLs during Markdown conversion, leaving the page document unchanged.
 

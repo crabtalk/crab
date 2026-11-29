@@ -1,9 +1,12 @@
-use crate::audit::{
-    AGENT, CHECK_TIMEOUT, FINISH_BUDGET_MS,
-    discovery::{request, web_url},
-    markdown::SiteMarkdown,
-    page::PageScan,
-    run::Run,
+use crate::{
+    AGENT,
+    audit::{
+        CHECK_TIMEOUT, FINISH_BUDGET_MS,
+        discovery::{request, web_url},
+        markdown::SiteMarkdown,
+        page::PageScan,
+        run::Run,
+    },
 };
 use berm_lang::{Result, Schema, caller_storage, deadline, http, serde_json, tool};
 use url::Url;

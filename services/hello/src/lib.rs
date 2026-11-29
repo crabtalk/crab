@@ -10,7 +10,12 @@ use berm_lang::{Result, Schema, tool};
 /// Say hello
 ///
 /// Greets `name`, or the world when it is omitted.
-#[tool(query, access = "anonymous", budget(cpu = 1_000, memory = 2))]
+#[tool(
+    query,
+    access = "anonymous",
+    budget(cpu = 1_000, memory = 2),
+    example = "say hello to Ada"
+)]
 pub fn hello(
     /// Who to greet.
     name: Option<String>,

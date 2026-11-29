@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
+pub mod skill;
 pub mod workflow;
 
 pub const STATUS: &str = "status";
@@ -20,6 +21,12 @@ pub const CHANGED_EXPLAIN: &str = "E0078";
 /// The resource template naming a service's README.
 pub const TEMPLATE: &str = "crab://{+service}";
 
+/// The resource template naming a file of a service's skill.
+pub const SKILL_TEMPLATE: &str = "crab://{+service}/skills/{skill}/{+path}";
+
+/// The segment between a service and its skills in a `crab://` URI.
+const SKILLS: &str = "skills";
+
 const SCHEME: &str = "crab://";
 pub const REQUEST_SCHEME: &str = "crab-request://";
 pub const REQUEST_TEMPLATE: &str = "crab-request://{code}";
@@ -34,11 +41,13 @@ pub const INSTRUCTIONS: &str = "Use `status` to inspect your current credential 
 pub const STATUS_DESCRIPTION: &str = "Read the current credential type, account and access. API keys report their permissions, expiry, priced-service grants and daily budget and spend. Requires no account-wide key permission. Local caller identities are unverified.";
 pub const SEARCH_DESCRIPTION: &str = "Find public services and tools by text; local hosts search running services. Returns service addresses, descriptions and tool names and titles, without input schemas. Inspect a result before calling it.";
 pub const SERVICES_DESCRIPTION: &str = "List the connected account's and organizations' services, or services on a local host. Inspect a service to read its tools, input schemas and prices.";
-pub const INSPECT_DESCRIPTION: &str = "Read one service's README, tools, input schemas and prices in USD micros. Supply an address returned by services or search, or an address the user supplied.";
+pub const INSPECT_DESCRIPTION: &str = "Read one service's README, tools, input schemas, prices in USD micros and skills. Supply an address returned by services or search, or an address the user supplied.";
 pub const QUERY_DESCRIPTION: &str = "Run a service tool marked query. Refuses other tools and names call as the alternative. Supply service, tool and input from inspect; paid calls use the key's grants and budget.";
 pub const CALL_DESCRIPTION: &str = "Run a service tool with possible side effects. Supply service, tool and input from inspect; respect the client's confirmation and the key's grants and budget.";
 pub const TEMPLATE_DESCRIPTION: &str =
     "A service's README. Use inspect for tool schemas and prices.";
+pub const SKILL_TEMPLATE_DESCRIPTION: &str =
+    "A file of a service's skill. Use inspect for each skill's SKILL.md.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -167,10 +176,48 @@ fn object(value: Value) -> Map<String, Value> {
     }
 }
 
-/// The service a resource URI names.
-pub fn service(uri: &str) -> Option<&str> {
-    uri.strip_prefix(SCHEME)
-        .filter(|service| !service.is_empty())
+/// What a `crab://` resource URI names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resource<'a> {
+    /// A service's README: `crab://{service}`.
+    Readme(&'a str),
+    /// A file of a service's skill: `crab://{service}/skills/{skill}/{path}`.
+    Skill {
+        service: &'a str,
+        skill: &'a str,
+        path: &'a str,
+    },
+}
+
+impl<'a> Resource<'a> {
+    /// What `uri` names on a host whose service addresses are `segments`
+    /// `/`-separated segments: 2 on Cloud (`owner/name`), 1 locally.
+    pub fn parse(uri: &'a str, segments: usize) -> Option<Self> {
+        let rest = uri.strip_prefix(SCHEME)?;
+        let mut split = rest.match_indices('/').map(|(at, _)| at);
+        let Some(end) = split.nth(segments - 1) else {
+            return (rest.split('/').count() == segments && !rest.split('/').any(str::is_empty))
+                .then_some(Self::Readme(rest));
+        };
+        let service = &rest[..end];
+        if service.split('/').any(str::is_empty) {
+            return None;
+        }
+        let (skill, path) = rest[end + 1..]
+            .strip_prefix(SKILLS)?
+            .strip_prefix('/')?
+            .split_once('/')?;
+        (!skill.is_empty() && !path.is_empty()).then_some(Self::Skill {
+            service,
+            skill,
+            path,
+        })
+    }
+}
+
+/// The root of `service`'s skill `skill`: `crab://{service}/skills/{skill}`.
+pub fn skill_root(service: &str, skill: &str) -> String {
+    format!("{SCHEME}{service}/{SKILLS}/{skill}")
 }
 
 /// The service-request code a resource URI names.
@@ -186,9 +233,44 @@ pub fn request(uri: &str) -> Option<&str> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Inspection {
     pub service: String,
+    /// Its IDL, its skills left to [`Inspection::skills`].
     pub definition: Service,
     /// USD micros per call, keyed by tool name; omitted entries are free.
     pub prices: BTreeMap<String, i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<InspectedSkill>,
+}
+
+impl Inspection {
+    pub fn new(service: String, mut definition: Service, prices: BTreeMap<String, i64>) -> Self {
+        let skills = std::mem::take(&mut definition.skills)
+            .into_iter()
+            .map(|skill| InspectedSkill {
+                uri: format!(
+                    "{}/{}",
+                    skill_root(&service, &skill.name),
+                    berm_api::skill::SKILL_FILE
+                ),
+                description: skill.description().to_owned(),
+                name: skill.name,
+            })
+            .collect();
+        Self {
+            service,
+            definition,
+            prices,
+            skills,
+        }
+    }
+}
+
+/// A skill an [`Inspection`] names.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InspectedSkill {
+    pub name: String,
+    pub description: String,
+    /// Its `SKILL.md`, read with `resources/read`.
+    pub uri: String,
 }
 
 /// A service `search` found.

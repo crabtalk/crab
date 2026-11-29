@@ -2,18 +2,22 @@
 
 use crate::host::Node;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use berm_api::{Output, Service, host::Caller};
 use crabtalk_sdk::{
     account::auth::Status,
-    mcp::{self, Action, Found, Inspection, Tool as FoundTool, workflow::Action as WorkflowAction},
+    mcp::{
+        self, Action, Found, Inspection, Resource, Tool as FoundTool, skill,
+        workflow::Action as WorkflowAction,
+    },
 };
 use rmcp::{
     ErrorData as McpError, ServerHandler,
     model::{
-        CallToolRequestParams, CallToolResult, ContentBlock, Implementation,
-        ListResourceTemplatesResult, ListToolsResult, PaginatedRequestParams,
-        ReadResourceRequestParams, ReadResourceResult, ResourceContents, ResourceTemplate,
-        ServerCapabilities, ServerInfo, Tool, ToolAnnotations,
+        CallToolRequestParams, CallToolResult, ContentBlock, CustomRequest, CustomResult,
+        ErrorCode, ExtensionCapabilities, Implementation, ListResourceTemplatesResult,
+        ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResult,
+        ResourceContents, ResourceTemplate, ServerCapabilities, ServerInfo, Tool, ToolAnnotations,
     },
     service::{RequestContext, RoleServer},
 };
@@ -103,10 +107,14 @@ impl Mcp {
 
 impl ServerHandler for Mcp {
     fn get_info(&self) -> ServerInfo {
-        let capabilities = ServerCapabilities::builder()
+        let mut capabilities = ServerCapabilities::builder()
             .enable_tools()
             .enable_resources()
             .build();
+        capabilities.extensions = Some(ExtensionCapabilities::from([(
+            skill::EXTENSION.to_owned(),
+            Default::default(),
+        )]));
 
         // crab's own name; rmcp's build environment would report rmcp.
         ServerInfo::new(capabilities)
@@ -212,11 +220,7 @@ impl ServerHandler for Mcp {
                         "no accessible running service named {name:?}"
                     ))]));
                 };
-                let inspection = Inspection {
-                    service: name.to_owned(),
-                    definition,
-                    prices: Default::default(),
-                };
+                let inspection = Inspection::new(name.to_owned(), definition, Default::default());
                 let inspection = serde_json::to_string(&inspection)
                     .map_err(|error| McpError::internal_error(error.to_string(), None))?;
                 return Ok(CallToolResult::success(vec![ContentBlock::text(
@@ -307,9 +311,12 @@ impl ServerHandler for Mcp {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListResourceTemplatesResult, McpError> {
-        let template = ResourceTemplate::new(mcp::TEMPLATE, "service")
-            .with_description(mcp::TEMPLATE_DESCRIPTION);
-        Ok(ListResourceTemplatesResult::with_all_items(vec![template]))
+        Ok(ListResourceTemplatesResult::with_all_items(vec![
+            ResourceTemplate::new(mcp::TEMPLATE, "service")
+                .with_description(mcp::TEMPLATE_DESCRIPTION),
+            ResourceTemplate::new(mcp::SKILL_TEMPLATE, "skill file")
+                .with_description(mcp::SKILL_TEMPLATE_DESCRIPTION),
+        ]))
     }
 
     async fn read_resource(
@@ -321,14 +328,78 @@ impl ServerHandler for Mcp {
             .extensions
             .get::<Parts>()
             .and_then(|parts| parts.extensions.get::<Caller>());
-        let name = mcp::service(&request.uri)
-            .ok_or_else(|| McpError::resource_not_found(request.uri.clone(), None))?;
-        let service = self
-            .definition(name, caller)
-            .ok_or_else(|| McpError::resource_not_found(request.uri.clone(), None))?;
-        Ok(ReadResourceResult::new(vec![
-            ResourceContents::text(service.readme, request.uri.clone())
-                .with_mime_type("text/markdown"),
-        ]))
+        let missing = || McpError::resource_not_found(request.uri.clone(), None);
+        if let Some((name, path)) = skill::parse(&request.uri) {
+            let bytes = skill::own().file(name, path).ok_or_else(missing)?;
+            return Ok(ReadResourceResult::new(vec![contents(
+                path,
+                bytes.to_vec(),
+                &request.uri,
+            )]));
+        }
+        match Resource::parse(&request.uri, 1).ok_or_else(missing)? {
+            Resource::Readme(name) => {
+                let service = self.definition(name, caller).ok_or_else(missing)?;
+                Ok(ReadResourceResult::new(vec![
+                    ResourceContents::text(service.readme, request.uri.clone())
+                        .with_mime_type("text/markdown"),
+                ]))
+            }
+            Resource::Skill {
+                service,
+                skill,
+                path,
+            } => {
+                self.definition(service, caller).ok_or_else(missing)?;
+                let bytes = self
+                    .node
+                    .host
+                    .skill_file(service, skill, path)
+                    .map_err(|_| missing())?;
+                Ok(ReadResourceResult::new(vec![contents(
+                    path,
+                    bytes,
+                    &request.uri,
+                )]))
+            }
+        }
     }
+
+    async fn on_custom_request(
+        &self,
+        request: CustomRequest,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, McpError> {
+        let result = match request.method.as_str() {
+            skill::LIST => serde_json::to_value(skill::listed()),
+            skill::GET => {
+                let get: skill::Get = serde_json::from_value(request.params.unwrap_or_default())
+                    .map_err(|error| McpError::invalid_params(error.to_string(), None))?;
+                let got = skill::got(&get.uri).ok_or_else(|| {
+                    McpError::invalid_params(format!("no skill at {}", get.uri), None)
+                })?;
+                serde_json::to_value(got)
+            }
+            _ => {
+                return Err(McpError::new(
+                    ErrorCode::METHOD_NOT_FOUND,
+                    request.method,
+                    None,
+                ));
+            }
+        };
+        result
+            .map(CustomResult)
+            .map_err(|error| McpError::internal_error(error.to_string(), None))
+    }
+}
+
+/// A skill file's contents: text when it is UTF-8, base64 otherwise.
+fn contents(path: &str, bytes: Vec<u8>, uri: &str) -> ResourceContents {
+    let mime = skill::mime(path, &bytes);
+    match String::from_utf8(bytes) {
+        Ok(text) => ResourceContents::text(text, uri),
+        Err(error) => ResourceContents::blob(STANDARD.encode(error.into_bytes()), uri),
+    }
+    .with_mime_type(mime)
 }

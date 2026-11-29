@@ -20,6 +20,8 @@ A refusal that names a code, as `Error: 402 [E0001]: …`, is explained by `crab
 | `crab deploys <service>` | Its last 100 deploys, refused and failed ones included, with pending approval links. An owner calling a service awaiting its first approval receives `E0046`. Cloud only. |
 | `crab wakes <service>` | The wakes armed to call its tools. |
 | `crab cron ls <service>` | Its cron tools with their expression and next run. |
+| `crab cron run <service> <tool>` | Runs a cron tool now, as its schedule would, and prints how it ended. |
+| `crab cron set <service> <tool> "<cron>"` | Runs a cron tool on another schedule; `crab cron unset` returns it to its image's. |
 | `crab var ls <service>` | The value or default each var holds in this deployment. |
 | `crab usage <service>` | What it used each of the last 30 days, including sampled database allocation (\`—\` when no sample exists). With no service, Cloud account totals and plan usage. |
 | `crab cost <service>` | What it cost in a UTC month, by resource; `--month YYYY-MM`. Cloud only. |

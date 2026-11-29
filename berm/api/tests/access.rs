@@ -25,4 +25,9 @@ fn tool_access_distinguishes_accounts_anonymous_apps_and_services() {
             [None, Some(&account), Some(&app), Some(&user)].map(|caller| tool.callable_by(caller));
         assert_eq!(actual, expected, "{access:?}");
     }
+    tool.socket = true;
+    tool.set_access(Some(Access::Anonymous));
+    let actual =
+        [None, Some(&account), Some(&app), Some(&user)].map(|caller| tool.callable_by(caller));
+    assert_eq!(actual, [false; 4], "a socket tool takes no calls");
 }

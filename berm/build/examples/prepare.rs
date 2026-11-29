@@ -17,8 +17,10 @@ const PACKAGES: &[&str] = &[
     "berm-site",
     "crab-agent-relay",
     "crab-agent-artifacts",
+    "crab-docs",
     "berm-openapi",
     "berm-linked-services",
+    "berm-socket",
 ];
 
 fn main() -> Result<()> {

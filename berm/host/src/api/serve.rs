@@ -1,11 +1,19 @@
 //! The routes a host serves for one service, and for one scope, for a daemon
 //! to nest under the paths it names them by.
 
-use crate::{Called, CalledOutcome, Denied, env::Env, host::Host};
+use crate::{
+    Called, CalledOutcome, Denied,
+    env::Env,
+    host::Host,
+    socket::{self, Frame, Socket},
+};
 use axum::{
     Extension, Json, Router,
     body::{Body, Bytes},
-    extract::{Path, Query, State},
+    extract::{
+        Path, Query, State,
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+    },
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{AppendHeaders, IntoResponse, Response},
     routing::{get, post, put},
@@ -13,8 +21,8 @@ use axum::{
 use berm_api::{
     Listing, Runtime, Service, Setting, Terms, VarValue,
     host::{
-        self, CallPage, CallStats, Caller, Crons, Live, Memory, Metered, NestedCall, Page,
-        ToolUpdate, Usage, Wakes,
+        self, CallPage, CallStats, Caller, CronJob, CronValue, Crons, Live, Memory, Metered,
+        NestedCall, Page, ToolUpdate, Usage, Wakes,
     },
     workflow::{Offer, run::Binding},
 };
@@ -46,6 +54,7 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
     Router::new()
         .route("/", get(listing::<E>))
         .route("/idl", get(idl::<E>))
+        .route("/skills/{skill}/{*path}", get(skill_file::<E>))
         .route(host::EXPORT, get(export::<E>))
         .route("/runtime", get(runtime::<E>))
         .route("/terms", get(terms::<E>))
@@ -63,12 +72,15 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
         .route("/calls/{id}/tape", get(call_tape::<E>))
         .route("/calls/{id}/image", get(call_image::<E>))
         .route("/crons", get(crons::<E>))
+        .route("/crons/{tool}", put(set_cron::<E>))
+        .route("/crons/{tool}/runs", post(run_cron::<E>))
         .route("/wakes", get(wakes::<E>))
         .route(
             "/tools/{tool}",
             post(call::<E>).get(query::<E>).patch(update::<E>),
         )
         .route("/tools/{tool}/webhook", post(webhook::<E>))
+        .route("/sockets/{tool}", get(socket::<E>))
         .route("/vars", get(vars::<E>))
         .route("/vars/{var}", put(var::<E>))
         .with_state(host)
@@ -87,6 +99,22 @@ async fn idl<E: Env>(
     Extension(Named(service)): Extension<Named>,
 ) -> Result<Json<Service>, Denied> {
     Ok(Json(host.idl(&service)?))
+}
+
+/// One file of one of the service's skills, as its image holds it.
+async fn skill_file<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    Path(SkillFile { skill, path }): Path<SkillFile>,
+) -> Result<Vec<u8>, Denied> {
+    host.skill_file(&service, &skill, &path)
+}
+
+/// The skill file a path names, among the daemon's own path parameters.
+#[derive(Deserialize)]
+struct SkillFile {
+    skill: String,
+    path: String,
 }
 
 /// How the service runs, for its owners.
@@ -257,6 +285,25 @@ async fn crons<E: Env>(
     Ok(Json(host.crons(&service).await?))
 }
 
+/// Set the expression one of the service's cron tools runs on.
+async fn set_cron<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    Path(Tool { tool }): Path<Tool>,
+    Json(value): Json<CronValue>,
+) -> Result<Json<CronJob>, Denied> {
+    Ok(Json(host.set_cron(&service, &tool, value.cron).await?))
+}
+
+/// Run one of the service's cron tools now, and answer it once the run ended.
+async fn run_cron<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    Path(Tool { tool }): Path<Tool>,
+) -> Result<Json<CronJob>, Denied> {
+    Ok(Json(host.run_cron(&service, &tool).await?))
+}
+
 /// The wakes armed to call the service's tools that have not run.
 async fn wakes<E: Env>(
     State(host): State<Host<E>>,
@@ -347,6 +394,67 @@ async fn webhook<E: Env>(
 ) -> Result<StatusCode, Denied> {
     host.webhook(&service, &tool, event.to_vec()).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Open a WebSocket connection on a socket tool, as the request's caller. The
+/// tool takes the `open` event before the upgrade, so a refusal answers the
+/// request itself.
+async fn socket<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    caller: Option<Extension<Caller>>,
+    Path(Tool { tool }): Path<Tool>,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Result<Response, Denied> {
+    let caller = caller.map(|Extension(caller)| caller);
+    let socket = host.open_socket(&service, &tool, caller, headers).await?;
+    Ok(upgrade.on_upgrade(move |client| bridge(host, socket, client)))
+}
+
+/// Carry frames between `client` and `socket` until either end closes, then
+/// hand its tool the `close` event. A refused message closes the connection.
+async fn bridge<E: Env>(host: Host<E>, mut socket: Socket, mut client: WebSocket) {
+    let code = loop {
+        tokio::select! {
+            frame = socket.frames.recv() => match frame {
+                Some(Frame::Text(text)) => {
+                    if client.send(Message::Text(text.into())).await.is_err() {
+                        break socket::ABNORMAL;
+                    }
+                }
+                Some(Frame::Close(code)) => {
+                    let _ = client
+                        .send(Message::Close(Some(CloseFrame { code, reason: "".into() })))
+                        .await;
+                    break code;
+                }
+                None => break socket::ABNORMAL,
+            },
+            message = client.recv() => match message {
+                Some(Ok(Message::Text(text))) => {
+                    if let Err(denied) = host.socket_message(&socket.id, text.to_string()).await {
+                        let code = if denied.status.is_client_error() { 1008 } else { 1011 };
+                        let reason = denied.message.chars().take(120).collect::<String>();
+                        let _ = client
+                            .send(Message::Close(Some(CloseFrame { code, reason: reason.into() })))
+                            .await;
+                        break code;
+                    }
+                }
+                Some(Ok(Message::Binary(_))) => {
+                    let _ = client
+                        .send(Message::Close(Some(CloseFrame { code: 1003, reason: "text messages only".into() })))
+                        .await;
+                    break 1003;
+                }
+                Some(Ok(Message::Close(frame))) => break frame.map_or(1005, |frame| frame.code),
+                Some(Ok(_)) => {}
+                Some(Err(_)) | None => break socket::ABNORMAL,
+            },
+        }
+    };
+    host.close_socket(&socket.id, code).await;
 }
 
 /// Set or clear a deprecated tool's sunset.

@@ -43,6 +43,9 @@ pub struct Call {
     pub client: Client,
     /// The request's, as the daemon received it.
     pub headers: HeaderMap,
+    /// Whether it counts a run: an event on a WebSocket connection after its
+    /// opening does not.
+    pub run: bool,
 }
 
 /// The result of an admitted outside call.
@@ -125,33 +128,20 @@ impl<E: Env> Host<E> {
                 format!("the service has no public tool named {tool:?}"),
             ));
         };
+        if spec.socket {
+            return Err(deny(
+                StatusCode::UPGRADE_REQUIRED,
+                format!("{tool} takes WebSocket connections at sockets/{tool}, not calls"),
+            )
+            .explained(Denied::SOCKET));
+        }
         if query && !spec.query {
             return Err(deny(
                 StatusCode::METHOD_NOT_ALLOWED,
                 format!("{tool} is not a query; POST it"),
             ));
         }
-        if self.stops.stopped(service) {
-            return Err(deny(
-                StatusCode::SERVICE_UNAVAILABLE,
-                format!("{service} is stopped"),
-            )
-            .explained(Denied::PAUSED));
-        }
-        let refused =
-            |message: Denied| self.record_outside_refusal(service, tool, caller.as_ref(), message);
-        if !deployed.reached_by_accounts(tool) {
-            return Err(refused(deny(
-                StatusCode::FORBIDDEN,
-                format!("{tool} takes calls from services only"),
-            )));
-        }
-        if !spec.anonymous && caller.as_ref().is_none_or(Caller::anonymous) {
-            return Err(refused(deny(
-                StatusCode::UNAUTHORIZED,
-                format!("{tool} takes no anonymous calls; call it as a caller"),
-            )));
-        }
+        self.reaches(service, &deployed, spec, caller.as_ref())?;
         let call = Call {
             service: service.to_owned(),
             tool: tool.to_owned(),
@@ -163,6 +153,7 @@ impl<E: Env> Host<E> {
                 ip: caller.as_ref().and_then(Caller::client_ip),
             },
             headers,
+            run: true,
         };
         match self.outside.clone().oneshot(call).await {
             Err(denied) if denied.status.is_client_error() => {
@@ -170,6 +161,40 @@ impl<E: Env> Host<E> {
             }
             answered => answered,
         }
+    }
+
+    /// Whether `caller` reaches `spec`, a public tool of `deployed`: refused
+    /// when the service is stopped, the tool takes services only, or it takes
+    /// no anonymous caller and `caller` is one. A refusal is recorded.
+    pub(crate) fn reaches(
+        &self,
+        service: &str,
+        deployed: &berm::Service,
+        spec: &berm_api::ToolSpec,
+        caller: Option<&Caller>,
+    ) -> Result<(), Denied> {
+        let tool = spec.name.as_str();
+        if self.stops.stopped(service) {
+            return Err(deny(
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("{service} is stopped"),
+            )
+            .explained(Denied::PAUSED));
+        }
+        let refused = |message: Denied| self.record_outside_refusal(service, tool, caller, message);
+        if !deployed.reached_by_accounts(tool) {
+            return Err(refused(deny(
+                StatusCode::FORBIDDEN,
+                format!("{tool} takes calls from services only"),
+            )));
+        }
+        if !spec.anonymous && caller.is_none_or(Caller::anonymous) {
+            return Err(refused(deny(
+                StatusCode::UNAUTHORIZED,
+                format!("{tool} takes no anonymous calls; call it as a caller"),
+            )));
+        }
+        Ok(())
     }
 
     fn record_outside_refusal(
@@ -206,6 +231,7 @@ impl<E: Env> Host<E> {
             client,
             headers: conditions,
             query,
+            run,
         } = call;
         let deployed = self
             .get(&service)
@@ -312,6 +338,7 @@ impl<E: Env> Host<E> {
                     &tool,
                     args,
                     Taping::Record(recorder.clone()),
+                    run,
                 ),
             )
             .await;

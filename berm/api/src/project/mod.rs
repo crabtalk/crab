@@ -95,6 +95,10 @@ pub struct Image {
     /// Whether `crab push` publishes it to `name`.
     #[serde(default = "Image::publish")]
     pub publish: bool,
+    /// The directory of its skills, relative to `crab.toml`; [`SKILLS`] when
+    /// absent.
+    #[serde(default)]
+    pub skills: Option<PathBuf>,
 }
 
 impl Image {
@@ -102,6 +106,10 @@ impl Image {
         true
     }
 }
+
+/// The directory of a service's skills, beside its `crab.toml`, unless
+/// `[image] skills` names another.
+pub const SKILLS: &str = "skills";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
@@ -223,6 +231,16 @@ impl Project {
         self.image
             .as_ref()
             .map_or(package, |image| image.name.name.as_str())
+    }
+
+    /// The directory of the skills of the service whose `crab.toml` is in
+    /// `dir`: the one `[image] skills` names, or [`SKILLS`] when that is a
+    /// directory. `None` means it carries none.
+    pub fn skills(&self, dir: &Path) -> Option<PathBuf> {
+        match self.image.as_ref().and_then(|image| image.skills.as_ref()) {
+            Some(path) => Some(dir.join(path)),
+            None => Some(dir.join(SKILLS)).filter(|path| path.is_dir()),
+        }
     }
 
     pub fn check_service(&self) -> Result<()> {

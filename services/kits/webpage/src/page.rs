@@ -45,7 +45,8 @@ impl Page {
         Ok(count)
     }
 
-    pub fn fetch(given: &str) -> Result<Self> {
+    /// The page at `given`, fetched as `agent`.
+    pub fn fetch(given: &str, agent: &str) -> Result<Self> {
         let mut url = Url::parse(given).map_err(|_| "Provide an absolute HTTP or HTTPS URL")?;
         if given.len() > MAX_URL {
             return Err("The URL exceeds 4096 bytes".into());
@@ -65,7 +66,7 @@ impl Page {
             let response = http::fetch_all(&[http::Request {
                 method: "GET",
                 url: url.as_str(),
-                headers: &[("Accept", ACCEPT)],
+                headers: &[("User-Agent", agent), ("Accept", ACCEPT)],
                 body: &[],
                 timeout: Some(TIMEOUT),
                 limit: Some(MAX_HTML + 1),

@@ -572,6 +572,10 @@ pub struct CronJob {
     pub tool: String,
     /// Its expression, in UTC; `None` while it has none and is not called.
     pub cron: Option<String>,
+    /// The expression its image's `[schedules]` sets; `cron` differs while
+    /// its owners set another.
+    #[serde(default)]
+    pub default: Option<String>,
     /// When it next runs, in epoch milliseconds; `None` while it has no
     /// expression.
     pub due: Option<u64>,
@@ -579,6 +583,19 @@ pub struct CronJob {
     pub failures: u64,
     /// Its last run, in the last 30 days.
     pub last: Option<Call>,
+}
+
+impl CronJob {
+    /// The explanation of a run asked for while the tool is running.
+    pub const RUNNING: &'static str = "E0116";
+}
+
+/// A cron tool's expression, as its owners set it.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CronValue {
+    /// Five fields in UTC; `None` returns it to its default.
+    pub cron: Option<String>,
 }
 
 /// The wakes armed to call a service's tools that have not run.
@@ -895,8 +912,9 @@ pub struct Metered {
     pub cpu: u64,
     /// The largest linear memory one of them reached, in bytes.
     pub memory: u64,
-    /// Their budgets of memory, each held from its start to its return,
-    /// waiting included, in MiB-microseconds.
+    /// Their budgets of memory, each held from its start to its return, in
+    /// MiB-microseconds. While one waits on a fetch or another service, it
+    /// holds only the memory it has grown to.
     #[serde(default)]
     pub held: u64,
     /// Rows read and written in the service's database and state.

@@ -188,6 +188,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
+ "base64 0.22.1",
  "bytes",
  "form_urlencoded",
  "futures-util",
@@ -206,8 +207,10 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
+ "sha1",
  "sync_wrapper",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "tower-layer",
  "tower-service",
@@ -253,7 +256,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "berm"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-abi",
@@ -280,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "berm-abi"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "serde",
  "serde_json",
@@ -288,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "berm-account"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-api",
@@ -302,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "berm-api"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-abi",
@@ -319,6 +322,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "serde_norway",
  "serde_urlencoded",
  "sha2 0.11.0",
  "tempfile",
@@ -333,7 +337,7 @@ dependencies = [
 
 [[package]]
 name = "berm-bare"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-api",
@@ -345,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "berm-billing"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-api",
@@ -359,14 +363,14 @@ dependencies = [
 
 [[package]]
 name = "berm-broken"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
 ]
 
 [[package]]
 name = "berm-build"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-abi",
@@ -379,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "berm-codegen"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-abi",
  "berm-api",
@@ -393,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "berm-feed"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-api",
@@ -407,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "berm-fixture"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm",
@@ -422,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "berm-host"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "axum",
@@ -452,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "berm-keeper"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-api",
@@ -467,14 +471,14 @@ dependencies = [
 
 [[package]]
 name = "berm-kit"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
 ]
 
 [[package]]
 name = "berm-lang"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-abi",
  "berm-api",
@@ -498,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "berm-linked-services"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "crabkit-auth",
@@ -508,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "berm-openapi"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "crab-openapi",
@@ -532,7 +536,7 @@ dependencies = [
 
 [[package]]
 name = "berm-site"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-api",
@@ -544,6 +548,18 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "berm-socket"
+version = "0.1.12"
+dependencies = [
+ "anyhow",
+ "berm-api",
+ "berm-build",
+ "berm-host",
+ "berm-lang",
+ "tokio",
 ]
 
 [[package]]
@@ -948,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "crab-agent"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "axum",
@@ -987,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "crab-agent-artifacts"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm-api",
@@ -1002,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "crab-agent-relay"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm",
@@ -1018,7 +1034,7 @@ dependencies = [
 
 [[package]]
 name = "crab-analytics"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "berm",
@@ -1035,12 +1051,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "crab-docs"
+version = "0.1.12"
+dependencies = [
+ "anyhow",
+ "berm",
+ "berm-api",
+ "berm-build",
+ "berm-host",
+ "berm-lang",
+ "crabkit-crawl",
+ "crabkit-webpage",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "crab-html"
-version = "0.1.11"
+version = "0.1.12"
 
 [[package]]
 name = "crab-openapi"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-api",
  "berm-build",
@@ -1059,7 +1092,7 @@ dependencies = [
 
 [[package]]
 name = "crab-seo"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "crab-sitemap",
@@ -1073,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "crab-sitemap"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "crab-html",
  "xmlparser",
@@ -1081,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "crabkit"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "crabkit-auth",
  "crabkit-crawl",
@@ -1095,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "crabkit-auth"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "crabkit-github",
@@ -1105,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "crabkit-crawl"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "crab-html",
@@ -1115,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "crabkit-github"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "url",
@@ -1123,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "crabkit-lake"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "crab-html",
@@ -1132,28 +1165,28 @@ dependencies = [
 
 [[package]]
 name = "crabkit-neon"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
 ]
 
 [[package]]
 name = "crabkit-stripe"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
 ]
 
 [[package]]
 name = "crabkit-supabase"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
 ]
 
 [[package]]
 name = "crabkit-upstash"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "url",
@@ -1161,7 +1194,7 @@ dependencies = [
 
 [[package]]
 name = "crabkit-webpage"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
  "htmd",
@@ -1174,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "crabtalk-sdk"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-abi",
  "berm-api",
@@ -2277,7 +2310,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hello"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "berm-lang",
 ]
@@ -3593,6 +3626,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
 
 [[package]]
+name = "ppv-lite86"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
+dependencies = [
+ "zerocopy",
+]
+
+[[package]]
 name = "precomputed-hash"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3739,6 +3781,16 @@ dependencies = [
 
 [[package]]
 name = "rand"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41"
+dependencies = [
+ "rand_chacha",
+ "rand_core 0.9.5",
+]
+
+[[package]]
+name = "rand"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c7f5fa3a058cd35567ef9bfa5e75732bee0f9e4c55fa90477bef2dfcdbc4be80"
@@ -3749,12 +3801,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "rand_chacha"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
+dependencies = [
+ "ppv-lite86",
+ "rand_core 0.9.5",
+]
+
+[[package]]
 name = "rand_core"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 dependencies = [
  "getrandom 0.2.17",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
+dependencies = [
+ "getrandom 0.3.4",
 ]
 
 [[package]]
@@ -4448,6 +4519,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_norway"
+version = "0.9.42"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e408f29489b5fd500fab51ff1484fc859bb655f32c671f307dcd733b72e8168c"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "ryu",
+ "serde",
+ "unsafe-libyaml-norway",
+]
+
+[[package]]
 name = "serde_path_to_error"
 version = "0.1.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4495,6 +4579,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "170fb83ab34de17dc69aa7c67482b22218ddb85da56546f9bd6b929e32a05930"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -5129,6 +5224,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio-tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite",
+]
+
+[[package]]
 name = "tokio-util"
 version = "0.7.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5376,6 +5483,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "sha1",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "twox-hash"
 version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5451,6 +5574,12 @@ name = "unit-prefix"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "81e544489bf3d8ef66c953931f56617f423cd4b5494be343d9b9d3dda037b9a3"
+
+[[package]]
+name = "unsafe-libyaml-norway"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104"
 
 [[package]]
 name = "untrusted"
