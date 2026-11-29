@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.1.12",
+    "date": "2026-11-29",
+    "summary": "Ship Agent Skills with a service over MCP, hold WebSocket connections on socket tools, and hold only the memory a waiting call has grown to.",
+    "new": [
+      "Ship Agent Skills with a service: the skills in skills/ beside crab.toml, or in the directory [image] skills names, are embedded at build, and the service's MCP server lists them over MCP's skills extension (SEP-2640) and serves their files; the build refuses a skill past 512 files or 16 MiB, and crab inspect lists a service's skills",
+      "Get CrabTalk's own skills, crab, crab-build, crab-debug, crab-ship and crab-wrap, from crab dev's MCP over the skills extension; its inspect names a service's skills, each file readable at crab://NAME/skills/SKILL/PATH",
+      "Accept WebSocket connections with a socket tool, #[tool(socket)]: the host holds each connection and calls the tool once for each open, message and close event as the caller who opened it, and the tool answers with berm_lang::socket::send, send_all and close; each event is a call and only the open counts a run. Socket tools are not listed as callable tools, and crab inspect marks them socket"
+    ],
+    "changed": [
+      "Hold only the memory a call has grown to while it waits on a fetch or another service, in place of its reserved budget",
+      "Declare example tasks on the starter tools crab new writes and on every agent-facing tool of the bundled services"
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.1.11",
     "date": "2026-11-28",
     "summary": "Serve a service's own MCP server at a custom domain with your users' own sign-in, and price crab bench at the deployment's rates.",
