@@ -21,8 +21,8 @@ use axum::{
 use berm_api::{
     Listing, Runtime, Service, Setting, Terms, VarValue,
     host::{
-        self, CallPage, CallStats, Caller, CronJob, Crons, Live, Memory, Metered, NestedCall, Page,
-        ToolUpdate, Usage, Wakes,
+        self, CallPage, CallStats, Caller, CronJob, CronValue, Crons, Live, Memory, Metered,
+        NestedCall, Page, ToolUpdate, Usage, Wakes,
     },
     workflow::{Offer, run::Binding},
 };
@@ -72,6 +72,7 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
         .route("/calls/{id}/tape", get(call_tape::<E>))
         .route("/calls/{id}/image", get(call_image::<E>))
         .route("/crons", get(crons::<E>))
+        .route("/crons/{tool}", put(set_cron::<E>))
         .route("/crons/{tool}/runs", post(run_cron::<E>))
         .route("/wakes", get(wakes::<E>))
         .route(
@@ -282,6 +283,16 @@ async fn crons<E: Env>(
     Extension(Named(service)): Extension<Named>,
 ) -> Result<Json<Crons>, Denied> {
     Ok(Json(host.crons(&service).await?))
+}
+
+/// Set the expression one of the service's cron tools runs on.
+async fn set_cron<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    Path(Tool { tool }): Path<Tool>,
+    Json(value): Json<CronValue>,
+) -> Result<Json<CronJob>, Denied> {
+    Ok(Json(host.set_cron(&service, &tool, value.cron).await?))
 }
 
 /// Run one of the service's cron tools now, and answer it once the run ended.

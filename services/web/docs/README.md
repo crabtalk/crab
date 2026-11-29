@@ -33,7 +33,7 @@ crab var set docs paths /docs/,/guides/
 crab cron run docs crawl
 ```
 
-`site` is the docs site's URL. `paths` lists the path prefixes of the docs pages, comma-separated, and defaults to `/`, every page the sitemaps list. `crab cron run docs crawl` crawls now; otherwise the copy crawls the site once a day, at midnight UTC: it reads its `robots.txt` and sitemaps, then fetches every page that is new, changed or failed last time, a run after another until none is left. The first crawl reads every page; a site of a few hundred pages with Markdown copies fills in minutes. Everything it reads stays in the copy's database.
+`site` is the docs site's URL. `paths` lists the path prefixes of the docs pages, comma-separated, and defaults to `/`, every page the sitemaps list. `crab cron run docs crawl` crawls now; otherwise the copy crawls the site once a day, at midnight UTC, or as often as `crab cron set docs crawl "0 * * * *"` sets: it reads its `robots.txt` and sitemaps, then fetches every page that is new, changed or failed last time, a run after another until none is left. The first crawl reads every page; a site of a few hundred pages with Markdown copies fills in minutes. Everything it reads stays in the copy's database.
 
 ## Limits
 

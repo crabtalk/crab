@@ -269,7 +269,9 @@ fn deprecate(
     Ok(())
 }
 
-/// Install the manifest schedules, preserving the due time of unchanged expressions.
+/// Install the manifest schedules, preserving the due time of unchanged
+/// expressions, and an expression its owners set in place of the last
+/// manifest's.
 fn schedule(
     tx: &Transaction,
     scope: &str,
@@ -293,9 +295,12 @@ fn schedule(
                     (scope, name, slot, service, tool, args, due, cron, declared)
              VALUES (?1, ?2, ?3, ?2, ?3, '', ?5, ?4, ?4)
              ON CONFLICT (scope, name, slot) DO UPDATE
-                SET due = IIF(service_wakes.cron IS excluded.cron,
+                SET due = IIF(service_wakes.cron IS NOT service_wakes.declared
+                                  OR service_wakes.cron IS excluded.cron,
                               service_wakes.due, excluded.due),
-                    cron = excluded.cron, declared = excluded.declared",
+                    cron = IIF(service_wakes.cron IS NOT service_wakes.declared,
+                               service_wakes.cron, excluded.cron),
+                    declared = excluded.declared",
             params![scope, name, tool, cron, due],
         )?;
     }

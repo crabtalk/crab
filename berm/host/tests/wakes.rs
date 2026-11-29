@@ -108,3 +108,42 @@ async fn a_cron_run_now_runs_once_beside_its_schedule() -> Result<()> {
     assert_eq!(stopped.explain, Some("E0018"));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_cron_schedule_its_owner_sets_outlives_a_redeploy_until_unset() -> Result<()> {
+    let host = TestHost::open(NOW).await?;
+    let image = fixture::image("berm-feed")?;
+    host.deploy("feed", &image).await?;
+
+    let hourly = host
+        .host
+        .set_cron("feed", "tick", Some("0 * * * *".to_owned()))
+        .await?;
+    assert_eq!(hourly.cron.as_deref(), Some("0 * * * *"));
+    assert_eq!(hourly.default.as_deref(), Some("* * * * *"));
+    // 2026-11-29T01:00:00Z, the next hour.
+    assert_eq!(hourly.due, Some(1_795_914_000_000));
+
+    host.deploy("feed", &image).await?;
+    let kept = host.host.crons("feed").await?.crons.remove(0);
+    assert_eq!(kept.cron.as_deref(), Some("0 * * * *"));
+    assert_eq!(kept.due, hourly.due);
+
+    let default = host.host.set_cron("feed", "tick", None).await?;
+    assert_eq!(default.cron.as_deref(), Some("* * * * *"));
+    assert_eq!(default.due, Some(1_795_910_460_000));
+
+    let invalid = host
+        .host
+        .set_cron("feed", "tick", Some("every hour".to_owned()))
+        .await
+        .unwrap_err();
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
+    let other = host
+        .host
+        .set_cron("feed", "posts", Some("0 * * * *".to_owned()))
+        .await
+        .unwrap_err();
+    assert_eq!(other.status, StatusCode::NOT_FOUND);
+    Ok(())
+}

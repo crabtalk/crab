@@ -14,7 +14,7 @@ use crate::{
 };
 use berm_api::{
     Deployed, Listing, Logged, Meter, Output, Runtime, Service, Setting, VarValue,
-    host::{self, CallInput, Caller, CronJob, Crons, Live, ToolUpdate, Wakes},
+    host::{self, CallInput, Caller, CronJob, CronValue, Crons, Live, ToolUpdate, Wakes},
 };
 use reqwest::{Body, Method, RequestBuilder};
 use std::collections::BTreeMap;
@@ -214,6 +214,21 @@ impl Client {
     pub async fn crons(&self, name: &str) -> Result<Crons, Error> {
         let path = format!("{}/crons", self.path_of(name));
         self.json(self.at(Method::GET, &path)).await
+    }
+
+    /// Set the expression `name`'s cron tool `tool` runs on, for its owners;
+    /// `None` returns it to its default.
+    pub async fn set_cron(
+        &self,
+        name: &str,
+        tool: &str,
+        cron: Option<&str>,
+    ) -> Result<CronJob, Error> {
+        let path = format!("{}/crons/{tool}", self.path_of(name));
+        let value = CronValue {
+            cron: cron.map(str::to_owned),
+        };
+        self.json(self.at(Method::PUT, &path).json(&value)).await
     }
 
     /// Run `name`'s cron tool `tool` now, for its owners, and answer it once

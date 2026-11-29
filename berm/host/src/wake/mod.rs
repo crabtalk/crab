@@ -20,6 +20,7 @@ use berm::{
 use berm_api::{
     Output,
     host::{CronJob, Kind, Link, Outcome, Reply, Source},
+    schedule,
     workflow::{run::Failure, spend::Context},
 };
 use std::{sync::Weak, time::Duration};
@@ -191,6 +192,39 @@ impl<E: Env> Host<E> {
                     format!("{service} has no cron tool named {tool:?}"),
                 )
             })
+    }
+
+    /// Run `service`'s cron tool `tool` on `cron`, five fields in UTC, or on its
+    /// default when `None`, and answer it as [`Host::crons`] lists it. A
+    /// deploy of an image that still schedules the tool keeps `cron`.
+    pub async fn set_cron(
+        &self,
+        service: &str,
+        tool: &str,
+        cron: Option<String>,
+    ) -> Result<CronJob, Denied> {
+        self.deployed(service)?;
+        if let Some(cron) = &cron {
+            schedule::parse(cron)
+                .map_err(|error| deny(StatusCode::BAD_REQUEST, format!("{tool}: {error:#}")))?;
+        }
+        let (scope, name) = host::split(service);
+        let missing = || {
+            deny(
+                StatusCode::NOT_FOUND,
+                format!("{service} has no cron tool named {tool:?}"),
+            )
+        };
+        if !table::set(&self.store, scope, name, tool, cron, (self.now)() as i64).await? {
+            return Err(missing());
+        }
+        self.waking.notify_one();
+        self.crons(service)
+            .await?
+            .crons
+            .into_iter()
+            .find(|job| job.tool == tool)
+            .ok_or_else(missing)
     }
 
     /// `service`'s cron tool `tool` marked running until the answer is
