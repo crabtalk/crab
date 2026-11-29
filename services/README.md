@@ -5,7 +5,7 @@ Each crate is a member of the root Cargo workspace. Deployable services build bo
 ## Catalogs
 
 - [Agents](agents/README.md): agent identities and conversations.
-- [Web](web/README.md): SEO checks, site audits and revenue attribution.
+- [Web](web/README.md): SEO checks, site audits, revenue attribution and docs for agents.
 
 The catalog directories are `agents` and `web`. CrabTalk service images use the `crabtalk` account. See each service’s README for its deployment and publication settings. A context supplies the server and credentials, which must authorize publication to the `[image]` address.
 

@@ -1051,6 +1051,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "crab-docs"
+version = "0.1.12"
+dependencies = [
+ "anyhow",
+ "berm-api",
+ "berm-build",
+ "berm-host",
+ "berm-lang",
+ "crabkit-crawl",
+ "crabkit-webpage",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "crab-html"
 version = "0.1.12"
 

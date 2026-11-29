@@ -1,0 +1,193 @@
+//! A site's documentation for agents: the pages under its `paths`, as its
+//! sitemaps list them, read into Markdown sections that `search`, `read` and
+//! `grep` answer from. `crawl` keeps them current.
+
+use berm_lang::{CallError, Result, http::Response, tool};
+use crawl::{Crawler, Schedule};
+use std::sync::OnceLock;
+use store::{Document, Hit, Line};
+use url::Url;
+use webpage::{page::Page, reading::Reading};
+
+pub mod section;
+pub mod store;
+
+/// One minute, in milliseconds.
+const MINUTE: u64 = 60 * 1000;
+
+/// The kind every docs page is kept as.
+const DOC: &str = "doc";
+
+/// The site's URL, from the `site` var.
+fn site() -> Result<Url, CallError> {
+    let site = berm_lang::var("site")?;
+    Url::parse(site.trim())
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
+        .ok_or_else(|| {
+            CallError::Failed(String::from(
+                "set the site var to the docs site's URL, such as https://docs.example.com",
+            ))
+        })
+}
+
+/// The path prefixes of the docs pages, from the `paths` var, read once a
+/// call: a sitemap's every URL is checked against them.
+fn paths() -> &'static [String] {
+    static PATHS: OnceLock<Vec<String>> = OnceLock::new();
+    PATHS.get_or_init(|| {
+        let paths: Vec<String> = berm_lang::var("paths")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(String::from)
+            .collect();
+        if paths.is_empty() {
+            vec![String::from("/")]
+        } else {
+            paths
+        }
+    })
+}
+
+/// The page `page` names: an absolute URL, or a path on the site.
+fn page_url(page: &str) -> Result<String, CallError> {
+    let url = site()?
+        .join(page.trim())
+        .map_err(|_| CallError::Failed(format!("{page} is not a page URL or path")))?;
+    Ok(String::from(url))
+}
+
+/// The crawler: the site's sitemap URLs under `paths`, read every 15 minutes.
+/// Turning a page's HTML into Markdown costs most of a call's 100 ms of CPU
+/// for a few pages, so a run fetches two.
+pub struct Docs;
+
+impl Crawler for Docs {
+    const SCHEDULE: Schedule = Schedule {
+        recrawl: 15 * MINUTE,
+        refetch: 24 * 60 * MINUTE,
+        sites: 1,
+        sitemaps: 4 << 20,
+        pages: 2,
+        html: 1 << 20,
+        page: 512 << 10,
+        failures: 3,
+        timeout: 10_000,
+    };
+    const AGENT: &'static str = "crab-docs/0.1";
+
+    fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
+        let path = url.path();
+        paths()
+            .iter()
+            .any(|prefix| path.starts_with(prefix.as_str()))
+            .then_some(DOC)
+    }
+
+    fn read(_domain: &str, url: &str, _kind: &str, html: &str) -> Result<usize, CallError> {
+        let Ok(parsed) = Url::parse(url) else {
+            return Ok(0);
+        };
+        let response = Response {
+            status: 200,
+            headers: vec![("content-type".into(), "text/html".into())],
+            body: html.as_bytes().to_vec(),
+        };
+        let reading =
+            match Page::try_from((parsed, response)).and_then(|page| Reading::try_from(&page)) {
+                Ok(reading) => reading,
+                Err(error) => {
+                    berm_lang::trace(&format!("{url}: {error}"));
+                    return Ok(0);
+                }
+            };
+        let title = reading.title.as_deref().unwrap_or(url);
+        store::save(url, title, &reading.markdown, berm_lang::now())
+    }
+}
+
+/// Read the docs site
+///
+/// Read the site's sitemaps and fetch the docs pages that changed.
+#[tool(
+    cron,
+    access = "internal",
+    budget(cpu = 100000, read = 1000000, written = 100000, memory = 64)
+)]
+pub fn crawl() -> Result<()> {
+    let host = site()?.host_str().unwrap_or_default().to_owned();
+    crawl::watch(&[host])?;
+    crawl::tick::<Docs>()
+}
+
+/// Search the docs
+///
+/// Find up to ten sections of the docs that match the words given, best first,
+/// each with its page, heading and an excerpt. Read the page or section for the
+/// whole text.
+#[tool(
+    query,
+    access = "anonymous",
+    catalog = "web.docs",
+    example = "search the docs for how to serve a service at a custom domain",
+    example = "find where the docs explain memory budgets",
+    budget(cpu = 50000, read = 20000, written = 1, memory = 16)
+)]
+pub fn search(
+    /// Words describing what to find.
+    query: String,
+) -> Result<Vec<Hit>> {
+    Ok(store::search(&query)?)
+}
+
+/// Read a docs page
+///
+/// Answer a page's Markdown, or only the section under `section`, the anchor
+/// `search` answered. With no page, answer the list of every docs page.
+#[tool(
+    query,
+    access = "anonymous",
+    catalog = "web.docs",
+    example = "read the docs page on custom domains",
+    example = "list every page in the docs",
+    budget(cpu = 50000, read = 5000, written = 1, memory = 16)
+)]
+pub fn read(
+    /// The page's URL or path on the site; leave it out to list every page.
+    page: Option<String>,
+    /// The anchor of one section of the page.
+    section: Option<String>,
+) -> Result<Document> {
+    let Some(page) = page else {
+        return Ok(Document {
+            url: String::from(site()?),
+            title: String::from("Pages"),
+            markdown: store::pages()?,
+        });
+    };
+    let url = page_url(&page)?;
+    store::read(&url, section.as_deref())?.ok_or_else(|| {
+        format!("no docs page at {url} with that section; search for it first").into()
+    })
+}
+
+/// Find exact text in the docs
+///
+/// Answer up to fifty lines of the docs that hold the text, ignoring case, such
+/// as a command, a flag, an error code or a setting's name.
+#[tool(
+    query,
+    access = "anonymous",
+    catalog = "web.docs",
+    example = "find every mention of crab domain add in the docs",
+    example = "find where the docs mention error E0038",
+    budget(cpu = 50000, read = 20000, written = 1, memory = 16)
+)]
+pub fn grep(
+    /// The text to find.
+    text: String,
+) -> Result<Vec<Line>> {
+    Ok(store::grep(&text)?)
+}
