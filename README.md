@@ -22,6 +22,16 @@ Windows (PowerShell):
 irm https://crabtalk.ai/install.ps1 | iex
 ```
 
+In a GitHub Actions workflow, `crabtalk/crab` installs the release it is used at, and an API key signs it in:
+
+```yaml
+- uses: crabtalk/crab@v0.1.12
+- run: crab cron run docs crawl
+  env:
+    CRAB_TOKEN: ${{ secrets.CRAB_TOKEN }}
+    CRAB_ORG: acme
+```
+
 For a coding agent, `npx skills add crabtalk/crab` installs the [skills](skills) that build, wrap, deploy and debug services.
 
 ## Quick start

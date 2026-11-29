@@ -1,5 +1,6 @@
 //! Where `crab` sends its calls: a named host, and for Cloud, the token and
-//! the account it deploys under. Kept in `~/.crab/contexts.toml`.
+//! the account it deploys under. Kept in `~/.crab/contexts.toml`, or given by
+//! [`TOKEN`] and the variables beside it, as CI does.
 
 use crate::cmd::login;
 use anyhow::{Context as _, Result, bail};
@@ -17,6 +18,17 @@ pub const LOCAL: &str = "127.0.0.1:7777";
 
 /// The file, under `~/.crab`.
 const FILE: &str = "contexts.toml";
+
+/// The environment variable holding a Cloud API key. Set, and with no
+/// `--context` given, it and [`ORG`] or [`USER`] are the context in use, on
+/// [`HOST`] or [`login::CLOUD`].
+pub const TOKEN: &str = "CRAB_TOKEN";
+/// The org a [`TOKEN`] context acts for, by handle or id.
+pub const ORG: &str = "CRAB_ORG";
+/// The person a [`TOKEN`] context acts for, by handle or id.
+pub const USER: &str = "CRAB_USER";
+/// The Cloud a [`TOKEN`] context talks to.
+pub const HOST: &str = "CRAB_HOST";
 
 /// One target.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,6 +96,31 @@ impl Contexts {
 
     /// The context `name` names, or the one in use when `name` is `None`.
     pub fn get(&self, name: Option<&str>) -> Result<Context> {
+        self.get_from(name, |key| env::var(key).ok())
+    }
+
+    /// [`Contexts::get`], reading the environment through `var`. With no
+    /// `name`, a set [`TOKEN`] is the context in use.
+    pub fn get_from(
+        &self,
+        name: Option<&str>,
+        var: impl Fn(&str) -> Option<String>,
+    ) -> Result<Context> {
+        if name.is_none()
+            && let Some(token) = var(TOKEN).filter(|token| !token.trim().is_empty())
+        {
+            let owner = match (var(ORG), var(USER)) {
+                (Some(org), _) => Owner::Org(org),
+                (_, Some(user)) => Owner::User(user),
+                _ => bail!("{TOKEN} is set: set {ORG} or {USER} to the account it acts for"),
+            };
+            return Ok(Context {
+                host: var(HOST).unwrap_or_else(|| login::CLOUD.to_owned()),
+                token: Some(token.trim().to_owned()),
+                account_id: None,
+                owner: Some(owner),
+            });
+        }
         let name = name.or(self.current.as_deref()).unwrap_or(DEFAULT);
         if name == DEFAULT {
             return Ok(Context {
