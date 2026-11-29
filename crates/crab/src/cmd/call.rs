@@ -13,11 +13,14 @@ const FAILED: u8 = 2;
 
 /// What `crab call` is given.
 #[derive(Args)]
+#[group(id = "invocation")]
 pub struct Call {
     /// The service: a name on the context's account, or `owner/name` on
     /// Cloud for another account's public service.
-    pub service: String,
-    pub tool: String,
+    #[arg(required = true)]
+    pub service: Option<String>,
+    #[arg(required = true)]
+    pub tool: Option<String>,
     /// The argument object. Read from stdin when omitted.
     pub arguments: Option<String>,
     #[command(flatten)]
@@ -30,8 +33,8 @@ pub fn run(client: &Client, cloud: &Client, call: &Call) -> Result<ExitCode> {
     tool(
         client,
         cloud,
-        &call.service,
-        &call.tool,
+        call.service.as_deref().unwrap_or_default(),
+        call.tool.as_deref().unwrap_or_default(),
         call.arguments.as_deref(),
         caller.as_ref(),
     )

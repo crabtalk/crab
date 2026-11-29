@@ -1,5 +1,6 @@
-//! `crab usage` — what a service used, a day each; with no service, what the
-//! account's services used and how much of its plan.
+//! `crab usage` — what a service used, a day each, or with `--month` what it
+//! cost by resource; with no service, what the account's services used and
+//! how much of its plan.
 
 use crate::{format, runtime, terminal};
 use anyhow::Result;
@@ -230,4 +231,35 @@ fn failed(sum: &Sum) -> String {
         0 => String::new(),
         calls => format::percent(sum.failed as f64 / calls as f64),
     }
+}
+
+/// What `name` cost in a UTC month, `YYYY-MM` or this one, by resource.
+pub fn month(client: &Client, name: &str, month: Option<&str>, json: bool) -> Result<()> {
+    let billing = runtime::wait(client.billing(name, month))?;
+    if json {
+        return terminal::json(&billing);
+    }
+    let total: i64 = billing.days.iter().map(|day| day.cost_micros).sum();
+    println!(
+        "{name} in {}: {} at the rates",
+        billing.month,
+        format::usd(total as f64)
+    );
+    println!("{:<12}  {:>16}  {:>12}", "RESOURCE", "UNITS", "COST");
+    for resource in &billing.resources {
+        let cost = resource.cost_micros_decimal.parse::<f64>().unwrap_or(0.0);
+        println!(
+            "{:<12}  {:>16}  {:>12}",
+            resource.resource,
+            format::count(resource.units),
+            format::usd(cost)
+        );
+    }
+    if billing.owed_micros > 0 {
+        println!(
+            "the account owes {} past its credit",
+            format::usd(billing.owed_micros as f64)
+        );
+    }
+    Ok(())
 }

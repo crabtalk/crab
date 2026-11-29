@@ -1,10 +1,10 @@
 # Calling from the CLI
 
-`crab` talks to the host its context names: `default` is the local host at `127.0.0.1:7777`, a context made by `crab login` is Cloud, and `--context` picks another for one command. `--org` acts for an org. Commands with a JSON output mode use it with `--json` or when stdout is piped.
+`crab` talks to the host its context names: `default` is the local host at `127.0.0.1:7777`, a context made by `crab auth login` is Cloud, and `--context` picks another for one command. `--org` acts for an org. Commands with a JSON output mode use it with `--json` or when stdout is piped.
 
 ## Credentials
 
-`crab status --json` reports the selected host and account separately from the authenticated credential. Keys include their permissions, expiry, priced-service grants and daily budget and spend. It requires no management scope. MCP `status({})` returns the same credential view for its own connection; CLI and MCP may use different credentials. For Cloud sign-in, use `crab-ship`.
+`crab auth status --json` reports the selected host and account separately from the authenticated credential. Keys include their permissions, expiry, priced-service grants and daily budget and spend. It requires no management scope. MCP `status({})` returns the same credential view for its own connection; CLI and MCP may use different credentials. For Cloud sign-in, use `crab-ship`.
 
 ## Calling another account's service
 

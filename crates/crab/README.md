@@ -10,7 +10,7 @@ crab build
 crab up
 crab ls
 crab inspect example
-crab idl example
+crab inspect example --idl
 crab logs example
 crab usage example
 crab rm example
@@ -55,7 +55,7 @@ Tools declare access, price, catalog and `budget(...)` on `#[tool]`. Access defa
 
 The build embeds `[storage] size` as the image's default reservation. New deployments use it when no size is supplied; redeployments keep their existing reservation unless explicitly resized. The default is 1 GiB for shared storage and zero for a service using caller storage alone.
 
-Declare caller storage with `[storage.caller]` and its migration directory. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local host, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab callers NAME` to see caller metadata for a service you operate.
+Declare caller storage with `[storage.caller]` and its migration directory. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local host, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab storage ls NAME` to see caller metadata for a service you operate.
 
 The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; published-image copies use their selected release's schedules. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab up` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
 
@@ -65,7 +65,7 @@ The build embeds `[schedules]` in the image. Every deploy applies those schedule
 
 `crab dev` runs the local host on `127.0.0.1:7777`, its root `~/.crab/host`, in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `host.log` under its root. It is one per machine and knows nothing of directories: services reach it through `crab up` on the `default` context, which starts it in the background when nothing answers. `crab up [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name removes the same set. `crab dev status` prints its pid, root and start, and `crab dev stop` stops it.
 
-`crab --context default status` probes the local host at `/meta/health`. On Cloud, `crab status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
+`crab --context default auth status` probes the local host at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
 
 ## Contexts
 
@@ -92,22 +92,22 @@ Contexts are kept in `~/.crab/contexts.toml`.
 
 ## Cloud account
 
-`crab login` opens a browser approval page and prints its link and code. Approve the terminal while signed in to the intended account. The CLI saves that personal session as the `cloud` context. On a machine without a browser, open the printed link on another device. Cloud CLI sessions open a browser approval request for `crab rm`. API keys with `services:write` remove services directly. API keys reach only operations their permissions allow; identity, payment and security operations require a personal session.
+`crab auth login` opens a browser approval page and prints its link and code. Approve the terminal while signed in to the intended account. The CLI saves that personal session as the `cloud` context. On a machine without a browser, open the printed link on another device. Cloud CLI sessions open a browser approval request for `crab rm`. API keys with `services:write` remove services directly. API keys reach only operations their permissions allow; identity, payment and security operations require a personal session.
 
-`crab login --device` requests a dedicated agent key. It prints a link and a code and waits while a person signed in to Cloud reviews the connection name, account, permissions and daily budget. The default name is `crab (<context>)`; `--name` chooses the context. The key initially requests the standard read permissions and a $5 daily budget. Manage or revoke it under Settings → API keys. Existing personal sessions remain active; reconnect the agent and revoke its old session under Settings → Security to switch it to a key.
+`crab auth login --device` requests a dedicated agent key. It prints a link and a code and waits while a person signed in to Cloud reviews the connection name, account, permissions and daily budget. The default name is `crab (<context>)`; `--name` chooses the context. The key initially requests the standard read permissions and a $5 daily budget. Manage or revoke it under Settings → API keys. Existing personal sessions remain active; reconnect the agent and revoke its old session under Settings → Security to switch it to a key.
 
-`crab plans` lists Cloud plans with the compute each includes a period and their limits. On a local context it asks you to sign in with `crab login`. `crab rates` shows the rates, the same on every plan.
+`crab billing plans` lists Cloud plans with the compute each includes a period and their limits, then the rates, the same on every plan. On a local context it asks you to sign in with `crab auth login`.
 
 `crab billing` shows the plan's compute used of what it includes, any overage and what of it was collected, prepaid and what of it expires within 30 days, auto-refill, the card, and when a held account's services are retired. A plan's included usage pays compute only; priced tools and rotating IPs are paid from prepaid. `crab billing refill --amount 20 --below 5 --cap 100` refills prepaid under $5, at most $100 a month.
 
-Verified on GitHub, Free runs your services on the compute it includes each UTC month; once that is used, calls wait for the next month, and services and data are kept. `crab plans` shows the current amounts and verification terms.
+Verified on GitHub, Free runs your services on the compute it includes each UTC month; once that is used, calls wait for the next month, and services and data are kept. `crab billing plans` shows the current amounts and verification terms.
 
-`crab billing verify` verifies the account on the GitHub account it signs in with, which lets it deploy on Free: the GitHub account meets the age and stars `crab plans` shows, counting its own public repositories, and has verified no other account. When the check fails, it prints a link instead, `https://crabtalk.ai/verify/WDJB-MJHT`, whose page connects GitHub to the account and verifies it, or says why it cannot. `crab billing plan` and `credit` ask a person to pay: each prints a link, `https://crabtalk.ai/pay/WDJB-MJHT`, whose page shows the account, the price and `--for`, and takes the payment or a decline. The code also works typed at `https://crabtalk.ai/pay`, and lasts 30 minutes. A refusal from Cloud that names a code, as `Error: 402 [E0001]: …`, ends with `crab explain E0001`, which prints what it means and what to do about it; the same explanations are at `https://crabtalk.ai/docs/errors/introduction`. `crab request <code> --wait` follows a request: it returns once the request is done, declined or expired, and fails unless it was done. `crab request <code> --expire` ends one now, as if its time had run out; secrets already saved through it stay set.
+`crab billing verify` verifies the account on the GitHub account it signs in with, which lets it deploy on Free: the GitHub account meets the age and stars `crab billing plans` shows, counting its own public repositories, and has verified no other account. When the check fails, it prints a link instead, `https://crabtalk.ai/verify/WDJB-MJHT`, whose page connects GitHub to the account and verifies it, or says why it cannot. `crab billing plan` and `credit` ask a person to pay: each prints a link, `https://crabtalk.ai/pay/WDJB-MJHT`, whose page shows the account, the price and `--for`, and takes the payment or a decline. The code also works typed at `https://crabtalk.ai/pay`, and lasts 30 minutes. A refusal from Cloud that names a code, as `Error: 402 [E0001]: …`, ends with `crab explain E0001`, which prints what it means and what to do about it; the same explanations are at `https://crabtalk.ai/docs/errors/introduction`. `crab request <code> --wait` follows a request: it returns once the request is done, declined or expired, and fails unless it was done. `crab request <code> --expire` ends one now, as if its time had run out; secrets already saved through it stay set.
 
 ```sh
-crab login
-crab login --device
-crab status
+crab auth login
+crab auth login --device
+crab auth status
 crab usage                     # the account's services and its plan this period
 crab earnings                  # what the account's priced tools earned, a month each, what is owed and the payouts
 crab earnings connect          # opens Stripe's onboarding of the account's payout account, a US one
@@ -125,7 +125,7 @@ crab org create acme
 crab --org acme billing
 ```
 
-`crab export owner/service` downloads a consistent SQLite snapshot of the service's SQL and key-value data as `service.sqlite`, `-o PATH` choosing the file; local contexts take `crab export service`. Workflow runs and checkpoints are left out, and an export can seed a new Cloud deployment of the same service. `crab storage` lists the SQLite files services hold for the signed-in caller, `crab storage download ID` and `crab storage delete ID` manage one, and `crab callers owner/service` shows a service's owner its callers.
+`crab storage export owner/service` downloads a consistent SQLite snapshot of the service's SQL and key-value data as `service.sqlite`, `-o PATH` choosing the file; local contexts take `crab storage export service`. Workflow runs and checkpoints are left out, and an export can seed a new Cloud deployment of the same service. `crab storage` lists the SQLite files services hold for the signed-in caller, `crab storage download ID` and `crab storage delete ID` manage one, and `crab storage ls owner/service` shows a service's owner its callers.
 
 A service's calls, cost, crons, wakes and sunset have their own commands. `--org` acts for an org in place of the context's account. Output is JSON with `--json`, and whenever stdout is not a terminal. A command that removes something asks first, and without a terminal refuses unless given `--yes`.
 
@@ -171,7 +171,7 @@ steps:
 
 `inspect` shows the most one call of each tool may use, which `budget(...)` on `#[tool]` sets; `budget NAME TOOL` prints what its runs used and a suggested `budget`, without checking host ceilings. `call` calls one public tool and prints what the call used on stderr; `usage` prints a service's meters over the last 30 days, a day each. Agents reach tools over MCP. On the local host, `call` defaults to the unchecked caller `local`; `--anonymous` calls without a caller and reaches only anonymous tools. `--caller alice --issuer https://id.example --user 42` makes the call as that caller and user, unchecked, so a service reading `berm_lang::caller()` and `user()` runs as it would for them on Cloud. These identity flags are local-only; Cloud uses the credential.
 
-Service code calls a running deployment with `berm_lang::call("owner/service", tool, args)` without a `calls` declaration. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab idl owner/service` writes `idls/service.json`, retaining its owner for generated calls.
+Service code calls a running deployment with `berm_lang::call("owner/service", tool, args)` without a `calls` declaration. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect owner/service --idl` writes `idls/service.json`, retaining its owner for generated calls.
 
 Before deployment or image publication, measure the built WebAssembly tool on the local host with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 100,000 µs CPU (100 ms), 1,000,000 rows read, 1,000,000 written and 128 MiB memory. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
 
@@ -188,7 +188,7 @@ A call that failed, trapped included, keeps its tool, arguments, caller and the 
 ## Benchmarking
 
 ```sh
-crab bench services/web/seo check --cases cases.jsonl --runs 10
+crab budget bench services/web/seo check --cases cases.jsonl --runs 10
 ```
 
 `bench DIRECTORY TOOL` builds and runs JSON Lines workloads on a temporary local host. Cases supply argument objects and HTTP responses, including headers, body files and optional response delays. Each case starts with a fresh migrated database; repetitions share its state. `--live-http` sends real requests instead of fixtures. The command uploads nothing.

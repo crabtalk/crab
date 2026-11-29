@@ -28,7 +28,7 @@ Calling an existing deployment or deploying a published image needs no local bui
 ```sh
 git clone --branch main --single-branch https://github.com/crabtalk/crab
 cd crab/services/web/seo
-crab login
+crab auth login
 crab up --build
 ```
 
@@ -40,7 +40,7 @@ For local development, start the host with `crab dev -d`, use `crab --context de
 
 From the repository root, `cargo nextest run` and `cargo clippy` check every workspace member.
 
-Before publishing or requesting deployment, use `crab bench <service-directory> <tool> --cases cases.jsonl --runs 10` ([case format](https://crabtalk.ai/docs/guides/bench)) to profile the built WebAssembly image with representative and largest supported workloads, including error paths. Add headroom, check every budget key against the destination host's ceilings, then rebuild and repeat the workload under the chosen budgets. Native tests and image builds do not establish valid runtime budgets; `crab budget` suggestions do not check ceilings. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
+Before publishing or requesting deployment, use `crab budget bench <service-directory> <tool> --cases cases.jsonl --runs 10` ([case format](https://crabtalk.ai/docs/guides/bench)) to profile the built WebAssembly image with representative and largest supported workloads, including error paths. Add headroom, check every budget key against the destination host's ceilings, then rebuild and repeat the workload under the chosen budgets. Native tests and image builds do not establish valid runtime budgets; `crab budget` suggestions do not check ceilings. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
 
 Generator Wasm export and schema coverage lives in `crab-openapi` with a local fixture.
 

@@ -17,14 +17,14 @@ For CLI refusals that name an explanation code, use `crab-debug`.
 
 ## Signing in
 
-Sign in with `crab login --device`. The command prints a link and code, then waits up to 30 minutes while the person reviews the connection name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key in Settings → API keys. Plain `crab login` requests a personal session and opens the approval page in a browser.
+Sign in with `crab auth login --device`. The command prints a link and code, then waits up to 30 minutes while the person reviews the connection name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key in Settings → API keys. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
 
 ## Plans and credit
 
 - Personal Free accounts can deploy after GitHub verification while their compute grant lasts. Run `crab billing verify`. If it returns a link, the person connects GitHub to their account there. The default offer is a one-time $1 compute grant valid for 30 days, with storage included. The Cloud can configure the offer and retention. Monthly resets and plan changes never replenish the grant. Go enables hosting if verification fails. Organization Free accounts need a paid plan or a comped entitlement to host. See [Plans](https://crabtalk.ai/docs/guides/plans).
-- `crab plans` lists Cloud plans with the compute each includes a period. `crab rates` shows the rates, the same on every plan. `crab billing` shows the plan's compute used of what it includes, any overage, prepaid and what of it expires soon, and when a held account's services are retired. Included usage pays compute only; Go's compute past it is charged to the card in $5 steps. Priced tools and rotating IPs are paid from prepaid, which Free cannot use.
+- `crab billing plans` lists Cloud plans with the compute each includes a period, then the rates, the same on every plan. `crab billing` shows the plan's compute used of what it includes, any overage, prepaid and what of it expires soon, and when a held account's services are retired. Included usage pays compute only; Go's compute past it is charged to the card in $5 steps. Priced tools and rotating IPs are paid from prepaid, which Free cannot use.
 - To buy a plan or credit, run `crab billing plan <slug>` or `crab billing credit` with `--for` saying what it is for. The code lasts 30 minutes.
-- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab export OWNER/NAME` or Download in the service's Settings. The SQLite export contains SQL and key-value data and excludes workflow runs and checkpoints.
+- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab storage export OWNER/NAME` or Download in the service's Settings. The SQLite export contains SQL and key-value data and excludes workflow runs and checkpoints.
 
 ## Deploying
 

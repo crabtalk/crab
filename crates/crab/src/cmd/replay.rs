@@ -1,4 +1,4 @@
-//! `crab replay` — run a call that failed again: from its tape, or against
+//! `crab call replay` — run a call that failed again: from its tape, or against
 //! another host's state.
 
 use crate::{cmd::call, project, runtime};

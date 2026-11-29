@@ -1,6 +1,6 @@
 use anyhow::Result;
 use crab_agent::{
-    cmd::plans,
+    cmd::billing,
     host::{Dev, Node, Status},
 };
 use crabtalk_sdk::client::Client;
@@ -39,10 +39,10 @@ async fn local_host_answers_the_status_probe_without_deployed_services() -> Resu
 fn local_plans_explain_how_to_sign_in_before_contacting_the_host() {
     let client = Client::new("http://127.0.0.1:0");
     for json in [false, true] {
-        let error = plans::run(&client, json).unwrap_err();
+        let error = billing::plans(&client, json).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "plans require logging in to crab Cloud; run `crab login`"
+            "plans require logging in to crab Cloud; run `crab auth login`"
         );
     }
 }

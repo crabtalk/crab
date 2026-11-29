@@ -57,7 +57,6 @@ pub struct OrgView {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OrgPrivate {
-    pub sponsor_id: Option<String>,
     pub paused_until: Option<i64>,
     /// What the caller may do here. Present exactly when they are a member,
     /// since that is when `private` is present at all.
@@ -155,15 +154,8 @@ pub struct CreateOrgRequest {
     /// URL handle, claimed with the org: 1–39 chars of `[a-z0-9-]`, not
     /// starting or ending with `-`. One namespace covers people and orgs.
     pub handle: String,
-    /// Optional plan slug. When set to a paid plan, the response includes a
-    /// Stripe Checkout URL the frontend should redirect to. Omit and the org
-    /// holds the granted rung every org starts on.
-    #[serde(default)]
-    pub tier: Option<String>,
-    /// Surface that will receive the post-checkout redirect. Required when
-    /// `tier` is a paid plan; ignored otherwise.
-    #[serde(default)]
-    pub client: Option<Client>,
+    /// Surface that will receive the post-checkout redirect.
+    pub client: Client,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -171,10 +163,9 @@ pub struct CreateOrgRequest {
 pub struct CreateOrgResponse {
     #[serde(flatten)]
     pub org: Org,
-    /// Stripe Checkout URL when a paid tier was requested at creation.
-    /// Frontend should navigate the user here to complete payment.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub checkout_url: Option<String>,
+    /// Stripe Checkout URL for the org's Go subscription; the org is active
+    /// once it is paid.
+    pub checkout_url: String,
 }
 
 /// Partial update of an org. Every field is optional; an absent one is left
@@ -305,8 +296,6 @@ pub struct AvatarResponse {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OrgCreation {
-    pub hobby_available: bool,
-    pub reserved_until: Option<i64>,
     pub pending: Option<PendingOrg>,
 }
 

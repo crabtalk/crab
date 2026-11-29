@@ -43,31 +43,25 @@ owner = {{ user = "test-account" }}
     )
     .unwrap();
     let home = root.path().to_owned();
-    let [plans_json, rates_json] = task::spawn_blocking(move || {
-        ["plans", "rates"].map(|command| {
-            let output = Command::new(env!("CARGO_BIN_EXE_crab"))
-                .env("HOME", &home)
-                .args([command, "--json"])
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "crab {command}: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            String::from_utf8(output.stdout).unwrap()
-        })
+    let output = task::spawn_blocking(move || {
+        Command::new(env!("CARGO_BIN_EXE_crab"))
+            .env("HOME", &home)
+            .args(["billing", "plans", "--json"])
+            .output()
+            .unwrap()
     })
     .await
     .unwrap();
     server.abort();
+    assert!(
+        output.status.success(),
+        "crab billing plans: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 
-    let plans: Value = serde_json::from_str(&plans_json).unwrap();
-    assert_eq!(plans[0]["usage_micros"], 1_000_000);
-    assert_eq!(plans[1]["usage_micros"], 5_000_000);
-
-    let rates: Value = serde_json::from_str(&rates_json).unwrap();
-    assert_eq!(rates["included_cpu"], 100);
-    assert_eq!(rates["rates"], list);
-    assert!(rates.get("plans").is_none());
+    let shown: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(shown["plans"][0]["usage_micros"], 1_000_000);
+    assert_eq!(shown["plans"][1]["usage_micros"], 5_000_000);
+    assert_eq!(shown["rates"]["included_cpu"], 100);
+    assert_eq!(shown["rates"]["rates"], list);
 }

@@ -22,7 +22,7 @@ impl Client {
     pub async fn plans(&self) -> Result<Vec<PublicPlan>, Error> {
         if self.owner.is_none() {
             return Err(Error::Host(
-                "plans require logging in to crab Cloud; run `crab login`",
+                "plans require logging in to crab Cloud; run `crab auth login`",
             ));
         }
         self.json(self.at(Method::GET, "/meta/plans")).await

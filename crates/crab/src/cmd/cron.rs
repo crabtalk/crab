@@ -1,21 +1,40 @@
-//! `crab cron` — a service's cron tools: listed, their schedules set, or one
-//! run now.
+//! `crab cron` — when a service's tools run next, from its cron schedules and
+//! the wakes its code armed; a schedule set, or a cron tool run now.
 
 use crate::{format, runtime, terminal};
 use anyhow::Result;
 use berm_api::host::CronJob;
 use crabtalk_sdk::client::Client;
 
+/// When `name`'s tools run next: its cron tools, then the wakes its code
+/// armed, soonest first.
 pub fn ls(client: &Client, name: &str, json: bool) -> Result<()> {
     let crons = runtime::wait(client.crons(name))?;
+    let wakes = runtime::wait(client.wakes(name))?;
     if json {
-        return terminal::json(&crons);
+        return terminal::json(&serde_json::json!({
+            "crons": crons.crons,
+            "wakes": wakes.wakes,
+            "held": crons.held,
+        }));
     }
     if crons.held {
         println!("held: its account is refused, so nothing fires");
     }
     for job in &crons.crons {
         print(job);
+    }
+    for wake in &wakes.wakes {
+        println!(
+            "{:<24}  wake              due {}  by {}  {} failures",
+            wake.tool,
+            format::instant(wake.due),
+            wake.by,
+            wake.failures
+        );
+    }
+    if crons.crons.is_empty() && wakes.wakes.is_empty() {
+        println!("nothing scheduled");
     }
     Ok(())
 }

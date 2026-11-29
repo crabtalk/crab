@@ -43,7 +43,7 @@ A `#[workflow]` impl compiles typed step, branch and output signatures into a gr
 
 ## Calling other services
 
-Service code calls running deployments with `berm_lang::call("owner/service", tool, args)`; no `calls` manifest field is used. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab idl <service>` writes a deployed service's IDL, which `declare_service!` reads. `berm_lang::client()` reads the daily opaque client key and `berm_lang::client_ip()` the outside IPv4/IPv6 address, when supplied; both follow nested calls.
+Service code calls running deployments with `berm_lang::call("owner/service", tool, args)`; no `calls` manifest field is used. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect <service> --idl` writes a deployed service's IDL, which `declare_service!` reads. `berm_lang::client()` reads the daily opaque client key and `berm_lang::client_ip()` the outside IPv4/IPv6 address, when supplied; both follow nested calls.
 
 ## Reusing services and libraries
 
@@ -61,7 +61,7 @@ Service code calls running deployments with `berm_lang::call("owner/service", to
 
 ## The local loop
 
-- `crab dev -d` starts the local host at `127.0.0.1:7777` in the background on the default address. `crab dev status` says whether it runs; `crab dev stop` stops it. Its output is `~/.crab/host/host.log`. Use `crab --context default status` to check the connection. The local loop needs no account or login.
+- `crab dev -d` starts the local host at `127.0.0.1:7777` in the background on the default address. `crab dev status` says whether it runs; `crab dev stop` stops it. Its output is `~/.crab/host/host.log`. Use `crab --context default auth status` to check the connection. The local loop needs no account or login.
 - `crab --context default up [dir]` starts the host if needed, then builds and deploys the service in `dir` (default `.`) or workspace services with a `crab.toml` beneath it. Repeat `-p <name>` to select services anywhere in the workspace. Run it again after a change.
 - Use `crab` for local caller identities and `crab-ship` for local secret provisioning and service lifecycle commands.
 - Run Rust tests with `cargo nextest run`. Tests belong in each crate's `tests/` directory.
