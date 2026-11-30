@@ -496,9 +496,6 @@ struct AppFields {
     /// An identity provider whose tokens name its users, `ISSUER=AUDIENCE`.
     #[arg(long = "issuer")]
     issuers: Vec<String>,
-    /// Calls with no token reach the services' `access = "anonymous"` tools.
-    #[arg(long)]
-    anonymous: bool,
     /// Its services' own MCP servers take its issuers' tokens.
     #[arg(long)]
     mcp: bool,
@@ -905,7 +902,6 @@ fn run() -> Result<ExitCode> {
                     &fields.origins,
                     &fields.services,
                     &fields.issuers,
-                    fields.anonymous,
                     fields.mcp,
                 )
             };

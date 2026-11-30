@@ -22,7 +22,7 @@ crab call owner/docs read '{"page":"/docs/guides/domains","section":"limits"}'
 crab call owner/docs grep '{"text":"crab domain add"}'
 ```
 
-All three read only and are free. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp). To let agents connect with no sign-in, register an app with `--mcp --anonymous` for the copy; see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp).
+All three read only and are free. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, with no sign-in since all three take anonymous calls (see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp)), or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
 
 ## Crawling
 

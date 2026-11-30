@@ -10,10 +10,10 @@ crab call crabtalk/analytics funnel '{"steps":["/","/pricing*","signup"],"since"
 
 ## Set up tracking
 
-1. Register an anonymous app for the origin that serves the snippet. Include the `www.` prefix in the origin if the site uses it. Keep the app ID for the snippet.
+1. Register an app for the origin that serves the snippet. Include the `www.` prefix in the origin if the site uses it. Keep the app ID for the snippet.
 
    ```sh
-   crab app create site-analytics --origin https://example.com --service crabtalk/analytics --anonymous
+   crab app create site-analytics --origin https://example.com --service crabtalk/analytics
    ```
 
 2. Call `claim` for your domain. Publish the returned token as plain text at `https://example.com/.well-known/crabtalk-analytics` and call `claim` again. The bare domain and its `www.` version share one claim. The service checks the bare domain first, then the `www.` host, and returns the URL that served the token. If the bare domain redirects to `www.`, publish the token on the `www.` host. If you previously verified a claim keyed by the `www.` host, call `claim` again to verify the bare domain. If the domain already belongs to another account, the refusal carries a fresh token to publish on either host. A transfer clears visits that were still buffered for the former owner.

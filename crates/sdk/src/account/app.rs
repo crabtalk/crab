@@ -3,8 +3,8 @@
 use berm_api::host::Caller;
 use serde::{Deserialize, Serialize};
 
-/// The origin that admits a browser on any origin, for an anonymous app with
-/// no issuers.
+/// The origin that admits a browser on any origin, for an app with no
+/// issuers.
 pub const ANY_ORIGIN: &str = "*";
 
 /// An app: the origins a browser may call from, the identity providers whose
@@ -21,10 +21,7 @@ pub struct App {
     /// Services it may call, as `{owner}/{name}`, the owner by its handle, or its
     /// id when it has none.
     pub services: Vec<String>,
-    /// Calls with no token reach the services' `access = "anonymous"` tools.
-    pub anonymous: bool,
-    /// Its services' own MCP servers take its issuers' tokens, and with
-    /// `anonymous`, calls with none.
+    /// Its services' own MCP servers take its issuers' tokens.
     #[serde(default)]
     pub mcp: bool,
     pub created_at: i64,
@@ -71,8 +68,6 @@ pub struct AppRequest {
     pub issuers: Vec<Issuer>,
     /// Services it may call, as `{owner}/{name}`, the owner by handle or id.
     pub services: Vec<String>,
-    #[serde(default)]
-    pub anonymous: bool,
     #[serde(default)]
     pub mcp: bool,
 }

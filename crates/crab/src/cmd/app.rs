@@ -19,9 +19,6 @@ pub fn ls(client: &Client, json: bool) -> Result<()> {
         for issuer in &app.issuers {
             println!("  issuer    {} for {}", issuer.issuer, issuer.audience);
         }
-        if app.anonymous {
-            println!("  anonymous calls reach tools with access = \"anonymous\"");
-        }
         if app.mcp {
             println!("  mcp       its services' own MCP servers take its issuers' tokens");
         }
@@ -35,7 +32,6 @@ pub fn request(
     origins: &[String],
     services: &[String],
     issuers: &[String],
-    anonymous: bool,
     mcp: bool,
 ) -> Result<AppRequest> {
     let issuers = issuers
@@ -53,7 +49,6 @@ pub fn request(
         origins: origins.to_vec(),
         issuers,
         services: services.to_vec(),
-        anonymous,
         mcp,
     })
 }
