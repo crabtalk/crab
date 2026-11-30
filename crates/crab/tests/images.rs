@@ -112,10 +112,12 @@ fn overrides_preserve_omitted_settings_and_reject_internal_prices() {
     let mut previous = Overrides {
         public: Some(false),
         prices: BTreeMap::from([("echo".into(), 1000)]),
+        text: None,
     };
     previous.extend(&Overrides {
         public: None,
         prices: BTreeMap::from([("echo".into(), 0)]),
+        text: None,
     });
     let mut manifest:berm_api::Manifest=serde_json::from_value(json!({"abi_version":1,"public":true,"tools":[{"name":"echo","description":"Echo","public":true,"price":2000,"parameters":{}},{"name":"hidden","description":"Hidden","public":false,"parameters":{}}]})).unwrap();
     previous.apply(&mut manifest).unwrap();
@@ -128,6 +130,31 @@ fn overrides_preserve_omitted_settings_and_reject_internal_prices() {
             .unwrap_err()
             .contains("outside callers")
     );
+}
+
+#[test]
+fn a_remix_text_replaces_the_one_before_and_names_only_the_image_tools() {
+    let text =
+        |value: Value| -> Overrides { serde_json::from_value(json!({ "text": value })).unwrap() };
+    let mut layer = text(
+        json!({"readme":"# Acme docs","tools":{"echo":{"prompts":["How do I rotate a key?"]}}}),
+    );
+    layer.extend(&text(json!({"tools":{"echo":{"title":"Echo Acme"}}})));
+    let manifest = || -> berm_api::Manifest {
+        serde_json::from_value(json!({"abi_version":1,"public":true,"readme":"# Publisher","tools":[{"name":"echo","title":"Echo","description":"Echo","public":true,"prompts":["say hi"],"parameters":{}}]})).unwrap()
+    };
+    let mut remixed = manifest();
+    layer.apply(&mut remixed).unwrap();
+    assert_eq!(remixed.readme, "# Publisher");
+    assert_eq!(remixed.tools[0].title.as_deref(), Some("Echo Acme"));
+    assert_eq!(remixed.tools[0].prompts, ["say hi"]);
+    for refused in [
+        json!({"tools":{"missing":{"title":"Missing"}}}),
+        json!({"tools":{"echo":{"prompts":["one","two","three","four"]}}}),
+        json!({"tools":{"echo":{"title":"Ends in a period."}}}),
+    ] {
+        assert!(text(refused).apply(&mut manifest()).is_err());
+    }
 }
 
 #[test]

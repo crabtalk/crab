@@ -71,6 +71,7 @@ impl Deploy {
                 None
             },
             prices,
+            text: None,
         };
         let name = self.name.clone().unwrap_or(at.name.clone());
         let own = client
