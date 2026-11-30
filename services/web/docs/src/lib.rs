@@ -1,4 +1,4 @@
-//! A site's documentation for agents: the pages under its `paths`, as its
+//! A site's documentation for agents: the pages under its `site` URL's path, as its
 //! sitemaps list them, read into Markdown sections that `search`, `read` and
 //! `grep` answer from. `crawl` keeps them current.
 
@@ -21,7 +21,8 @@ const PASS: &str = "pass";
 /// The kind every docs page is kept as.
 const DOC: &str = "doc";
 
-/// The site's URL, from the `site` var.
+/// The docs' URL, from the `site` var: its origin's `robots.txt` and sitemaps
+/// list the pages, and its path is the prefix a docs page starts with.
 fn site() -> Result<Url, CallError> {
     let site = berm_lang::var("site")?;
     Url::parse(site.trim())
@@ -29,29 +30,16 @@ fn site() -> Result<Url, CallError> {
         .filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
         .ok_or_else(|| {
             CallError::Failed(String::from(
-                "set the site var to the docs site's URL, such as https://docs.example.com",
+                "set the site var to the docs' URL, such as https://docs.example.com/docs/",
             ))
         })
 }
 
-/// The path prefixes of the docs pages, from the `paths` var, read once a
-/// call: a sitemap's every URL is checked against them.
-fn paths() -> &'static [String] {
-    static PATHS: OnceLock<Vec<String>> = OnceLock::new();
-    PATHS.get_or_init(|| {
-        let paths: Vec<String> = berm_lang::var("paths")
-            .unwrap_or_default()
-            .split(',')
-            .map(str::trim)
-            .filter(|path| !path.is_empty())
-            .map(String::from)
-            .collect();
-        if paths.is_empty() {
-            vec![String::from("/")]
-        } else {
-            paths
-        }
-    })
+/// The path a docs page starts with, read once a call: a sitemap's every URL
+/// is checked against it.
+fn prefix() -> &'static str {
+    static PREFIX: OnceLock<String> = OnceLock::new();
+    PREFIX.get_or_init(|| site().map_or_else(|_| String::from("/"), |url| url.path().to_owned()))
 }
 
 /// The page `page` names: an absolute URL, or a path on the site.
@@ -62,7 +50,7 @@ fn page_url(page: &str) -> Result<String, CallError> {
     Ok(String::from(url))
 }
 
-/// The crawler: the site's sitemap URLs under `paths`. A page answered as
+/// The crawler: the site's sitemap URLs under the docs' path. A page answered as
 /// Markdown costs about a millisecond of CPU to keep, and one read from HTML
 /// tens of milliseconds, so a run takes 20 pages and one page of HTML at most.
 pub struct Docs;
@@ -84,10 +72,7 @@ impl Crawler for Docs {
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         let path = url.path();
-        paths()
-            .iter()
-            .any(|prefix| path.starts_with(prefix.as_str()))
-            .then_some(DOC)
+        path.starts_with(prefix()).then_some(DOC)
     }
 
     fn read(_domain: &str, url: &str, _kind: &str, body: &Body) -> Result<usize, CallError> {
@@ -161,8 +146,8 @@ pub fn crawl() -> Result<()> {
     query,
     access = "anonymous",
     catalog = "web.docs",
-    prompt = "search the docs for how to serve a service at a custom domain",
-    prompt = "find where the docs explain memory budgets",
+    prompt = "How do I install it?",
+    prompt = "Where do the docs explain authentication?",
     budget(cpu = 50000, read = 20000, written = 1, memory = 16)
 )]
 pub fn search(
@@ -180,8 +165,8 @@ pub fn search(
     query,
     access = "anonymous",
     catalog = "web.docs",
-    prompt = "read the docs page on custom domains",
-    prompt = "list every page in the docs",
+    prompt = "Read the getting started page.",
+    prompt = "List every page in the docs.",
     budget(cpu = 50000, read = 5000, written = 1, memory = 16)
 )]
 pub fn read(
@@ -211,8 +196,8 @@ pub fn read(
     query,
     access = "anonymous",
     catalog = "web.docs",
-    prompt = "find every mention of crab domain add in the docs",
-    prompt = "find where the docs mention error E0038",
+    prompt = "Find every mention of rate limits in the docs.",
+    prompt = "Which pages mention the configuration file?",
     budget(cpu = 50000, read = 20000, written = 1, memory = 16)
 )]
 pub fn grep(

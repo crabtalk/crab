@@ -1,16 +1,16 @@
 # Docs
 
-Serve a documentation site to agents: search its pages, read a page or one of its sections, and find exact text such as a command, a flag or an error code. A deployed copy reads one site, the pages its sitemaps list under the paths you choose, and keeps them in its own database.
+Serve a documentation site to agents: search its pages, read a page or one of its sections, and find exact text such as a command, a flag or an error code. It reads one site, the pages its sitemaps list under its docs URL, and keeps them in its own database.
 
 ## Call
 
-Each copy answers for its own site. With Crab signed in, call a copy by its address:
+With Crab signed in, call it by its address:
 
 ```sh
 crab call owner/docs search '{"query":"custom domain"}'
 ```
 
-Replace `owner/docs` with the copy's address. `search` answers up to ten sections, best first, each with its page URL, title, heading, the section's anchor and an excerpt. Then read the page, or only the section:
+Replace `owner/docs` with its address. `search` answers up to ten sections, best first, each with its page URL, title, heading, the section's anchor and an excerpt. Then read the page, or only the section:
 
 ```sh
 crab call owner/docs read '{"page":"/docs/guides/domains","section":"limits"}'
@@ -22,7 +22,7 @@ crab call owner/docs read '{"page":"/docs/guides/domains","section":"limits"}'
 crab call owner/docs grep '{"text":"crab domain add"}'
 ```
 
-All three read only and are free. The copy also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through the copy's own MCP server, or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp). To let agents connect with no sign-in, register an app with `--mcp --anonymous` for the copy; see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp).
+All three read only and are free. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp). To let agents connect with no sign-in, register an app with `--mcp --anonymous` for the copy; see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp).
 
 ## Crawling
 

@@ -1,5 +1,5 @@
 //! The docs service against an arranged site: the sitemap's pages under the
-//! `paths` var read into sections, searched, read whole or by section and
+//! `site` var's path read into sections, searched, read whole or by section and
 //! grepped, a page's Markdown kept in place of its HTML, and a page dropped
 //! from the sitemap no longer answered.
 
@@ -54,7 +54,7 @@ async fn crawled() -> Result<TestHost> {
     host.deploy_with_vars(
         SERVICE,
         &fixture::image("crab-docs")?,
-        &[("site", "https://docs.example.com"), ("paths", "/docs/")],
+        &[("site", "https://docs.example.com/docs/")],
     )
     .await?;
     host.arrange("GET", "https://docs.example.com/robots.txt", 404, "");

@@ -1,6 +1,5 @@
 [vars]
-site = { value = "", description = "The docs site's URL, such as https://docs.example.com" }
-paths = { value = "/", description = "Path prefixes of the docs pages, comma-separated, such as /docs/,/guides/" }
+site = { value = "", description = "The docs' URL, such as https://docs.example.com/docs/; pages outside its path are skipped" }
 
 [storage]
 migrations = "migrations"
