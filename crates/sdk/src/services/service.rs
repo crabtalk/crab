@@ -5,6 +5,7 @@ use berm_abi::secrets::Id;
 use berm_api::{
     Meter, Service,
     host::{self, Call, ServedDay},
+    remix::Text,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -98,11 +99,18 @@ pub struct Overrides {
     /// A remix's own text; sent, it replaces the whole of the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<Text>,
+    /// A remix's cron expression for each cron tool it reschedules; sent, it
+    /// replaces the whole of the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedules: Option<BTreeMap<String, String>>,
 }
 
 impl Overrides {
     pub fn is_empty(&self) -> bool {
-        self.public.is_none() && self.prices.is_empty() && self.text.is_none()
+        self.public.is_none()
+            && self.prices.is_empty()
+            && self.text.is_none()
+            && self.schedules.is_none()
     }
 
     pub fn apply(&self, manifest: &mut berm_api::Manifest) -> Result<(), String> {
@@ -112,6 +120,13 @@ impl Overrides {
         }
         if let Some(text) = &self.text {
             text.apply(manifest)?;
+        }
+        for (tool, cron) in self.schedules.iter().flatten() {
+            let scheduled = manifest
+                .crons
+                .get_mut(tool)
+                .ok_or_else(|| format!("{tool}: the image has no such cron tool"))?;
+            scheduled.clone_from(cron);
         }
         Ok(())
     }
@@ -124,15 +139,9 @@ impl Overrides {
         if other.text.is_some() {
             self.text = other.text.clone();
         }
-    }
-
-    /// `service` as this deployment serves it: its prices and its text.
-    pub fn serve(&self, service: &mut Service) -> Result<(), String> {
-        self.apply_tools(&mut service.tools)?;
-        if let Some(text) = &self.text {
-            text.serve(service);
+        if other.schedules.is_some() {
+            self.schedules = other.schedules.clone();
         }
-        Ok(())
     }
 
     pub fn apply_tools(&self, tools: &mut [berm_api::ToolSpec]) -> Result<(), String> {
@@ -151,80 +160,6 @@ impl Overrides {
             tool.price = (*price != 0).then_some(*price);
         }
         Ok(())
-    }
-}
-
-/// What a remix says in place of its image: its README and its tools' text.
-/// A field left out keeps the image's.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Text {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub readme: Option<String>,
-    /// By tool name.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub tools: BTreeMap<String, ToolText>,
-}
-
-/// What an agent and a person read about one tool, in place of its image's.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ToolText {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompts: Option<Vec<String>>,
-}
-
-impl Text {
-    /// Refused when it names a tool `manifest` lacks, or text a tool
-    /// declaration could not hold.
-    pub fn apply(&self, manifest: &mut berm_api::Manifest) -> Result<(), String> {
-        if let Some(readme) = &self.readme {
-            manifest.readme.clone_from(readme);
-        }
-        for (name, text) in &self.tools {
-            let tool = manifest
-                .tools
-                .iter_mut()
-                .find(|tool| tool.name == *name)
-                .ok_or_else(|| format!("{name}: the image has no such tool"))?;
-            text.apply(tool);
-            tool.check_declaration()
-                .map_err(|error| format!("{name}: {error}"))?;
-        }
-        Ok(())
-    }
-
-    /// `service` with this text in place of its image's, for the tools it
-    /// lists.
-    pub fn serve(&self, service: &mut Service) {
-        if let Some(readme) = &self.readme {
-            service.readme.clone_from(readme);
-        }
-        for tool in &mut service.tools {
-            if let Some(text) = self.tools.get(&tool.name) {
-                text.apply(tool);
-            }
-        }
-    }
-}
-
-impl ToolText {
-    fn apply(&self, tool: &mut berm_api::ToolSpec) {
-        if let Some(title) = &self.title {
-            tool.title = Some(title.clone());
-        }
-        if let Some(description) = &self.description {
-            tool.description.clone_from(description);
-        }
-        if let Some(prompts) = &self.prompts {
-            tool.prompts.clone_from(prompts);
-        }
     }
 }
 

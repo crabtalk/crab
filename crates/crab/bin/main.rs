@@ -87,6 +87,9 @@ enum Command {
     Up(cmd::up::Up),
     /// Deploy an image from Cloud's image registry.
     Deploy(cmd::deploy::Deploy),
+    /// Remix another account's service: `crab remix <owner/name> [dir]` writes
+    /// its folder; `crab remix` in the folder deploys it.
+    Remix(cmd::remix::Remix),
     /// Build and push images to Cloud's image registry.
     Push(cmd::push::Push),
     /// Download an image into the local host's image store.
@@ -733,6 +736,7 @@ fn run() -> Result<ExitCode> {
         Command::Build { dir } => cmd::build::run(dir)?,
         Command::Up(up) => up.run(&client()?, yes)?,
         Command::Deploy(deploy) => deploy.run(&client()?, &image_cloud()?, yes)?,
+        Command::Remix(remix) => remix.run(&client()?, &image_cloud()?, yes)?,
         Command::Push(push) => push.run(&client()?)?,
         Command::Pull { image } => cmd::pull::run(&image_cloud()?, image)?,
         Command::Start { names } => cmd::start::run(&client()?, names)?,

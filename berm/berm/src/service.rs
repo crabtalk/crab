@@ -51,6 +51,9 @@ pub struct Service {
     /// Read from the image at load, without running anything.
     pub manifest: Manifest,
     pub storage_id: std::sync::OnceLock<String>,
+    /// A remix's text in place of its image's, set once it is deployed or
+    /// restored as one.
+    pub text: std::sync::OnceLock<berm_api::remix::Text>,
     /// The manifest's deps, as every invocation's [`Callsite`] carries them.
     deps: Arc<Deps>,
     /// Tool metadata, independent of executable residency.
@@ -219,6 +222,7 @@ impl Service {
             name,
             digest: digest::hex(image),
             storage_id: Default::default(),
+            text: Default::default(),
             image: source,
             skills,
             reserve: engine.reserve.clone(),
@@ -350,7 +354,7 @@ impl Service {
             tools,
             workflows,
         } = &self.manifest;
-        berm_api::Service {
+        let mut idl = berm_api::Service {
             name: name.to_owned(),
             version: version.clone(),
             description: description.clone(),
@@ -367,7 +371,11 @@ impl Service {
                 .collect(),
             workflows: workflows.iter().filter_map(|spec| spec.public()).collect(),
             vars: deps.vars.clone(),
+        };
+        if let Some(text) = self.text.get() {
+            text.serve(&mut idl);
         }
+        idl
     }
 
     /// How it runs, for its owners; `unresolved` and `project` are the host's

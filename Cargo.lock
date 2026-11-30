@@ -974,6 +974,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-rusqlite",
+ "bytesize",
  "cargo_toml",
  "chrono",
  "clap",

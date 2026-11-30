@@ -23,6 +23,7 @@ berm-build.workspace = true
 berm-host.workspace = true
 chrono.workspace = true
 clap.workspace = true
+bytesize.workspace = true
 cargo_toml.workspace = true
 crabtalk-sdk = { workspace = true, features = ["client"] }
 hex = { workspace = true, features = ["std"] }

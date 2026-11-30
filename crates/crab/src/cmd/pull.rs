@@ -1,7 +1,7 @@
 use crate::{cmd::dev, deployment, runtime};
 use anyhow::{Result, ensure};
 use berm_api::{digest, reference::Reference};
-use crabtalk_sdk::client::Client;
+use crabtalk_sdk::{client::Client, services::service::Image};
 
 pub fn run(cloud: &Client, name: &str) -> Result<()> {
     let at: Reference = name.parse()?;
@@ -56,4 +56,42 @@ pub fn store(
     let digest = deployment::send(local, address.rsplit('/').next().unwrap_or(address), bytes)?;
     runtime::wait(local.publish_image(address, &digest))?;
     Ok(digest)
+}
+
+/// The image `at` names as `client`'s context finds it: a local context looks
+/// in its own store before Cloud's registry.
+pub fn published(client: &Client, cloud: &Client, at: &Reference) -> Result<Image> {
+    let address = at.address();
+    let selected = at.version.as_ref().map(ToString::to_string);
+    if client.owner.is_some() {
+        return Ok(runtime::wait(
+            cloud.published_image(&address, selected.as_deref()),
+        )?);
+    }
+    if client.base == dev::url("") {
+        dev::up()?;
+    }
+    match runtime::wait(client.published_image(&address, selected.as_deref())) {
+        Ok(image) => Ok(image),
+        Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => Ok(runtime::wait(
+            cloud.published_image(&address, selected.as_deref()),
+        )?),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// What `client`'s context deploys `image` as: its digest, stored locally
+/// first, on the local host; its registry reference on Cloud.
+pub fn reference(client: &Client, cloud: &Client, image: &Image) -> Result<String> {
+    let address = format!("{}/{}", image.owner, image.name);
+    if client.owner.is_some() {
+        return Ok(format!("{address}:{}", image.manifest.version));
+    }
+    store(
+        client,
+        cloud,
+        &address,
+        &image.manifest.version,
+        &image.digest,
+    )
 }

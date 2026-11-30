@@ -350,6 +350,8 @@ impl Report {
                     project: None,
                     exempt: Vec::new(),
                     vars: Default::default(),
+                    text: None,
+                    schedules: Default::default(),
                 },
                 None,
             )

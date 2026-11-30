@@ -363,6 +363,9 @@ impl<E: Env> Host<E> {
             .await
             .context("restoring a deployment panicked")??;
         let _ = restored.storage_id.set(row.storage_id);
+        if let Some(text) = row.text {
+            let _ = restored.text.set(text);
+        }
         if row.code_bytes.is_none() {
             service::footprint(&self.store, &row.scope, &row.name, restored.bytes).await?;
         }

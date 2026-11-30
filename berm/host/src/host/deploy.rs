@@ -69,8 +69,28 @@ impl<E: Env> Host<E> {
             project,
             exempt,
             vars,
+            text,
+            schedules,
         } = deploy;
-        let (image, manifest) = self.image(&reference, &digest, size).await?;
+        let (image, mut manifest) = self.image(&reference, &digest, size).await?;
+        if let Some(text) = &text {
+            text.apply(&mut manifest)
+                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {e}")))?;
+        }
+        for (tool, cron) in &schedules {
+            berm_api::schedule::parse(cron)
+                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {tool}: {e:#}")))?;
+            manifest
+                .crons
+                .get_mut(tool)
+                .ok_or_else(|| {
+                    deny(
+                        StatusCode::BAD_REQUEST,
+                        format!("{service}: the image has no cron tool named {tool:?}"),
+                    )
+                })?
+                .clone_from(cron);
+        }
         let unset = match check_secrets {
             true => self.unset(service, &manifest.deps).await?,
             false => Vec::new(),
@@ -206,11 +226,16 @@ impl<E: Env> Host<E> {
                 project,
                 manifest.deps.vars.keys().cloned().collect(),
                 vars,
+                text.as_ref(),
+                &schedules,
                 (self.now)() as i64,
                 state_seed,
             )
             .await?;
             let _ = deployed.storage_id.set(storage_id);
+            if let Some(text) = text {
+                let _ = deployed.text.set(text);
+            }
             self.stops.mark(&key, stopped);
             Ok(Installed {
                 service: deployed,

@@ -72,6 +72,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0046.sql"),
     include_str!("migrations/0047.sql"),
     include_str!("migrations/0048.sql"),
+    include_str!("migrations/0049.sql"),
 ];
 
 /// The connection that writes, shared, and connections that only read.

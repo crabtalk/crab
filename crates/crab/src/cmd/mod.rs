@@ -23,6 +23,7 @@ pub mod ls;
 pub mod new;
 pub mod org;
 pub mod push;
+pub mod remix;
 pub mod replay;
 pub mod request;
 pub mod rm;

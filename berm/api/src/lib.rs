@@ -27,6 +27,7 @@ pub mod logo;
 mod manifest;
 pub mod project;
 pub mod reference;
+pub mod remix;
 pub mod schedule;
 pub mod schema;
 pub mod skill;

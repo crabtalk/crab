@@ -107,6 +107,8 @@ impl<E: Env> Host<E> {
                     project: row.project,
                     exempt: Vec::new(),
                     vars: Default::default(),
+                    text: row.text,
+                    schedules: row.schedules,
                 });
             match self.deploy(&service, deploy, None).await {
                 Ok(one) => {

@@ -7,7 +7,7 @@ use crate::{
 };
 use anyhow::Result;
 use berm::Write;
-use berm_api::{schedule as cron, workflow::config::Spec};
+use berm_api::{remix::Text, schedule as cron, workflow::config::Spec};
 use rusqlite::{OptionalExtension, Transaction, params};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -26,12 +26,48 @@ pub(crate) struct Row {
     pub project: Option<String>,
     pub code_bytes: Option<u64>,
     pub storage_id: String,
+    /// A remix's text in place of its image's.
+    pub text: Option<Text>,
+    /// A remix's cron expressions in place of its image's.
+    pub schedules: BTreeMap<String, String>,
 }
+
+/// The columns [`Row::read`] reads, in its order.
+const COLUMNS: &str =
+    "scope, name, reference, digest, size, project, code_bytes, storage_id, text, schedules";
 
 impl Row {
     /// The registry reference it runs, none for an uploaded image.
     pub(crate) fn registry(&self) -> Option<String> {
         (!Stored::uploaded(&self.reference, &self.digest)).then(|| self.reference.clone())
+    }
+
+    /// One row selected as [`COLUMNS`] lists them.
+    fn read(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        fn json<T: serde::de::DeserializeOwned>(index: usize, text: String) -> rusqlite::Result<T> {
+            serde_json::from_str(&text).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    index,
+                    rusqlite::types::Type::Text,
+                    error.into(),
+                )
+            })
+        }
+        Ok(Row {
+            scope: row.get(0)?,
+            name: row.get(1)?,
+            reference: row.get(2)?,
+            digest: row.get(3)?,
+            size: row.get::<_, i64>(4)? as u64,
+            project: row.get(5)?,
+            code_bytes: row.get::<_, Option<i64>>(6)?.map(|bytes| bytes as u64),
+            storage_id: row.get(7)?,
+            text: row
+                .get::<_, Option<String>>(8)?
+                .map(|text| json(8, text))
+                .transpose()?,
+            schedules: json(9, row.get(9)?)?,
+        })
     }
 }
 
@@ -39,21 +75,8 @@ impl Row {
 pub(crate) async fn all(store: &Store) -> Result<Vec<Row>> {
     store
         .read(|conn| {
-            let mut statement = conn.prepare(
-                "SELECT scope, name, reference, digest, size, project, code_bytes, storage_id FROM services",
-            )?;
-            let rows = statement.query_map([], |row| {
-                Ok(Row {
-                    scope: row.get(0)?,
-                    name: row.get(1)?,
-                    reference: row.get(2)?,
-                    digest: row.get(3)?,
-                    size: row.get::<_, i64>(4)? as u64,
-                    project: row.get(5)?,
-                    code_bytes: row.get::<_, Option<i64>>(6)?.map(|bytes| bytes as u64),
-                    storage_id: row.get(7)?,
-                })
-            })?;
+            let mut statement = conn.prepare(&format!("SELECT {COLUMNS} FROM services"))?;
+            let rows = statement.query_map([], Row::read)?;
             rows.collect()
         })
         .await
@@ -65,21 +88,9 @@ pub(crate) async fn row(store: &Store, scope: &str, name: &str) -> Result<Option
     store
         .read(move |conn| {
             conn.query_row(
-                "SELECT scope, name, reference, digest, size, project, code_bytes, storage_id FROM services
-                  WHERE scope = ?1 AND name = ?2",
+                &format!("SELECT {COLUMNS} FROM services WHERE scope = ?1 AND name = ?2"),
                 params![scope, name],
-                |row| {
-                    Ok(Row {
-                        scope: row.get(0)?,
-                        name: row.get(1)?,
-                        reference: row.get(2)?,
-                        digest: row.get(3)?,
-                        size: row.get::<_, i64>(4)? as u64,
-                        project: row.get(5)?,
-                        code_bytes: row.get::<_, Option<i64>>(6)?.map(|bytes| bytes as u64),
-                    storage_id: row.get(7)?,
-                    })
-                },
+                Row::read,
             )
             .optional()
         })
@@ -91,25 +102,9 @@ pub(crate) async fn scoped(store: &Store, scope: &str) -> Result<HashMap<String,
     let scope = scope.to_owned();
     store
         .read(move |conn| {
-            conn.prepare(
-                "SELECT scope, name, reference, digest, size, project, code_bytes, storage_id FROM services WHERE scope = ?1",
-            )?
-            .query_map(params![scope], |row| {
-                Ok((
-                    row.get(1)?,
-                    Row {
-                        scope: row.get(0)?,
-                        name: row.get(1)?,
-                        reference: row.get(2)?,
-                        digest: row.get(3)?,
-                        size: row.get::<_, i64>(4)? as u64,
-                        project: row.get(5)?,
-                    code_bytes: row.get::<_, Option<i64>>(6)?.map(|bytes| bytes as u64),
-                    storage_id: row.get(7)?,
-                    },
-                ))
-            })?
-            .collect()
+            conn.prepare(&format!("SELECT {COLUMNS} FROM services WHERE scope = ?1"))?
+                .query_map(params![scope], |row| Ok((row.get(1)?, Row::read(row)?)))?
+                .collect()
         })
         .await
 }
@@ -153,10 +148,14 @@ pub(crate) async fn install(
     project: Option<String>,
     declared_vars: Vec<String>,
     vars: BTreeMap<String, String>,
+    text: Option<&Text>,
+    schedules: &BTreeMap<String, String>,
     now: i64,
     seed: Option<PathBuf>,
 ) -> Result<()> {
     let row = [scope, name, reference, digest, version, storage_id].map(str::to_owned);
+    let text = text.map(serde_json::to_string).transpose()?;
+    let schedules = serde_json::to_string(schedules)?;
     let declared = declare(&cron_tools, &crons, now)?;
     store
         .run(move |conn| {
@@ -168,13 +167,14 @@ pub(crate) async fn install(
                 let tx = conn.transaction()?;
                 tx.execute(
                     "INSERT INTO services
-                         (scope, name, reference, digest, version, size, stopped, project, code_bytes, storage_id)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                         (scope, name, reference, digest, version, size, stopped, project, code_bytes, storage_id, text, schedules)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                      ON CONFLICT (scope, name) DO UPDATE
                         SET reference = excluded.reference, digest = excluded.digest,
                             version = excluded.version, size = excluded.size,
                             stopped = excluded.stopped, code_bytes = excluded.code_bytes,
                             storage_id = excluded.storage_id,
+                            text = excluded.text, schedules = excluded.schedules,
                             project = COALESCE(excluded.project, services.project),
                             updated_at = unixepoch()",
                     params![
@@ -187,7 +187,9 @@ pub(crate) async fn install(
                         stopped,
                         project,
                         code_bytes as i64,
-                        storage_id
+                        storage_id,
+                        text,
+                        schedules
                     ],
                 )?;
                 deprecate(&tx, &scope, &name, &deprecated, now)?;

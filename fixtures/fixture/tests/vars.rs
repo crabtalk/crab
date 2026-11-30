@@ -88,6 +88,8 @@ async fn a_deploy_sets_the_vars_it_names_and_keeps_the_rest() -> Result<()> {
         project: None,
         exempt: Vec::new(),
         vars,
+        text: None,
+        schedules: BTreeMap::new(),
     };
 
     let named = BTreeMap::from([("greeting".to_owned(), "hey".to_owned())]);

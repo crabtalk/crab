@@ -12,7 +12,10 @@ use crabtalk_sdk::services::service::DeployRequest;
 impl Node {
     /// Deploy an image held in the local store.
     pub async fn prepare(&self, deploy: DeployRequest) -> Result<host::Deploy, Denied> {
-        if !deploy.overrides.is_empty() || deploy.auto_upgrade.is_some() {
+        if deploy.overrides.public.is_some()
+            || !deploy.overrides.prices.is_empty()
+            || deploy.auto_upgrade.is_some()
+        {
             return Err(deny(
                 StatusCode::BAD_REQUEST,
                 "visibility, prices and automatic upgrades apply only on Cloud; switch to a Cloud context",
@@ -49,6 +52,8 @@ impl Node {
             project: deploy.project,
             exempt: Vec::new(),
             vars: deploy.vars,
+            text: deploy.overrides.text,
+            schedules: deploy.overrides.schedules.unwrap_or_default(),
         })
     }
 

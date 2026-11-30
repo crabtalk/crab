@@ -141,6 +141,13 @@ pub struct Deploy {
     /// out keeps its value.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vars: BTreeMap<String, String>,
+    /// A remix's text in place of its image's; absent, the image's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<crate::remix::Text>,
+    /// A remix's cron expression for each cron tool it reschedules, in place of
+    /// its image's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schedules: BTreeMap<String, String>,
 }
 
 /// The days back a deploy's breaks check counts what callers used.

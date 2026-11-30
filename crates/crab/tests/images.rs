@@ -4,7 +4,7 @@ use axum::{
     http::{Method, StatusCode, Uri},
 };
 use clap::Parser;
-use crab_agent::cmd::{deploy::Deploy, push::Push, up::Up};
+use crab_agent::cmd::{deploy::Deploy, push::Push, remix::Remix, up::Up};
 use crabtalk_sdk::{
     client::{Client, Owner},
     services::service::Overrides,
@@ -23,6 +23,11 @@ struct DeployCommand {
 struct UpCommand {
     #[command(flatten)]
     up: Up,
+}
+#[derive(Parser)]
+struct RemixCommand {
+    #[command(flatten)]
+    remix: Remix,
 }
 #[derive(Parser)]
 struct PushCommand {
@@ -113,11 +118,13 @@ fn overrides_preserve_omitted_settings_and_reject_internal_prices() {
         public: Some(false),
         prices: BTreeMap::from([("echo".into(), 1000)]),
         text: None,
+        schedules: None,
     };
     previous.extend(&Overrides {
         public: None,
         prices: BTreeMap::from([("echo".into(), 0)]),
         text: None,
+        schedules: None,
     });
     let mut manifest:berm_api::Manifest=serde_json::from_value(json!({"abi_version":1,"public":true,"tools":[{"name":"echo","description":"Echo","public":true,"price":2000,"parameters":{}},{"name":"hidden","description":"Hidden","public":false,"parameters":{}}]})).unwrap();
     previous.apply(&mut manifest).unwrap();
@@ -206,4 +213,84 @@ fn push_skips_unpublished_services_and_refuses_naming_one() {
         "{}",
         push(&["weather"])
     );
+}
+
+#[tokio::test]
+async fn a_remix_folder_deploys_only_what_it_changes() {
+    let requests = Arc::new(Mutex::new(Vec::<(Method, String, Value)>::new()));
+    let captured = requests.clone();
+    let manifest = json!({"abi_version":1,"version":"1.2.3","deploy":true,"readme":"# Weather",
+        "crons":{"refresh":"0 0 * * *"},
+        "deps":{"vars":{"city":{"description":"The city"},"units":{"default":"metric"}}},
+        "tools":[{"name":"forecast","title":"Forecast","description":"Tomorrow's weather","public":true,"prompts":["will it rain"],"parameters":{}}]});
+    let app=Router::new().fallback(move|method:Method,uri:Uri,bytes:Bytes|{let captured=captured.clone();let manifest=manifest.clone();async move{
+        let body=serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+        captured.lock().unwrap().push((method.clone(),uri.path().to_owned(),body));
+        let path=uri.path();
+        let value=if path=="/images/alice/weather" {json!({"owner":"alice","name":"weather","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","manifest":manifest,"deployments":[]})}
+        else if path.ends_with("/runtime"){json!({"tools":[],"deps":{},"events":[]})}
+        else if path.ends_with("/terms"){json!({"tools":{},"deadline":1000})}
+        else if path.ends_with("/secrets"){json!([])}
+        else if method==Method::PUT{json!({"service":{"name":"weather","tools":[],"digest":"aaa"}})}
+        else{return(StatusCode::NOT_FOUND,Json(json!({"error":"unexpected path"})));};
+        (StatusCode::OK,Json(value))
+    }});
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client = Client::new(format!("http://{}", listener.local_addr().unwrap()))
+        .owner(Owner::User("bob".into()));
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("weather");
+    let remix = |args: Vec<String>, yes: bool| {
+        let client = client.clone();
+        let command = RemixCommand::parse_from(args).remix;
+        tokio::task::spawn_blocking(move || command.run(&client, &client, yes))
+    };
+    let write = || {
+        vec![
+            "remix".to_owned(),
+            "alice/weather".to_owned(),
+            folder.display().to_string(),
+        ]
+    };
+    remix(write(), false).await.unwrap().unwrap();
+    let file = std::fs::read_to_string(folder.join("crab.remix.toml")).unwrap();
+    assert!(file.contains("name = \"bob/weather\""), "{file}");
+    assert!(file.contains("city = \"\""), "{file}");
+    assert!(file.contains("# units = \"metric\""), "{file}");
+    assert!(file.contains("# [tools.forecast]"), "{file}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("README.md")).unwrap(),
+        "# Weather"
+    );
+    assert!(remix(write(), false).await.unwrap().is_err());
+
+    std::env::set_current_dir(&folder).unwrap();
+    let unset = remix(vec!["remix".to_owned()], true)
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert!(unset.to_string().contains("set city"), "{unset}");
+    let file = file.replace("city = \"\"", "city = \"Paris\"")
+        + "\n[schedules]\nrefresh = \"0 6 * * *\"\n\n[tools.forecast]\ntitle = \"Forecast\"\nprompts = [\"Will it rain in Paris?\"]\n";
+    std::fs::write("crab.remix.toml", file).unwrap();
+    std::fs::write("README.md", "# Paris weather").unwrap();
+    remix(vec!["remix".to_owned()], true)
+        .await
+        .unwrap()
+        .unwrap();
+    let requests = requests.lock().unwrap();
+    let (_, _, body) = requests
+        .iter()
+        .find(|(method, path, _)| *method == Method::PUT && path == "/services/bob/weather")
+        .unwrap();
+    assert_eq!(body["reference"], "alice/weather:1.2.3");
+    assert_eq!(body["vars"], json!({"city":"Paris"}));
+    assert_eq!(body["public"], false);
+    assert_eq!(body["schedules"], json!({"refresh":"0 6 * * *"}));
+    assert_eq!(
+        body["text"],
+        json!({"readme":"# Paris weather","tools":{"forecast":{"prompts":["Will it rain in Paris?"]}}})
+    );
+    task.abort();
 }

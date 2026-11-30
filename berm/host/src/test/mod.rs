@@ -342,6 +342,8 @@ impl TestHost {
                     project: Some(project.to_owned()),
                     exempt: Vec::new(),
                     vars: Default::default(),
+                    text: None,
+                    schedules: Default::default(),
                 },
             ));
         }
@@ -385,6 +387,8 @@ impl TestHost {
                     project: None,
                     exempt: Vec::new(),
                     vars: Default::default(),
+                    text: None,
+                    schedules: Default::default(),
                 },
             ));
         }
@@ -424,6 +428,8 @@ impl TestHost {
                     project: None,
                     exempt: Vec::new(),
                     vars: Default::default(),
+                    text: None,
+                    schedules: Default::default(),
                 },
                 seed,
             )

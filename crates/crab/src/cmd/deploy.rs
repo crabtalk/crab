@@ -40,21 +40,7 @@ impl Deploy {
             at.version = Some(version.parse()?);
         }
         let address = at.address();
-        let selected = at.version.as_ref().map(ToString::to_string);
-        let image = if client.owner.is_none() {
-            if client.base == crate::cmd::dev::url("") {
-                crate::cmd::dev::up()?;
-            }
-            match runtime::wait(client.published_image(&address, selected.as_deref())) {
-                Ok(image) => image,
-                Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => {
-                    runtime::wait(cloud.published_image(&address, selected.as_deref()))?
-                }
-                Err(error) => return Err(error.into()),
-            }
-        } else {
-            runtime::wait(cloud.published_image(&address, selected.as_deref()))?
-        };
+        let image = pull::published(client, cloud, &at)?;
         let mut prices = BTreeMap::new();
         for entry in &self.prices {
             let (tool, value) = entry.split_once('=').context("--price takes TOOL=MICROS")?;
@@ -72,6 +58,7 @@ impl Deploy {
             },
             prices,
             text: None,
+            schedules: None,
         };
         let name = self.name.clone().unwrap_or(at.name.clone());
         let own = client
@@ -126,17 +113,7 @@ impl Deploy {
         } else {
             eprintln!("{address}:{}", effective.version);
         }
-        let reference = if client.owner.is_none() {
-            pull::store(
-                client,
-                cloud,
-                &address,
-                &image.manifest.version,
-                &image.digest,
-            )?
-        } else {
-            format!("{address}:{}", image.manifest.version)
-        };
+        let reference = pull::reference(client, cloud, &image)?;
         let request = DeployRequest {
             reference,
             size: client.owner.is_none().then_some(effective.database_size),
