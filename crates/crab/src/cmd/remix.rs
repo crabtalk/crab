@@ -114,7 +114,7 @@ impl Remix {
             .deps
             .vars
             .iter()
-            .filter(|(var, declared)| declared.default.is_empty() && !values.contains_key(*var))
+            .filter(|(var, declared)| declared.value.is_empty() && !values.contains_key(*var))
             .map(|(var, _)| var.as_str())
             .collect();
         eprintln!("next: cd {}", dir.display());
@@ -155,7 +155,7 @@ fn deploy(client: &Client, cloud: &Client, dir: &Path, yes: bool) -> Result<()> 
             Some(value) => {
                 vars.insert(var.clone(), value.clone());
             }
-            None if declared.default.is_empty() => bail!("set {var} in {FILE}"),
+            None if declared.value.is_empty() => bail!("set {var} in {FILE}"),
             None => {}
         }
     }
@@ -245,7 +245,7 @@ fn template(image: &Image, name: &str, values: &BTreeMap<String, String>) -> Str
     if !base.deps.vars.is_empty() {
         let _ = writeln!(out, "\n[vars]");
         for (var, declared) in &base.deps.vars {
-            let required = declared.default.is_empty();
+            let required = declared.value.is_empty();
             let description = match (required, declared.description.is_empty()) {
                 (true, true) => "Required".to_owned(),
                 (true, false) => format!("Required. {}", declared.description),
@@ -262,7 +262,7 @@ fn template(image: &Image, name: &str, values: &BTreeMap<String, String>) -> Str
                     let _ = writeln!(out, "{var} = \"\"");
                 }
                 None => {
-                    let _ = writeln!(out, "# {var} = {}", quote(&declared.default));
+                    let _ = writeln!(out, "# {var} = {}", quote(&declared.value));
                 }
             }
         }

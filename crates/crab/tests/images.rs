@@ -4,7 +4,7 @@ use axum::{
     http::{Method, StatusCode, Uri},
 };
 use clap::Parser;
-use crab_agent::cmd::{deploy::Deploy, push::Push, remix::Remix, up::Up};
+use crab_agent::cmd::{push::Push, remix::Remix, up::Up};
 use crabtalk_sdk::{
     client::{Client, Owner},
     services::service::Overrides,
@@ -14,11 +14,6 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
 };
-#[derive(Parser)]
-struct DeployCommand {
-    #[command(flatten)]
-    deploy: Deploy,
-}
 #[derive(Parser)]
 struct UpCommand {
     #[command(flatten)]
@@ -36,80 +31,9 @@ struct PushCommand {
 }
 
 #[test]
-fn verbs_separate_source_and_images_and_refuse_retired_flags() {
-    assert!(
-        DeployCommand::try_parse_from([
-            "deploy",
-            "alice/weather",
-            "--as",
-            "forecast",
-            "--private",
-            "--price",
-            "echo=0"
-        ])
-        .is_ok()
-    );
-    assert!(
-        DeployCommand::try_parse_from(["deploy", "alice/weather", "--from", "alice/weather"])
-            .is_err()
-    );
+fn source_verbs_refuse_retired_flags() {
     assert!(UpCommand::try_parse_from(["up", ".", "--registry", "localhost:5001"]).is_err());
     assert!(PushCommand::try_parse_from(["push", "--notes", "old"]).is_err());
-    assert!(
-        DeployCommand::try_parse_from(["deploy", "alice/weather", "--public", "--private"])
-            .is_err()
-    );
-}
-
-#[tokio::test]
-async fn an_exact_image_deploy_needs_no_local_project() {
-    let requests = Arc::new(Mutex::new(Vec::<(Method, String, Value)>::new()));
-    let captured = requests.clone();
-    let app=Router::new().fallback(move|method:Method,uri:Uri,bytes:Bytes|{let captured=captured.clone();async move{
-        let body=serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
-        captured.lock().unwrap().push((method.clone(),uri.to_string(),body));
-        let path=uri.path();
-        let value=if path=="/images/alice/weather" {json!({"owner":"alice","name":"weather","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","manifest":{"abi_version":1,"version":"1.2.3","tools":[],"deploy":true},"deployments":[]})}
-        else if path.ends_with("/deploys"){json!([])}
-        else if path.ends_with("/runtime"){json!({"tools":[],"deps":{},"events":[]})}
-        else if path.ends_with("/terms"){json!({"tools":{},"deadline":1000})}
-        else if path.ends_with("/secrets"){json!([])}
-        else if method==Method::PUT{json!({"service":{"name":"forecast","tools":[],"digest":"aaa"}})}
-        else{return(StatusCode::NOT_FOUND,Json(json!({"error":"unexpected path"})));};
-        (StatusCode::OK,Json(value))
-    }});
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let client = Client::new(format!("http://{}", listener.local_addr().unwrap()))
-        .owner(Owner::User("bob".into()));
-    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let command = DeployCommand::parse_from([
-        "deploy",
-        "alice/weather",
-        "--version",
-        "1.2.3",
-        "--as",
-        "forecast",
-        "--private",
-    ])
-    .deploy;
-    tokio::task::spawn_blocking(move || command.run(&client, &client, true))
-        .await
-        .unwrap()
-        .unwrap();
-    let requests = requests.lock().unwrap();
-    assert!(
-        requests
-            .iter()
-            .any(|(_, path, _)| path == "/images/alice/weather?version=1.2.3")
-    );
-    let (_, _, body) = requests
-        .iter()
-        .find(|(method, path, _)| *method == Method::PUT && path == "/services/bob/forecast")
-        .unwrap();
-    assert_eq!(body["reference"], "alice/weather:1.2.3");
-    assert_eq!(body["public"], false);
-    assert!(body.get("source").is_none());
-    task.abort();
 }
 
 #[test]
@@ -165,22 +89,6 @@ fn a_remix_text_replaces_the_one_before_and_names_only_the_image_tools() {
 }
 
 #[test]
-fn cloud_settings_are_refused_locally_before_any_network_or_build() {
-    for flags in [
-        vec!["--public"],
-        vec!["--private"],
-        vec!["--price", "echo=0"],
-        vec!["--auto-upgrade"],
-    ] {
-        let args: Vec<_> = [vec!["deploy", "alice/weather"], flags].concat();
-        let command = DeployCommand::parse_from(args).deploy;
-        let client = Client::new("http://127.0.0.1:1".to_owned());
-        let error = command.run(&client, &client, true).unwrap_err();
-        assert!(error.to_string().contains("apply only on Cloud"), "{error}");
-    }
-}
-
-#[test]
 fn push_skips_unpublished_services_and_refuses_naming_one() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
@@ -219,9 +127,9 @@ fn push_skips_unpublished_services_and_refuses_naming_one() {
 async fn a_remix_folder_deploys_only_what_it_changes() {
     let requests = Arc::new(Mutex::new(Vec::<(Method, String, Value)>::new()));
     let captured = requests.clone();
-    let manifest = json!({"abi_version":1,"version":"1.2.3","deploy":true,"readme":"# Weather",
+    let manifest = json!({"abi_version":1,"version":"1.2.3","remix":true,"readme":"# Weather",
         "crons":{"refresh":"0 0 * * *"},
-        "deps":{"vars":{"city":{"description":"The city"},"units":{"default":"metric"}}},
+        "deps":{"vars":{"city":{"description":"The city"},"units":{"value":"metric"}}},
         "tools":[{"name":"forecast","title":"Forecast","description":"Tomorrow's weather","public":true,"prompts":["will it rain"],"parameters":{}}]});
     let app=Router::new().fallback(move|method:Method,uri:Uri,bytes:Bytes|{let captured=captured.clone();let manifest=manifest.clone();async move{
         let body=serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);

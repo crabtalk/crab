@@ -43,24 +43,6 @@ pub(crate) async fn list(
         .await
 }
 
-/// Set `scope/name`'s value of `var`, or with `None` drop it, so the var
-/// reads its default.
-pub(crate) async fn set(
-    store: &Store,
-    scope: &str,
-    name: &str,
-    var: String,
-    value: Option<String>,
-) -> Result<()> {
-    let (scope, name) = (scope.to_owned(), name.to_owned());
-    store
-        .run(move |conn| match value {
-            Some(value) => put(conn, &scope, &name, &var, &value),
-            None => unset(conn, &scope, &name, &var),
-        })
-        .await
-}
-
 /// Inside a deploy's `tx`: drop the values of vars `declared` no longer
 /// names, then write `values`.
 pub(crate) fn deploy(

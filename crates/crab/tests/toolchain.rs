@@ -203,24 +203,6 @@ fn an_existing_compiler_without_rustup_gets_the_target_automatically() {
 }
 
 #[test]
-fn a_published_image_does_not_prepare_build_tools() {
-    let fixture = Fixture::new();
-    fs::write(
-        fixture.root.path().join("project/crab.toml"),
-        "[image]\nname = \"connect/tinyfish:1.2.3\"\n",
-    )
-    .unwrap();
-    let output = fixture
-        .command("deploy")
-        .args(["--context", "default"])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("a service address is owner/service"));
-    assert!(!fixture.root.path().join("log").exists());
-}
-
-#[test]
 fn build_explicitly_selects_local_source() {
     let fixture = Fixture::new();
     fs::write(

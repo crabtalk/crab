@@ -1,5 +1,5 @@
 //! A service's vars: each deployed copy holds its own value of each, read
-//! through `berm.var`, its default until one is set.
+//! through `berm.var`, its image's value until its deployment holds one.
 
 use anyhow::Result;
 use berm_api::{
@@ -21,45 +21,40 @@ fn done(text: &str) -> Output {
 }
 
 #[tokio::test]
-async fn a_var_reads_its_default_until_its_copy_sets_one() -> Result<()> {
+async fn a_var_reads_its_image_value_until_its_deployment_holds_one() -> Result<()> {
     let host = common::deployed(&["acct/fixture", "other/fixture"]).await?;
     assert_eq!(greeted(&host, "acct/fixture").await?, done("hello"));
     let idl = host.host.idl("acct/fixture")?;
     assert_eq!(idl.vars["greeting"].description, "What greet answers");
 
-    host.host
-        .set_var("acct/fixture", "greeting", Some("hi".to_owned()))
+    let image = fixture::image("berm-fixture")?;
+    host.deploy_with_vars("acct/fixture", &image, &[("greeting", "hi")])
         .await?;
     assert_eq!(greeted(&host, "acct/fixture").await?, done("hi"));
     assert_eq!(greeted(&host, "other/fixture").await?, done("hello"));
     let vars = host.host.vars("acct/fixture").await?;
     assert_eq!(vars.len(), 1);
     assert_eq!(vars[0].name, "greeting");
-    assert_eq!(vars[0].default, "hello");
+    assert_eq!(vars[0].declared, "hello");
     assert_eq!(vars[0].value.as_deref(), Some("hi"));
-
-    host.host.set_var("acct/fixture", "greeting", None).await?;
-    assert_eq!(greeted(&host, "acct/fixture").await?, done("hello"));
     Ok(())
 }
 
 #[tokio::test]
 async fn a_var_the_manifest_does_not_declare_is_refused() -> Result<()> {
     let host = common::deployed(&["acct/fixture"]).await?;
-    let refused = host
-        .host
-        .set_var("acct/fixture", "missing", Some("x".to_owned()))
-        .await
-        .expect_err("an undeclared var is refused");
-    assert_eq!(refused.status.as_u16(), 404);
-
+    let image = fixture::image("berm-fixture")?;
     let too_long = "x".repeat(4097);
-    let refused = host
-        .host
-        .set_var("acct/fixture", "greeting", Some(too_long))
-        .await
-        .expect_err("a value past 4096 bytes is refused");
-    assert_eq!(refused.status.as_u16(), 400);
+    for vars in [[("missing", "x")], [("greeting", too_long.as_str())]] {
+        let refused = host
+            .deploy_with_vars("acct/fixture", &image, &vars)
+            .await
+            .err()
+            .expect("an undeclared var or a value past 4096 bytes is refused");
+        let refused = refused.downcast_ref::<berm_host::Denied>().unwrap();
+        assert_eq!(refused.status.as_u16(), 400);
+        assert_eq!(refused.explain.as_deref(), Some("E0011"));
+    }
 
     let Output::Failed(failure) = host.call("acct/fixture", "undeclared", b"{}").await?.result
     else {

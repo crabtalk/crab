@@ -1,4 +1,4 @@
-//! `crab var` — a service's vars: listed, set, returned to their defaults.
+//! `crab var` — a service's vars and the values its deployment holds.
 
 use crate::{runtime, terminal};
 use anyhow::Result;
@@ -15,21 +15,11 @@ pub fn ls(client: &Client, name: &str, json: bool) -> Result<()> {
     for var in &vars {
         match &var.value {
             Some(value) => println!("{}  {value}", var.name),
-            None => println!("{}  {}  (default)", var.name, var.default),
+            None => println!("{}  {}  (its image's)", var.name, var.declared),
         }
         if !var.description.is_empty() {
             println!("    {}", var.description);
         }
-    }
-    Ok(())
-}
-
-/// Set `var` to `value`, or return it to its default on `None`.
-pub fn set(client: &Client, name: &str, var: &str, value: Option<&str>) -> Result<()> {
-    runtime::wait(client.set_var(name, var, value))?;
-    match value {
-        Some(_) => eprintln!("set {name} {var}, read from its next call"),
-        None => eprintln!("{name} {var} reads its default"),
     }
     Ok(())
 }

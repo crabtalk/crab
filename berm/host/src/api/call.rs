@@ -29,9 +29,6 @@ use std::{
 /// The most logs or calls one page answers.
 const MAX_PAGE: i64 = 1000;
 
-/// The error code for a var name or value the deployment refuses.
-const VAR: &str = "E0011";
-
 /// The error code a webhook for a tool that takes none carries.
 const NO_WEBHOOK_TOOL: &str = "E0014";
 
@@ -163,38 +160,10 @@ impl<E: Env> Host<E> {
             .map(|(var, declared)| Setting {
                 name: var.clone(),
                 description: declared.description.clone(),
-                default: declared.default.clone(),
+                declared: declared.value.clone(),
                 value: held.remove(var),
             })
             .collect())
-    }
-
-    /// Set `service`'s value of `var`, read from its next call; `None`
-    /// returns it to its default. Kept until a deploy sets another or its
-    /// `[vars]` drops the var.
-    pub async fn set_var(
-        &self,
-        service: &str,
-        var: &str,
-        value: Option<String>,
-    ) -> Result<(), Denied> {
-        let deployed = self.deployed(service)?;
-        let deps = &deployed.manifest.deps;
-        if !deps.vars.contains_key(var) {
-            return Err(deny(
-                StatusCode::NOT_FOUND,
-                format!("the service has no var named {var:?}"),
-            )
-            .explained(VAR));
-        }
-        if let Some(value) = &value {
-            deps.settable(var, value).map_err(|error| {
-                deny(StatusCode::BAD_REQUEST, format!("{error:#}")).explained(VAR)
-            })?;
-        }
-        let (scope, name) = host::split(service);
-        vars::set(&self.store, scope, name, var.to_owned(), value).await?;
-        Ok(())
     }
 
     /// `service`'s commit count.

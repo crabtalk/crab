@@ -16,13 +16,13 @@ use axum::{
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{AppendHeaders, IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{get, post},
 };
 use berm_api::{
-    Listing, Runtime, Service, Setting, Terms, VarValue,
+    Listing, Runtime, Service, Setting, Terms,
     host::{
-        self, CallPage, CallStats, Caller, CronJob, CronValue, Crons, Live, Memory, Metered,
-        NestedCall, Page, ToolUpdate, Usage, Wakes,
+        self, CallPage, CallStats, Caller, CronJob, Crons, Live, Memory, Metered, NestedCall, Page,
+        ToolUpdate, Usage, Wakes,
     },
     workflow::{Offer, run::Binding},
 };
@@ -72,7 +72,6 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
         .route("/calls/{id}/tape", get(call_tape::<E>))
         .route("/calls/{id}/image", get(call_image::<E>))
         .route("/crons", get(crons::<E>))
-        .route("/crons/{tool}", put(set_cron::<E>))
         .route("/crons/{tool}/runs", post(run_cron::<E>))
         .route("/wakes", get(wakes::<E>))
         .route(
@@ -82,7 +81,6 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
         .route("/tools/{tool}/webhook", post(webhook::<E>))
         .route("/sockets/{tool}", get(socket::<E>))
         .route("/vars", get(vars::<E>))
-        .route("/vars/{var}", put(var::<E>))
         .with_state(host)
 }
 
@@ -286,15 +284,6 @@ async fn crons<E: Env>(
 }
 
 /// Set the expression one of the service's cron tools runs on.
-async fn set_cron<E: Env>(
-    State(host): State<Host<E>>,
-    Extension(Named(service)): Extension<Named>,
-    Path(Tool { tool }): Path<Tool>,
-    Json(value): Json<CronValue>,
-) -> Result<Json<CronJob>, Denied> {
-    Ok(Json(host.set_cron(&service, &tool, value.cron).await?))
-}
-
 /// Run one of the service's cron tools now, and answer it once the run ended.
 async fn run_cron<E: Env>(
     State(host): State<Host<E>>,
@@ -333,12 +322,6 @@ async fn call<E: Env>(
 #[derive(Deserialize)]
 struct Tool {
     tool: String,
-}
-
-/// The var a route names, among the daemon's own path parameters.
-#[derive(Deserialize)]
-struct Var {
-    var: String,
 }
 
 /// The call a path names, beside whatever names its service.
@@ -473,16 +456,6 @@ async fn vars<E: Env>(
     Extension(Named(service)): Extension<Named>,
 ) -> Result<Json<Vec<Setting>>, Denied> {
     Ok(Json(host.vars(&service).await?))
-}
-
-async fn var<E: Env>(
-    State(host): State<Host<E>>,
-    Extension(Named(service)): Extension<Named>,
-    Path(Var { var }): Path<Var>,
-    Json(VarValue { value }): Json<VarValue>,
-) -> Result<StatusCode, Denied> {
-    host.set_var(&service, &var, value).await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn workflow_offer<E: Env>(

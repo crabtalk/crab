@@ -85,8 +85,6 @@ enum Command {
     },
     /// Build and deploy your own source.
     Up(cmd::up::Up),
-    /// Deploy an image from Cloud's image registry.
-    Deploy(cmd::deploy::Deploy),
     /// Remix another account's service: `crab remix <owner/name> [dir]` writes
     /// its folder; `crab remix` in the folder deploys it.
     Remix(cmd::remix::Remix),
@@ -282,15 +280,6 @@ enum CronCommand {
     /// Run one of a service's cron tools now, as its schedule would, and
     /// print how the run ended. Each run is billed as a scheduled one is.
     Run { name: String, tool: String },
-    /// Run a cron tool on another schedule, five fields in UTC, such as
-    /// "0 * * * *" for hourly. Kept by later deploys that still schedule it.
-    Set {
-        name: String,
-        tool: String,
-        cron: String,
-    },
-    /// Return a cron tool to the schedule its image sets.
-    Unset { name: String, tool: String },
 }
 
 #[derive(Subcommand)]
@@ -307,16 +296,8 @@ enum DomainCommand {
 
 #[derive(Subcommand)]
 enum VarCommand {
-    /// List a service's vars, each with the value it holds or its default.
+    /// List a service's vars, each with the value it holds or its image's.
     Ls { name: String },
-    /// Set a var, read from the service's next call.
-    Set {
-        name: String,
-        var: String,
-        value: String,
-    },
-    /// Return a var to its default.
-    Unset { name: String, var: String },
 }
 
 #[derive(Subcommand)]
@@ -735,7 +716,6 @@ fn run() -> Result<ExitCode> {
         Command::Storage { action } => cmd::storage::run(&client()?, action.as_ref(), json, yes)?,
         Command::Build { dir } => cmd::build::run(dir)?,
         Command::Up(up) => up.run(&client()?, yes)?,
-        Command::Deploy(deploy) => deploy.run(&client()?, &image_cloud()?, yes)?,
         Command::Remix(remix) => remix.run(&client()?, &image_cloud()?, yes)?,
         Command::Push(push) => push.run(&client()?)?,
         Command::Pull { image } => cmd::pull::run(&image_cloud()?, image)?,
@@ -786,12 +766,6 @@ fn run() -> Result<ExitCode> {
         Command::Cron(CronCommand::Run { name, tool }) => {
             cmd::cron::run(&client()?, name, tool, json)?
         }
-        Command::Cron(CronCommand::Set { name, tool, cron }) => {
-            cmd::cron::set(&client()?, name, tool, Some(cron), json)?
-        }
-        Command::Cron(CronCommand::Unset { name, tool }) => {
-            cmd::cron::set(&client()?, name, tool, None, json)?
-        }
         Command::Domain(DomainCommand::Ls { name }) => cmd::domain::ls(&client()?, name, json)?,
         Command::Domain(DomainCommand::Add { name, host }) => {
             cmd::domain::add(&client()?, name, host, json)?
@@ -800,12 +774,6 @@ fn run() -> Result<ExitCode> {
             cmd::domain::rm(&client()?, name, host)?
         }
         Command::Var(VarCommand::Ls { name }) => cmd::var::ls(&client()?, name, json)?,
-        Command::Var(VarCommand::Set { name, var, value }) => {
-            cmd::var::set(&client()?, name, var, Some(value))?
-        }
-        Command::Var(VarCommand::Unset { name, var }) => {
-            cmd::var::set(&client()?, name, var, None)?
-        }
         Command::Deploys { name } => cmd::deploys::run(&client()?, name, json)?,
         Command::Sunset { name, tool, on } => {
             cmd::sunset::run(&client()?, name, tool, on.as_deref())?

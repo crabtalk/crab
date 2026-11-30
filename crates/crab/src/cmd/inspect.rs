@@ -187,7 +187,7 @@ pub fn show(
         println!("  secret  {name}{note}");
     }
     for (name, var) in &runtime.deps.vars {
-        println!("  var     {name} = {:?}", var.default);
+        println!("  var     {name} = {:?}", var.value);
     }
 
     tools(service.tools.iter().chain(&runtime.tools), terms, metering);

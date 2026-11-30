@@ -127,7 +127,7 @@ async fn renamed_starter_tools_build_and_state_survives_callers_and_restarts() -
 
 #[test]
 fn deploy_help_distinguishes_browser_approval_from_terminal_confirmation() {
-    for args in [vec!["--help"], vec!["deploy", "--help"]] {
+    for args in [vec!["--help"], vec!["up", "--help"]] {
         let output = Command::new(env!("CARGO_BIN_EXE_crab"))
             .args(args)
             .output()

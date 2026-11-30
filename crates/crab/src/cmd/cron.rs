@@ -54,15 +54,6 @@ fn print(job: &CronJob) {
     );
 }
 
-pub fn set(client: &Client, name: &str, tool: &str, cron: Option<&str>, json: bool) -> Result<()> {
-    let job = runtime::wait(client.set_cron(name, tool, cron))?;
-    if json {
-        return terminal::json(&job);
-    }
-    print(&job);
-    Ok(())
-}
-
 pub fn run(client: &Client, name: &str, tool: &str, json: bool) -> Result<()> {
     let job = runtime::wait(client.run_cron(name, tool))?;
     if json {

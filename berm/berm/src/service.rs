@@ -332,7 +332,7 @@ impl Service {
         let Manifest {
             abi_version: _,
             public: _,
-            deploy: _,
+            remix: _,
             crons: _,
             name: _,
             lang: _,
@@ -366,7 +366,7 @@ impl Service {
             digest: self.digest.clone(),
             tools: tools
                 .iter()
-                .filter(|tool| tool.public || self.manifest.deploy)
+                .filter(|tool| tool.public || self.manifest.remix)
                 .cloned()
                 .collect(),
             workflows: workflows.iter().filter_map(|spec| spec.public()).collect(),

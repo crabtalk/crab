@@ -1,7 +1,7 @@
 secret_resources = true
 
 [vars]
-greeting = { default = "hello", description = "What greet answers" }
+greeting = { value = "hello", description = "What greet answers" }
 
 [http]
 

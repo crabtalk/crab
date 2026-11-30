@@ -7,7 +7,6 @@ pub mod call;
 pub mod calls;
 pub mod context;
 pub mod cron;
-pub mod deploy;
 pub mod deploys;
 pub mod dev;
 pub mod domain;

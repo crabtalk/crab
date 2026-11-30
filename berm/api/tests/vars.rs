@@ -15,14 +15,14 @@ const WATCH: &str = r#"
 name = "fixtures/watch"
 
 [vars]
-keywords = { default = "rust, wasm", description = "Words to watch" }
+keywords = { value = "rust, wasm", description = "Words to watch" }
 "#;
 
 #[test]
 fn vars_join_the_deps() {
     let deps = read(WATCH).unwrap().deps();
     let keywords = &deps.vars["keywords"];
-    assert_eq!(keywords.default, "rust, wasm");
+    assert_eq!(keywords.value, "rust, wasm");
     assert_eq!(keywords.description, "Words to watch");
 }
 

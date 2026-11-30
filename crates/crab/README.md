@@ -22,7 +22,7 @@ crab rm example
 
 Host calls are discovered from the linked Wasm imports. Set allowed outbound destinations under `[http]` with `fetch = ["api.example.com"]`. Credential hosts join `fetch`; list only other direct destinations under `[http] fetch`. Missing or empty lists add no hosts; linked libraries contribute their destinations.
 
-`crab build` builds source and prints its image path. `crab up [dir]` builds and deploys your source, selecting workspace services with `-p`. `crab push [dir]` publishes images to Cloud without deploying them. `crab deploy owner/name --version 1.2.3` deploys a published image under the selected account. `crab pull owner/name:1.2.3` downloads it into the local host; local deployments use stored images and pull when needed.
+`crab build` builds source and prints its image path. `crab up [dir]` builds and deploys your source, selecting workspace services with `-p`. `crab push [dir]` publishes images to Cloud without deploying them. `crab remix owner/name [dir]` writes a remix's folder and `crab remix` in it deploys the remix. `crab pull owner/name:1.2.3` downloads an image into the local host; local deployments use stored images and pull when needed.
 
 ```toml
 # When the host calls each `#[tool(cron)]` tool: five fields, minute to day of
@@ -33,7 +33,7 @@ tick = "*/5 * * * *"
 # Settings each deployed copy holds its own value of, read through
 # `berm_lang::var`.
 [vars]
-keywords = { default = "rust, wasm", description = "Words to watch" }
+keywords = { value = "rust, wasm", description = "Words to watch" }
 
 # What the service's database may hold: 1GiB when unset, from 64KiB to 10GiB.
 [storage]
@@ -43,7 +43,7 @@ seed = "seed.sqlite"
 
 [image]
 name = "alice/example"
-deploy = true
+remix = true
 logo = "https://example.com/logo.svg"
 ```
 
@@ -57,9 +57,9 @@ The build embeds `[storage] size` as the image's default reservation. New deploy
 
 Declare caller storage with `[storage.caller]` and its migration directory. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local host, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab storage ls NAME` to see caller metadata for a service you operate.
 
-The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; published-image copies use their selected release's schedules. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab up` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
+The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; a remix may set its own in `crab.remix.toml`. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab up` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
 
-`berm_lang::var("keywords")` answers the value the deployed copy holds, or the var's `default` while it holds none, from the call after one is set; a var `[vars]` does not declare is refused. A service declares at most 32, each name letters, digits and `_`, each value at most 4096 bytes. `crab var ls NAME` lists a service's vars with their values, `crab var set NAME VAR VALUE` sets one, and `crab var unset NAME VAR` returns it to its default. A deploy's request sets the values it names and keeps the rest; a deploy whose `[vars]` drops a var drops its value. Linked libraries do not contribute variable declarations; declare the settings your deployment needs itself.
+`berm_lang::var("keywords")` answers the var's `value`, or the one a remix's deployment holds; a var `[vars]` does not declare is refused. A var with an empty `value` is one a remix must set. A service declares at most 32, each name letters, digits and `_`, each value at most 4096 bytes. `crab var ls NAME` lists a service's vars with their values. A deploy's request sets the values it names and keeps the rest; a deploy whose `[vars]` drops a var drops its value. Linked libraries do not contribute variable declarations; declare the settings your deployment needs itself.
 
 ## Developing
 
@@ -82,7 +82,7 @@ A service's manifest declares its secrets and their destinations. `crab secret l
 
 Runtime secret resources belong to the account and have stable opaque IDs. A service using them declares `secret_resources = true` and its HTTP permissions. On Cloud, `crab secret resource request SERVICE "Research Bot" --host api.example.com` prints a secure provisioning link and the future secret ID. A signed-in owner of the secret’s account supplies the value and approves the grant there. The target can be a service in that account or a public service it can call in another account. Use `--id ID` to rotate an existing resource through the same flow. At a person's terminal, `crab secret resource create NAME` and `rotate ID` read the value from stdin. `resource ls` shows metadata, `resource grant ID SERVICE --host HOST` grants a service access, `resource revoke ID SERVICE` removes that grant, and `resource rm ID` deletes the secret and all grants. Cloud writes require a signed-in session; API keys can propose secure requests. Use `{secret:ID}` in outgoing headers or bodies. An authenticated call can use runtime secrets owned by its account. Scheduled calls require the service to bind the resource during an authenticated write call and hold a current grant for the destination. Use declared named secrets for credentials used on behalf of other callers. Grants never expand HTTP permissions, and secret values are never returned. Resource creation, rotation and grants do not redeploy the service.
 
-A context with a token and `--org` or `--user` is Cloud. `crab up` sends built images to the selected host; `crab deploy owner/name` selects an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. `crab push` requires publication permission for the image’s account. The local host requires no account.
+A context with a token and `--org` or `--user` is Cloud. `crab up` sends built images to the selected host; `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. `crab push` requires publication permission for the image’s account. The local host requires no account.
 
 `crab usage NAME` reports sampled database allocation in its Database column. WAL, logs and runtime caches are excluded; older hosts without database samples show `—`.
 
@@ -201,7 +201,7 @@ The report measures the tool's own CPU, rows and peak memory and suggests a budg
 
 Deploy history retains the current image and two previous successful images; older records remain without their uploaded image. Existing deployments retain their own images, independently of the publisher’s releases.
 
-`[image] public` sets a deployment’s visibility; `[image] deploy` lets others download the image and deploy their own services from it. Both default to `false` and may be enabled together. `crab push` builds and publishes images through Cloud without running an instance. It uses the same directory and `-p` selection as `crab up`. A deploy of another account’s image may set visibility and public-tool prices; these overrides are kept on redeploy and upgrade unless replaced.
+`[image] public` sets a deployment’s visibility; `[image] remix` lets others download the image and remix it. Both default to `false` and may be enabled together. `crab push` builds and publishes images through Cloud without running an instance. It uses the same directory and `-p` selection as `crab up`. A remix sets its own visibility, var values, storage size, schedules, README and tool text; these are kept on upgrade unless replaced.
 
 
 `[image] name = "acme/weather"` is the publication and pull address; the old `name` key is unsupported. `crab push` requires an image, builds local source and targets its account. The server requires account ownership; an API key must be bound to that account and grant `deployments:write`. The selected context account never replaces the publication address. Mixed-account publication groups are handled separately.
@@ -215,4 +215,4 @@ Deploy history retains the current image and two previous successful images; old
 
 AGPL-3.0-only
 
-A published image version identifies immutable bytes. Three versions remain downloadable; existing deployments retain their images. `[image] deploy = true` allows other accounts and anonymous callers to download the image. A deployment of another account’s image may set `--public` or `--private` and `--price tool=micros` (0 is free); omitted settings preserve that deployment’s overrides. Own-image deployments take settings from code. `--auto-upgrade` follows stable patches in the same major and minor version, subject to preflight review.
+A published image version identifies immutable bytes. Three versions remain downloadable; existing deployments retain their images. `[image] remix = true` allows other accounts and anonymous callers to download the image. Own-image deployments take settings from code.

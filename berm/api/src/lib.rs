@@ -180,16 +180,9 @@ pub struct ToolTerms {
 pub struct Setting {
     pub name: String,
     pub description: String,
-    pub default: String,
-    /// What this copy holds; `None` reads `default`.
-    pub value: Option<String>,
-}
-
-/// A var's value, as its owners set it.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VarValue {
-    /// `None` returns it to its default.
+    /// The value its image declares.
+    pub declared: String,
+    /// What this deployment holds; `None` reads `declared`.
     pub value: Option<String>,
 }
 

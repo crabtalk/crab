@@ -8,8 +8,6 @@ When the service is running and accessible, call it with Crab or connect your ag
 crab call crabtalk/analytics funnel '{"steps":["/","/pricing*","signup"],"since":0}'
 ```
 
-If the image is available to your account, select **Deploy** or run `crab deploy crabtalk/analytics` to start a private copy. You can also [deploy from source](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source). A private copy starts with its own storage. Use its running address in calls, app registration, the snippet, and the secret grant.
-
 ## Set up tracking
 
 1. Register an anonymous app for the origin that serves the snippet. Include the `www.` prefix in the origin if the site uses it. Keep the app ID for the snippet.

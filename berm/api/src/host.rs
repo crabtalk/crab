@@ -597,14 +597,6 @@ impl CronJob {
     pub const RUNNING: &'static str = "E0116";
 }
 
-/// A cron tool's expression, as its owners set it.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CronValue {
-    /// Five fields in UTC; `None` returns it to its default.
-    pub cron: Option<String>,
-}
-
 /// The wakes armed to call a service's tools that have not run.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]

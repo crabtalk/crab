@@ -24,16 +24,9 @@ crab call owner/docs grep '{"text":"crab domain add"}'
 
 All three read only and are free. The copy also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through the copy's own MCP server, or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp). To let agents connect with no sign-in, register an app with `--mcp --anonymous` for the copy; see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp).
 
-## Deploy your own
+## Crawling
 
-```sh
-crab deploy crabtalk/docs
-crab var set docs site https://docs.example.com
-crab var set docs paths /docs/,/guides/
-crab cron run docs crawl
-```
-
-`site` is the docs site's URL. `paths` lists the path prefixes of the docs pages, comma-separated, and defaults to `/`, every page the sitemaps list. `crab cron run docs crawl` crawls now; otherwise the copy crawls the site once a day, at midnight UTC, or as often as `crab cron set docs crawl "0 * * * *"` sets: it reads its `robots.txt` and sitemaps, then fetches every page that is new, changed or failed last time, a run after another until none is left. The first crawl reads every page; a site of a few hundred pages with Markdown copies fills in minutes. Everything it reads stays in the copy's database.
+The service crawls its site once a day, at midnight UTC: it reads its `robots.txt` and sitemaps, then fetches every page that is new, changed or failed last time, a run after another until none is left. The first crawl reads every page; a site of a few hundred pages with Markdown copies fills in minutes. Everything it reads stays in the service's database.
 
 ## Limits
 

@@ -26,8 +26,8 @@ where
                 let Some(declared) = at.deps.vars.get(&name) else {
                     return Err(Refused(format!("{name} is not declared in [vars]")).into());
                 };
-                let default = declared.default.clone();
-                Ok(read(at, name).await?.unwrap_or(default).into_bytes())
+                let declared = declared.value.clone();
+                Ok(read(at, name).await?.unwrap_or(declared).into_bytes())
             })
         }),
     }

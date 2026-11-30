@@ -19,6 +19,9 @@ use berm_api::{
 };
 use std::{path::Path, sync::Arc};
 
+/// The error code for a var name or value the deployment refuses.
+const VAR: &str = "E0011";
+
 /// The error code a deploy refused for a budget past the host's most
 /// carries.
 const PAST_MOST: &str = "E0013";
@@ -106,10 +109,9 @@ impl<E: Env> Host<E> {
             .explained(SECRETS_UNSET));
         }
         for (var, value) in &vars {
-            manifest
-                .deps
-                .settable(var, value)
-                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}")))?;
+            manifest.deps.settable(var, value).map_err(|e| {
+                deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}")).explained(VAR)
+            })?;
         }
 
         // The row is read under the lock, so the breaks are against what the

@@ -90,8 +90,9 @@ pub struct Image {
     pub logo: Option<Logo>,
     #[serde(default)]
     pub public: bool,
+    /// Whether other accounts may remix it.
     #[serde(default)]
-    pub deploy: bool,
+    pub remix: bool,
     /// Whether `crab push` publishes it to `name`.
     #[serde(default = "Image::publish")]
     pub publish: bool,
@@ -147,11 +148,11 @@ impl Project {
         let project: Self =
             toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
         if let Some(image) = &project.image
-            && image.deploy
+            && image.remix
             && !image.publish
         {
             bail!(
-                "{}: image.deploy needs a published image; remove it or image.publish",
+                "{}: image.remix needs a published image; remove it or image.publish",
                 path.display()
             );
         }
@@ -185,7 +186,7 @@ impl Project {
                     path.display()
                 );
             }
-            if var.default.len() > Var::BYTES {
+            if var.value.len() > Var::BYTES {
                 bail!(
                     "{}: vars.{name}'s default is past {} bytes",
                     path.display(),

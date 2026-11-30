@@ -32,7 +32,7 @@ pub struct Manifest {
     #[serde(default)]
     pub public: bool,
     #[serde(default)]
-    pub deploy: bool,
+    pub remix: bool,
     /// The package it was built from.
     #[serde(default)]
     pub name: String,
@@ -103,7 +103,7 @@ pub struct ServiceRecord {
     #[serde(default)]
     pub public: bool,
     #[serde(default)]
-    pub deploy: bool,
+    pub remix: bool,
     /// The package it was built from. Each tool record names it.
     pub name: String,
     #[serde(default)]
@@ -252,9 +252,10 @@ pub struct Deps {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Var {
-    /// What `berm.var` answers for a copy that set no value.
+    /// What `berm.var` answers unless the deployment sets its own; empty, a
+    /// remix must set one.
     #[serde(default)]
-    pub default: String,
+    pub value: String,
     /// What the deployer sets it to, shown where they set it.
     #[serde(default)]
     pub description: String,
@@ -730,7 +731,7 @@ impl TryFrom<&[u8]> for Manifest {
 
         let ServiceRecord {
             public,
-            deploy,
+            remix,
             name,
             version,
             lang,
@@ -801,7 +802,7 @@ impl TryFrom<&[u8]> for Manifest {
         let mut manifest = Manifest {
             abi_version: ABI_VERSION,
             public,
-            deploy,
+            remix,
             name,
             version,
             lang,
