@@ -161,8 +161,8 @@ pub fn crawl() -> Result<()> {
     query,
     access = "anonymous",
     catalog = "web.docs",
-    example = "search the docs for how to serve a service at a custom domain",
-    example = "find where the docs explain memory budgets",
+    prompt = "search the docs for how to serve a service at a custom domain",
+    prompt = "find where the docs explain memory budgets",
     budget(cpu = 50000, read = 20000, written = 1, memory = 16)
 )]
 pub fn search(
@@ -180,8 +180,8 @@ pub fn search(
     query,
     access = "anonymous",
     catalog = "web.docs",
-    example = "read the docs page on custom domains",
-    example = "list every page in the docs",
+    prompt = "read the docs page on custom domains",
+    prompt = "list every page in the docs",
     budget(cpu = 50000, read = 5000, written = 1, memory = 16)
 )]
 pub fn read(
@@ -211,8 +211,8 @@ pub fn read(
     query,
     access = "anonymous",
     catalog = "web.docs",
-    example = "find every mention of crab domain add in the docs",
-    example = "find where the docs mention error E0038",
+    prompt = "find every mention of crab domain add in the docs",
+    prompt = "find where the docs mention error E0038",
     budget(cpu = 50000, read = 20000, written = 1, memory = 16)
 )]
 pub fn grep(

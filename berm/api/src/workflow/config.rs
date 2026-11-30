@@ -19,7 +19,7 @@ pub struct Config {
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
-    pub example: Option<String>,
+    pub prompt: Option<String>,
     #[serde(default)]
     pub price: Option<u64>,
     #[serde(default = "max_cost")]
@@ -238,7 +238,7 @@ impl Default for Config {
         Self {
             access: access(),
             title: None,
-            example: None,
+            prompt: None,
             price: None,
             max_cost: max_cost(),
             budget: None,

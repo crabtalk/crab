@@ -14,7 +14,7 @@ use berm_lang::{Result, Schema, tool};
     query,
     access = "anonymous",
     budget(cpu = 1_000, memory = 2),
-    example = "say hello to Ada"
+    prompt = "say hello to Ada"
 )]
 pub fn hello(
     /// Who to greet.

@@ -20,7 +20,7 @@ use cydonia_artifact::{
 #[tool(
     access = "accounts",
     catalog = "artifacts.project-create",
-    example = "create a project called launch for my notes and boards",
+    prompt = "create a project called launch for my notes and boards",
     budget(cpu = 100000, read = 1000, written = 100, memory = 16)
 )]
 pub fn project_create(name: String) -> Result<ProjectName> {
@@ -35,7 +35,7 @@ pub fn project_create(name: String) -> Result<ProjectName> {
     query,
     access = "accounts",
     catalog = "artifacts.project-list",
-    example = "list my projects",
+    prompt = "list my projects",
     budget(cpu = 100000, read = 10000, written = 1, memory = 16)
 )]
 pub fn project_list() -> Result<Vec<ProjectName>> {
@@ -50,7 +50,7 @@ pub fn project_list() -> Result<Vec<ProjectName>> {
     query,
     access = "accounts",
     catalog = "artifacts.search",
-    example = "search my launch project for anything about pricing",
+    prompt = "search my launch project for anything about pricing",
     budget(cpu = 100000, read = 20000, written = 1, memory = 32)
 )]
 pub fn search(project: String, query: String) -> Result<Vec<Match>> {
@@ -67,8 +67,8 @@ pub fn search(project: String, query: String) -> Result<Vec<Match>> {
     query,
     access = "accounts",
     catalog = "artifacts.read",
-    example = "read article 12 in my launch project",
-    example = "show card DEV-4 on my launch board",
+    prompt = "read article 12 in my launch project",
+    prompt = "show card DEV-4 on my launch board",
     budget(cpu = 100000, read = 1000, written = 1, memory = 32)
 )]
 pub fn read(project: String, entry: String) -> Result<Value> {
@@ -106,7 +106,7 @@ pub fn read(project: String, entry: String) -> Result<Value> {
 #[tool(
     access = "accounts",
     catalog = "artifacts.article-write",
-    example = "write up today's meeting notes as an article in my launch project",
+    prompt = "write up today's meeting notes as an article in my launch project",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
 )]
 pub fn article_write(project: String, title: String, markdown: String) -> Result<Value> {
@@ -122,7 +122,7 @@ pub fn article_write(project: String, title: String, markdown: String) -> Result
 #[tool(
     access = "accounts",
     catalog = "artifacts.article-edit",
-    example = "update the setup section of article 12 with the new install steps",
+    prompt = "update the setup section of article 12 with the new install steps",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
 )]
 pub fn article_edit(project: String, entry: String, markdown: String) -> Result<Value> {
@@ -141,7 +141,7 @@ pub fn article_edit(project: String, entry: String, markdown: String) -> Result<
 #[tool(
     access = "accounts",
     catalog = "artifacts.comment",
-    example = "comment on the pricing paragraph of article 12 that the numbers are out of date",
+    prompt = "comment on the pricing paragraph of article 12 that the numbers are out of date",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
 )]
 pub fn comment(
@@ -165,7 +165,7 @@ pub fn comment(
 #[tool(
     access = "accounts",
     catalog = "artifacts.card-add",
-    example = "add a card to the To do column of my launch board: write the release post",
+    prompt = "add a card to the To do column of my launch board: write the release post",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
 )]
 pub fn card_add(project: String, board: String, column: String, text: String) -> Result<Value> {
@@ -181,7 +181,7 @@ pub fn card_add(project: String, board: String, column: String, text: String) ->
 #[tool(
     access = "accounts",
     catalog = "artifacts.card-move",
-    example = "move card DEV-4 to Done",
+    prompt = "move card DEV-4 to Done",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
 )]
 pub fn card_move(project: String, card: String, column: String) -> Result<Value> {
@@ -200,7 +200,7 @@ pub fn card_move(project: String, card: String, column: String) -> Result<Value>
 #[tool(
     access = "accounts",
     catalog = "artifacts.card-blockers",
-    example = "mark DEV-7 as blocked by DEV-4",
+    prompt = "mark DEV-7 as blocked by DEV-4",
     budget(cpu = 100000, read = 10000, written = 1000, memory = 32)
 )]
 pub fn card_blockers(project: String, card: String, blockers: Vec<String>) -> Result<Value> {

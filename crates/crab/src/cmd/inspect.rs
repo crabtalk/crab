@@ -319,8 +319,8 @@ fn tools<'a>(
         if let Some(window) = tool.idempotency_ms {
             println!("    idempotency {window}ms");
         }
-        for example in &tool.examples {
-            println!("    example {example}");
+        for prompt in &tool.prompts {
+            println!("    prompt {prompt}");
         }
         if !terms.tools.contains_key(&tool.name) {
             let budget = tool

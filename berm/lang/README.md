@@ -35,7 +35,7 @@ A function marked `#[tool(...)]`, in any module of the service's crate, is a too
 
 Enums with payloads use external snake-case tags: `Platform::Grok(Connection { … })` is `{"grok":{…}}`. Payload variants accept one unnamed field or named fields. Enums containing only unit variants remain strings.
 
-A tool defaults to public caller access. Use `#[tool(access = "internal")]` for an internal tool; `anonymous`, `accounts` and `services` select other callers. Cron and both Standard Webhook and Stripe webhook handlers are internal. A public deployment with `services` access can accept authorized service callers from other accounts. The first doc-comment line is the title, at most 60 characters and without a final period. The remaining comment is its description. Price, catalog, `budget(...)`, idempotency and example tasks are attributes on `#[tool]`; all travel in the built image.
+A tool defaults to public caller access. Use `#[tool(access = "internal")]` for an internal tool; `anonymous`, `accounts` and `services` select other callers. Cron and both Standard Webhook and Stripe webhook handlers are internal. A public deployment with `services` access can accept authorized service callers from other accounts. The first doc-comment line is the title, at most 60 characters and without a final period. The remaining comment is its description. Price, catalog, `budget(...)`, idempotency and prompts are attributes on `#[tool]`; all travel in the built image.
 
 Off the guest's target this is an ordinary library, which is why the `cfg_attr` above is worth copying: tools then run under `cargo nextest run` with no wasm toolchain and no daemon. See `berm_lang::test`.
 
@@ -135,4 +135,4 @@ Apache-2.0
 
 `berm_lang::secret::owner(id, host)` reads ownership metadata for a resource granted to the deployment at that host, never its value. `http::fetch_all_literal_body` sends body bytes unchanged and substitutes secrets only in header values. Use it for user-supplied message content.
 
-Repeat `example = "find recent Rust releases"` on `#[tool]` or an OpenAPI operation entry for up to three example tasks, at most 120 characters each. The built image stores them in `examples`, and `crab inspect` lists them.
+Repeat `prompt = "find recent Rust releases"` on `#[tool]` or an OpenAPI operation entry for up to three prompts, at most 120 characters each. The built image stores them in `prompts`, and `crab inspect` lists them.
