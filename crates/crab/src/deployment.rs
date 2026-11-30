@@ -111,9 +111,10 @@ pub(crate) fn approved(
 fn report(client: &Client, name: &str, deployed: &Deployed) -> Result<()> {
     // The host compiled it to answer, so what comes back is what it will
     // serve.
-    let (running, terms, set) = runtime::wait(async {
+    let (running, vars, terms, set) = runtime::wait(async {
         tokio::try_join!(
             client.runtime(name),
+            client.vars(name),
             client.terms(name),
             client.secrets(name)
         )
@@ -121,6 +122,7 @@ fn report(client: &Client, name: &str, deployed: &Deployed) -> Result<()> {
     inspect::show(
         &deployed.service,
         Some(&running),
+        Some(&vars),
         &terms,
         None,
         &running.workflows,

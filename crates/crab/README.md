@@ -7,7 +7,7 @@ crab dev -d
 crab new example
 cd example
 crab build
-crab up
+crab deploy
 crab ls
 crab inspect example
 crab inspect example --idl
@@ -22,7 +22,7 @@ crab rm example
 
 Host calls are discovered from the linked Wasm imports. Set allowed outbound destinations under `[http]` with `fetch = ["api.example.com"]`. Credential hosts join `fetch`; list only other direct destinations under `[http] fetch`. Missing or empty lists add no hosts; linked libraries contribute their destinations.
 
-`crab build` builds source and prints its image path. `crab up [dir]` builds and deploys your source, selecting workspace services with `-p`. `crab push [dir]` publishes images to Cloud without deploying them. `crab remix owner/name [dir]` writes a remix's folder and `crab remix` in it deploys the remix. `crab pull owner/name:1.2.3` downloads an image into the local host; local deployments use stored images and pull when needed.
+`crab build` builds source and prints its image path. `crab deploy [dir]` builds and deploys your source, selecting workspace services with `-p`. `crab push [dir]` publishes images to Cloud without deploying them. `crab remix owner/name [dir]` writes a remix's folder and `crab remix` in it deploys the remix. On the local host, `crab remix` stores the image it runs, downloading it when needed.
 
 ```toml
 # When the host calls each `#[tool(cron)]` tool: five fields, minute to day of
@@ -57,13 +57,13 @@ The build embeds `[storage] size` as the image's default reservation. New deploy
 
 Declare caller storage with `[storage.caller]` and its migration directory. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local host, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab storage ls NAME` to see caller metadata for a service you operate.
 
-The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; a remix may set its own in `crab.remix.toml`. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab up` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
+The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; a remix may set its own in `crab.remix.toml`. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab deploy` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
 
-`berm_lang::var("keywords")` answers the var's `value`, or the one a remix's deployment holds; a var `[vars]` does not declare is refused. A var with an empty `value` is one a remix must set. A service declares at most 32, each name letters, digits and `_`, each value at most 4096 bytes. `crab var ls NAME` lists a service's vars with their values. A deploy's request sets the values it names and keeps the rest; a deploy whose `[vars]` drops a var drops its value. Linked libraries do not contribute variable declarations; declare the settings your deployment needs itself.
+`berm_lang::var("keywords")` answers the var's `value`, or the one a remix's deployment holds; a var `[vars]` does not declare is refused. A var with an empty `value` is one a remix must set. A service declares at most 32, each name letters, digits and `_`, each value at most 4096 bytes. `crab inspect NAME` shows each var's declared value and, to the service's owners, the value its deployment holds. A deploy's request sets the values it names and keeps the rest; a deploy whose `[vars]` drops a var drops its value. Linked libraries do not contribute variable declarations; declare the settings your deployment needs itself.
 
 ## Developing
 
-`crab dev` runs the local host on `127.0.0.1:7777`, its root `~/.crab/host`, in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `host.log` under its root. It is one per machine and knows nothing of directories: services reach it through `crab up` on the `default` context, which starts it in the background when nothing answers. `crab up [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name removes the same set. `crab dev status` prints its pid, root and start, and `crab dev stop` stops it.
+`crab dev` runs the local host on `127.0.0.1:7777`, its root `~/.crab/host`, in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `host.log` under its root. It is one per machine and knows nothing of directories: services reach it through `crab deploy` on the `default` context, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name removes the same set. `crab dev status` prints its pid, root and start, and `crab dev stop` stops it.
 
 `crab --context default auth status` probes the local host at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
 
@@ -82,11 +82,11 @@ A service's manifest declares its secrets and their destinations. `crab secret l
 
 Runtime secret resources belong to the account and have stable opaque IDs. A service using them declares `secret_resources = true` and its HTTP permissions. On Cloud, `crab secret resource request SERVICE "Research Bot" --host api.example.com` prints a secure provisioning link and the future secret ID. A signed-in owner of the secret’s account supplies the value and approves the grant there. The target can be a service in that account or a public service it can call in another account. Use `--id ID` to rotate an existing resource through the same flow. At a person's terminal, `crab secret resource create NAME` and `rotate ID` read the value from stdin. `resource ls` shows metadata, `resource grant ID SERVICE --host HOST` grants a service access, `resource revoke ID SERVICE` removes that grant, and `resource rm ID` deletes the secret and all grants. Cloud writes require a signed-in session; API keys can propose secure requests. Use `{secret:ID}` in outgoing headers or bodies. An authenticated call can use runtime secrets owned by its account. Scheduled calls require the service to bind the resource during an authenticated write call and hold a current grant for the destination. Use declared named secrets for credentials used on behalf of other callers. Grants never expand HTTP permissions, and secret values are never returned. Resource creation, rotation and grants do not redeploy the service.
 
-A context with a token and `--org` or `--user` is Cloud. `crab up` sends built images to the selected host; `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. `crab push` requires publication permission for the image’s account. The local host requires no account.
+A context with a token and `--org` or `--user` is Cloud. `crab deploy` sends built images to the selected host; `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. `crab push` requires publication permission for the image’s account. The local host requires no account.
 
 `crab usage NAME` reports sampled database allocation in its Database column. WAL, logs and runtime caches are excluded; older hosts without database samples show `—`.
 
-`crab deploys NAME` shows pending approval links and recorded attempts, including before the first deployment. Calls to an undeployed service awaiting approval return `E0046` to its owners. Pending uploads still count toward storage.
+A deploy that waits for approval prints its link; deploying again replaces a lost one. Refused and failed deploys print when they happen. Calls to an undeployed service awaiting approval return `E0046` to its owners. Pending uploads still count toward storage.
 
 Contexts are kept in `~/.crab/contexts.toml`.
 
@@ -159,7 +159,7 @@ steps:
   - run: crab context add cloud https://api.crabtalk.ai --token "$KEY" --org acme
     env:
       KEY: ${{ secrets.CRABTALK_KEY }}
-  - run: crab up --build --context cloud
+  - run: crab deploy --build --context cloud
 ```
 
 
@@ -201,12 +201,12 @@ The report measures the tool's own CPU, rows and peak memory and suggests a budg
 
 Deploy history retains the current image and two previous successful images; older records remain without their uploaded image. Existing deployments retain their own images, independently of the publisher’s releases.
 
-`[image] public` sets a deployment’s visibility; `[image] remix` lets others download the image and remix it. Both default to `false` and may be enabled together. `crab push` builds and publishes images through Cloud without running an instance. It uses the same directory and `-p` selection as `crab up`. A remix sets its own visibility, var values, storage size, schedules, README and tool text; these are kept on upgrade unless replaced.
+`[image] public` sets a deployment’s visibility; `[image] remix` lets others download the image and remix it. Both default to `false` and may be enabled together. `crab push` builds and publishes images through Cloud without running an instance. It uses the same directory and `-p` selection as `crab deploy`. A remix sets its own visibility, var values, storage size, schedules, README and tool text; these are kept on upgrade unless replaced.
 
 
 `[image] name = "acme/weather"` is the publication and pull address; the old `name` key is unsupported. `crab push` requires an image, builds local source and targets its account. The server requires account ownership; an API key must be bound to that account and grant `deployments:write`. The selected context account never replaces the publication address. Mixed-account publication groups are handled separately.
 
-`crab up` resolves the image at the Cargo package version, including workspace-inherited versions, without invoking Cargo or installing Rust for a directly selected image. `--version` selects another release. A standalone manifest declares an exact suffix, such as `[image] name = "acme/weather:1.2.3"`. A suffix on source publication must match Cargo's version. Workspace group discovery still uses Cargo.
+`crab deploy` resolves the image at the Cargo package version, including workspace-inherited versions, without invoking Cargo or installing Rust for a directly selected image. `--version` selects another release. A standalone manifest declares an exact suffix, such as `[image] name = "acme/weather:1.2.3"`. A suffix on source publication must match Cargo's version. Workspace group discovery still uses Cargo.
 
 
 

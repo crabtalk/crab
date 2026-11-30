@@ -1,10 +1,10 @@
 //! `crab remix` — another account's service as your own: its code, your text
 //! and settings.
 
-use crate::{cmd::pull, deployment, runtime};
+use crate::{cmd::dev, deployment, runtime};
 use anyhow::{Context, Result, bail, ensure};
 use berm_api::{
-    Image as ImageBytes, Manifest, ToolSpec,
+    Image as ImageBytes, Manifest, ToolSpec, digest,
     project::SKILLS,
     reference::Reference,
     remix::{Text, ToolText},
@@ -83,7 +83,7 @@ impl Remix {
     /// Write the folder of a remix of `image`.
     fn write(&self, client: &Client, cloud: &Client, image: &str) -> Result<()> {
         let at: Reference = image.parse()?;
-        let image = pull::published(client, cloud, &at)?;
+        let image = published(client, cloud, &at)?;
         let dir = self
             .dir
             .clone()
@@ -144,7 +144,7 @@ fn deploy(client: &Client, cloud: &Client, dir: &Path, yes: bool) -> Result<()> 
         })?)
         .with_context(|| format!("reading {}", path.display()))?;
     let at: Reference = file.remix.base.parse()?;
-    let image = pull::published(client, cloud, &at)?;
+    let image = published(client, cloud, &at)?;
     let base = &image.manifest;
     let name = match (&client.owner, file.remix.name.split_once('/')) {
         (Some(owner), Some((named, name))) => {
@@ -183,7 +183,7 @@ fn deploy(client: &Client, cloud: &Client, dir: &Path, yes: bool) -> Result<()> 
     };
     let local = client.owner.is_none();
     let request = DeployRequest {
-        reference: pull::reference(client, cloud, &image)?,
+        reference: reference(client, cloud, &image)?,
         size: match file.storage.size {
             Some(size) => Some(size.as_u64()),
             None => local.then_some(base.database_size),
@@ -372,4 +372,75 @@ fn commented_tool(out: &mut String, tool: &ToolSpec, quote: &dyn Fn(&str) -> Str
         let prompts: Vec<String> = tool.prompts.iter().map(|prompt| quote(prompt)).collect();
         let _ = writeln!(out, "# prompts = [{}]", prompts.join(", "));
     }
+}
+
+/// `address` at `version` in `local`'s store, downloaded from `cloud` when
+/// it is not there yet; its digest.
+fn store(
+    local: &Client,
+    cloud: &Client,
+    address: &str,
+    version: &str,
+    expected: &str,
+) -> Result<String> {
+    if local.base == dev::url("") {
+        dev::up()?;
+    }
+    match runtime::wait(local.published_image(address, Some(version))) {
+        Ok(image) => {
+            ensure!(
+                image.digest == expected,
+                "this local image version already identifies different bytes"
+            );
+            return Ok(image.digest);
+        }
+        Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let bytes = runtime::wait(cloud.download_image(address, Some(version)))?;
+    ensure!(
+        digest::prefixed(&digest::hex(&bytes)) == expected,
+        "downloaded image digest does not match its manifest"
+    );
+    let digest = deployment::send(local, address.rsplit('/').next().unwrap_or(address), bytes)?;
+    runtime::wait(local.publish_image(address, &digest))?;
+    Ok(digest)
+}
+
+/// The image `at` names as `client`'s context finds it: a local context looks
+/// in its own store before Cloud's registry.
+fn published(client: &Client, cloud: &Client, at: &Reference) -> Result<Image> {
+    let address = at.address();
+    let selected = at.version.as_ref().map(ToString::to_string);
+    if client.owner.is_some() {
+        return Ok(runtime::wait(
+            cloud.published_image(&address, selected.as_deref()),
+        )?);
+    }
+    if client.base == dev::url("") {
+        dev::up()?;
+    }
+    match runtime::wait(client.published_image(&address, selected.as_deref())) {
+        Ok(image) => Ok(image),
+        Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => Ok(runtime::wait(
+            cloud.published_image(&address, selected.as_deref()),
+        )?),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// What `client`'s context deploys `image` as: its digest, stored locally
+/// first, on the local host; its registry reference on Cloud.
+fn reference(client: &Client, cloud: &Client, image: &Image) -> Result<String> {
+    let address = format!("{}/{}", image.owner, image.name);
+    if client.owner.is_some() {
+        return Ok(format!("{address}:{}", image.manifest.version));
+    }
+    store(
+        client,
+        cloud,
+        &address,
+        &image.manifest.version,
+        &image.digest,
+    )
 }

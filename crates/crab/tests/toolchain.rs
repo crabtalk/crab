@@ -211,7 +211,7 @@ fn build_explicitly_selects_local_source() {
     )
     .unwrap();
     let output = fixture
-        .command("up")
+        .command("deploy")
         .args(["--build", "--context", "default"])
         .output()
         .unwrap();

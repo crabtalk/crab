@@ -36,7 +36,7 @@ impl Node {
         if !deploy.reference.starts_with(digest::PREFIX) {
             return Err(deny(
                 StatusCode::BAD_REQUEST,
-                "deploy a locally stored image digest; use crab pull first",
+                "deploy a locally stored image digest; crab remix stores one",
             ));
         }
         let digest = deploy.reference.clone();

@@ -18,7 +18,7 @@ use tempfile::TempDir;
 use tokio::fs::File as AsyncFile;
 
 #[derive(Args)]
-pub struct Up {
+pub struct Deploy {
     #[arg(default_value = ".")]
     pub dir: PathBuf,
     #[arg(short = 'p', long = "package")]
@@ -30,7 +30,7 @@ pub struct Up {
     #[arg(long = "copy", value_name = "SERVICE:KEY=VALUE")]
     pub copy: Vec<String>,
 }
-impl Up {
+impl Deploy {
     pub fn run(&self, client: &Client, yes: bool) -> Result<()> {
         let copy_values = self.copies()?;
         if (yes || client.owner.is_none()) && !copy_values.is_empty() {

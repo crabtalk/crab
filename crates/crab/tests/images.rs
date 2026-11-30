@@ -4,7 +4,7 @@ use axum::{
     http::{Method, StatusCode, Uri},
 };
 use clap::Parser;
-use crab_agent::cmd::{push::Push, remix::Remix, up::Up};
+use crab_agent::cmd::{deploy::Deploy, push::Push, remix::Remix};
 use crabtalk_sdk::{
     client::{Client, Owner},
     services::service::Overrides,
@@ -15,9 +15,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 #[derive(Parser)]
-struct UpCommand {
+struct DeployCommand {
     #[command(flatten)]
-    up: Up,
+    deploy: Deploy,
 }
 #[derive(Parser)]
 struct RemixCommand {
@@ -32,7 +32,9 @@ struct PushCommand {
 
 #[test]
 fn source_verbs_refuse_retired_flags() {
-    assert!(UpCommand::try_parse_from(["up", ".", "--registry", "localhost:5001"]).is_err());
+    assert!(
+        DeployCommand::try_parse_from(["deploy", ".", "--registry", "localhost:5001"]).is_err()
+    );
     assert!(PushCommand::try_parse_from(["push", "--notes", "old"]).is_err());
 }
 
@@ -138,7 +140,7 @@ async fn a_remix_folder_deploys_only_what_it_changes() {
         let value=if path=="/images/alice/weather" {json!({"owner":"alice","name":"weather","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","manifest":manifest,"deployments":[]})}
         else if path.ends_with("/runtime"){json!({"tools":[],"deps":{},"events":[]})}
         else if path.ends_with("/terms"){json!({"tools":{},"deadline":1000})}
-        else if path.ends_with("/secrets"){json!([])}
+        else if path.ends_with("/secrets") || path.ends_with("/vars"){json!([])}
         else if method==Method::PUT{json!({"service":{"name":"weather","tools":[],"digest":"aaa"}})}
         else{return(StatusCode::NOT_FOUND,Json(json!({"error":"unexpected path"})));};
         (StatusCode::OK,Json(value))

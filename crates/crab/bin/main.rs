@@ -84,19 +84,17 @@ enum Command {
         dir: PathBuf,
     },
     /// Build and deploy your own source.
-    Up(cmd::up::Up),
+    Deploy(cmd::deploy::Deploy),
     /// Remix another account's service: `crab remix <owner/name> [dir]` writes
     /// its folder; `crab remix` in the folder deploys it.
     Remix(cmd::remix::Remix),
     /// Build and push images to Cloud's image registry.
     Push(cmd::push::Push),
-    /// Download an image into the local host's image store.
-    Pull { image: String },
-    /// Serve stopped services again: those named, or those `crab up` would
-    /// deploy here.
+    /// Serve stopped services again: those named, or those `crab deploy`
+    /// would deploy here.
     Start { names: Vec<String> },
     /// Stop serving services, keeping what they committed: those named, or
-    /// those `crab up` would deploy here.
+    /// those `crab deploy` would deploy here.
     Stop { names: Vec<String> },
     /// Call one of a service's tools; list a service's calls, or run a failed
     /// one again.
@@ -125,7 +123,7 @@ enum Command {
         out: PathBuf,
     },
     /// Remove services and what they committed: those named, or those `crab
-    /// up` would deploy here.
+    /// deploy` would deploy here.
     Rm { names: Vec<String> },
     /// Print what a service emitted, oldest first.
     Logs {
@@ -151,15 +149,9 @@ enum Command {
         action: Option<EarningsCommand>,
     },
     /// When a service's tools run next, from its cron schedules and the wakes
-    /// its code armed; set a schedule, or run a cron tool now.
+    /// its code armed, or run a cron tool now.
     #[command(subcommand)]
     Cron(CronCommand),
-    /// A service's vars: listed, set, returned to their defaults.
-    #[command(subcommand)]
-    Var(VarCommand),
-    /// A service's last 100 deploys on Cloud, newest first, refused and
-    /// failed ones included.
-    Deploys { name: String },
     /// Stop serving a deprecated tool from a UTC day, or with no day, keep
     /// serving it.
     Sunset {
@@ -292,12 +284,6 @@ enum DomainCommand {
     Add { name: String, host: String },
     /// Stop serving a service at a custom domain.
     Rm { name: String, host: String },
-}
-
-#[derive(Subcommand)]
-enum VarCommand {
-    /// List a service's vars, each with the value it holds or its image's.
-    Ls { name: String },
 }
 
 #[derive(Subcommand)]
@@ -712,10 +698,9 @@ fn run() -> Result<ExitCode> {
         Command::Ls => cmd::ls::run(&client()?, json)?,
         Command::Storage { action } => cmd::storage::run(&client()?, action.as_ref(), json, yes)?,
         Command::Build { dir } => cmd::build::run(dir)?,
-        Command::Up(up) => up.run(&client()?, yes)?,
+        Command::Deploy(deploy) => deploy.run(&client()?, yes)?,
         Command::Remix(remix) => remix.run(&client()?, &image_cloud()?, yes)?,
         Command::Push(push) => push.run(&client()?)?,
-        Command::Pull { image } => cmd::pull::run(&image_cloud()?, image)?,
         Command::Start { names } => cmd::start::run(&client()?, names)?,
         Command::Stop { names } => cmd::stop::run(&client()?, names)?,
         Command::Inspect {
@@ -770,8 +755,6 @@ fn run() -> Result<ExitCode> {
         Command::Domain(DomainCommand::Rm { name, host }) => {
             cmd::domain::rm(&client()?, name, host)?
         }
-        Command::Var(VarCommand::Ls { name }) => cmd::var::ls(&client()?, name, json)?,
-        Command::Deploys { name } => cmd::deploys::run(&client()?, name, json)?,
         Command::Sunset { name, tool, on } => {
             cmd::sunset::run(&client()?, name, tool, on.as_deref())?
         }

@@ -7,7 +7,7 @@ pub mod call;
 pub mod calls;
 pub mod context;
 pub mod cron;
-pub mod deploys;
+pub mod deploy;
 pub mod dev;
 pub mod domain;
 pub mod earnings;
@@ -34,8 +34,4 @@ pub mod storage;
 pub mod sunset;
 pub mod update;
 pub mod usage;
-pub mod var;
 pub mod workflow;
-
-pub mod pull;
-pub mod up;

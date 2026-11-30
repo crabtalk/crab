@@ -49,7 +49,7 @@ crab --context default call example echo '{"query":"hello"}'
 
 ```sh
 crab auth login
-crab up
+crab deploy
 ```
 
 ## In this repository
