@@ -69,7 +69,7 @@ pub struct ImageSummary {
     pub version: String,
     pub description: String,
     pub logo: Option<String>,
-    pub deploy: bool,
+    pub remix: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
