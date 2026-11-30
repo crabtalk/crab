@@ -183,6 +183,12 @@ async fn a_remix_folder_deploys_only_what_it_changes() {
         + "\n[schedules]\nrefresh = \"0 6 * * *\"\n\n[tools.forecast]\ntitle = \"Forecast\"\nprompts = [\"Will it rain in Paris?\"]\n";
     std::fs::write("crab.remix.toml", file).unwrap();
     std::fs::write("README.md", "# Paris weather").unwrap();
+    std::fs::create_dir_all("skills/paris").unwrap();
+    std::fs::write(
+        "skills/paris/SKILL.md",
+        "---\nname: paris\ndescription: Paris forecasts\n---\nAsk for Paris.\n",
+    )
+    .unwrap();
     remix(vec!["remix".to_owned()], true)
         .await
         .unwrap()
@@ -198,7 +204,7 @@ async fn a_remix_folder_deploys_only_what_it_changes() {
     assert_eq!(body["schedules"], json!({"refresh":"0 6 * * *"}));
     assert_eq!(
         body["text"],
-        json!({"readme":"# Paris weather","tools":{"forecast":{"prompts":["Will it rain in Paris?"]}}})
+        json!({"readme":"# Paris weather","tools":{"forecast":{"prompts":["Will it rain in Paris?"]}},"skills":{"paris":{"SKILL.md":"---\nname: paris\ndescription: Paris forecasts\n---\nAsk for Paris.\n"}}})
     );
     task.abort();
 }

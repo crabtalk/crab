@@ -42,9 +42,11 @@ async fn a_remix_serves_its_own_text_and_schedule_through_a_restart() -> Result<
     host.deploy("feed", &image).await?;
     let published = host.host.idl("feed")?;
     let tool = published.tools[0].name.clone();
+    let skill = "---\nname: acme\ndescription: Read Acme's feed\n---\nAsk for today's items.\n";
     let text: Text = serde_json::from_value(json!({
         "readme": "# Acme feed",
         "tools": { &tool: { "prompts": ["What changed today?"] } },
+        "skills": { "acme": { "SKILL.md": skill } },
     }))?;
 
     host.host
@@ -59,6 +61,11 @@ async fn a_remix_serves_its_own_text_and_schedule_through_a_restart() -> Result<
     assert_eq!(idl.readme, "# Acme feed");
     assert_eq!(idl.tools[0].prompts, ["What changed today?"]);
     assert_eq!(idl.tools[0].description, published.tools[0].description);
+    assert!(idl.skills.iter().any(|entry| entry.name == "acme"));
+    assert_eq!(
+        host.host.skill_file("feed", "acme", "SKILL.md")?,
+        skill.as_bytes()
+    );
     let tick = host.host.crons("feed").await?.crons.remove(0);
     assert_eq!(tick.cron.as_deref(), Some("0 * * * *"));
 
@@ -66,6 +73,14 @@ async fn a_remix_serves_its_own_text_and_schedule_through_a_restart() -> Result<
         (json!({"tools": {"missing": {"title": "Missing"}}}), vec![]),
         (json!({}), vec![("posts", "0 * * * *")]),
         (json!({}), vec![("tick", "every hour")]),
+        (
+            json!({"skills": {"acme": {"SKILL.md": "no frontmatter"}}}),
+            vec![],
+        ),
+        (
+            json!({"skills": {"acme": {"SKILL.md": skill, "big.md": "x".repeat(1 << 20)}}}),
+            vec![],
+        ),
     ] {
         let Err(refused) = host
             .host

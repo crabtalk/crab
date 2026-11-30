@@ -244,6 +244,13 @@ impl Service {
     /// The bytes of its skill `skill`'s file `path`, read from its staged
     /// image; `None` for a file it carries none of.
     pub fn skill_file(&self, skill: &str, path: &str) -> Result<Option<Vec<u8>>> {
+        if let Some(file) = self
+            .text
+            .get()
+            .and_then(|text| text.skill_file(skill, path))
+        {
+            return Ok(file);
+        }
         let Some(range) = berm_api::skill::range(&self.manifest.skills, skill, path) else {
             return Ok(None);
         };

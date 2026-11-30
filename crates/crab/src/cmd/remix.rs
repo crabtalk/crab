@@ -1,12 +1,14 @@
 //! `crab remix` — another account's service as your own: its code, your text
 //! and settings.
 
-use crate::{cmd::pull, deployment};
+use crate::{cmd::pull, deployment, runtime};
 use anyhow::{Context, Result, bail, ensure};
 use berm_api::{
-    Manifest, ToolSpec,
+    Image as ImageBytes, Manifest, ToolSpec,
+    project::SKILLS,
     reference::Reference,
     remix::{Text, ToolText},
+    skill::{self, Skills},
 };
 use bytesize::ByteSize;
 use clap::Args;
@@ -19,7 +21,7 @@ use std::{
     collections::BTreeMap,
     fmt::Write as _,
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 /// The file a remix's folder holds its settings in.
@@ -108,6 +110,13 @@ impl Remix {
         fs::create_dir_all(&dir)?;
         fs::write(dir.join(FILE), template(&image, &name, &values))?;
         fs::write(dir.join(README), &image.manifest.readme)?;
+        if !image.manifest.skills.is_empty() {
+            let bytes = runtime::wait(cloud.download_image(
+                &format!("{}/{}", image.owner, image.name),
+                Some(&image.manifest.version),
+            ))?;
+            write_skills(&dir.join(SKILLS), &image.manifest, &bytes)?;
+        }
         eprintln!("wrote {}", dir.display());
         let required: Vec<&str> = image
             .manifest
@@ -170,6 +179,7 @@ fn deploy(client: &Client, cloud: &Client, dir: &Path, yes: bool) -> Result<()> 
     let text = Text {
         readme: readme.filter(|readme| *readme != base.readme),
         tools: changed(base, &file.tools)?,
+        skills: changed_skills(&dir.join(SKILLS), base)?,
     };
     let local = client.owner.is_none();
     let request = DeployRequest {
@@ -223,6 +233,71 @@ fn changed(
         if text != ToolText::default() {
             changed.insert(name.clone(), text);
         }
+    }
+    Ok(changed)
+}
+
+/// The image's skills, each file at `dir/{skill}/{path}`.
+fn write_skills(dir: &Path, base: &Manifest, image: &[u8]) -> Result<()> {
+    let content = ImageBytes(image)
+        .section(berm::abi::SKILLS_SECTION)?
+        .unwrap_or_default();
+    for entry in &base.skills {
+        for file in &entry.files {
+            ensure!(
+                Path::new(&file.path)
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_))),
+                "skill {} names a file outside it, {}",
+                entry.name,
+                file.path
+            );
+            let range = skill::range(&base.skills, &entry.name, &file.path)
+                .and_then(|range| content.get(range))
+                .with_context(|| format!("the image lacks {}/{}", entry.name, file.path))?;
+            let path = dir.join(&entry.name).join(&file.path);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(path, range)?;
+        }
+    }
+    Ok(())
+}
+
+/// The skills in `dir` whose files differ from `base`'s skill of their name,
+/// or that `base` lacks, each its files' text by path.
+fn changed_skills(
+    dir: &Path,
+    base: &Manifest,
+) -> Result<BTreeMap<String, BTreeMap<String, String>>> {
+    if !dir.is_dir() {
+        return Ok(BTreeMap::new());
+    }
+    let skills = Skills::read(dir)?;
+    let mut changed = BTreeMap::new();
+    for entry in &skills.index {
+        let unchanged = base
+            .skills
+            .iter()
+            .find(|skill| skill.name == entry.name)
+            .is_some_and(|skill| skill.files == entry.files);
+        if unchanged {
+            continue;
+        }
+        let mut files = BTreeMap::new();
+        for file in &entry.files {
+            let bytes = skills.file(&entry.name, &file.path).unwrap_or_default();
+            let text = String::from_utf8(bytes.to_vec()).map_err(|_| {
+                anyhow::anyhow!(
+                    "{SKILLS}/{}/{} is not text; a remix's own skill files are text",
+                    entry.name,
+                    file.path
+                )
+            })?;
+            files.insert(file.path.clone(), text);
+        }
+        changed.insert(entry.name.clone(), files);
     }
     Ok(changed)
 }
