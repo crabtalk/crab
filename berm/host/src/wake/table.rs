@@ -122,49 +122,6 @@ pub(crate) async fn take(
         .await
 }
 
-/// Set the cron tool `slot` of `scope/name` to run on `cron`, or on its
-/// default when `None`, next at its first firing after `now`. `false` when it
-/// is no cron tool of the service.
-pub(crate) async fn set(
-    store: &Store,
-    scope: &str,
-    name: &str,
-    slot: &str,
-    cron: Option<String>,
-    now: i64,
-) -> Result<bool> {
-    let (scope, name, slot) = (scope.to_owned(), name.to_owned(), slot.to_owned());
-    store
-        .run(move |conn| {
-            let tx = conn.transaction()?;
-            let Some(declared) = tx
-                .query_row(
-                    "SELECT declared FROM service_wakes
-                      WHERE scope = ?1 AND name = ?2 AND slot = ?3 AND slot <> ''",
-                    params![scope, name, slot],
-                    |row| row.get::<_, Option<String>>(0),
-                )
-                .optional()?
-            else {
-                return Ok(false);
-            };
-            let cron = cron.or(declared);
-            let due = cron
-                .as_deref()
-                .map(|cron| cron::next(cron, now))
-                .transpose()
-                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
-            tx.execute(
-                "UPDATE service_wakes SET cron = ?4, due = ?5
-                  WHERE scope = ?1 AND name = ?2 AND slot = ?3",
-                params![scope, name, slot, cron, due],
-            )?;
-            tx.commit()?;
-            Ok(true)
-        })
-        .await
-}
-
 pub(crate) async fn defer(store: &Store, wake: &Wake, due: i64) -> Result<()> {
     let (scope, name, slot, armed) = (
         wake.scope.clone(),

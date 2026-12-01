@@ -1,154 +1,157 @@
-use crate::{cmd::pull, deployment, format, runtime};
+use crate::{cmd::dev, deployment, format, project, runtime};
 use anyhow::{Context, Result, bail};
-use berm_api::reference::Reference;
+use berm_api::Manifest;
 use clap::Args;
 use crabtalk_sdk::{
     client::Client,
-    services::service::{DeployRequest, Overrides},
+    services::service::{DeployRequest, UploadRequest},
 };
-use std::collections::BTreeMap;
+use rusqlite::{Connection, OpenFlags};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::{self, File},
+    io::Read,
+    path::{Path, PathBuf},
+};
+use tempfile::TempDir;
+use tokio::fs::File as AsyncFile;
 
 #[derive(Args)]
 pub struct Deploy {
-    pub image: String,
-    #[arg(long = "as")]
-    pub name: Option<String>,
-    #[arg(long)]
-    pub version: Option<String>,
-    #[arg(long)]
-    pub auto_upgrade: bool,
-    #[arg(long, conflicts_with = "private")]
-    pub public: bool,
-    #[arg(long, conflicts_with = "public")]
-    pub private: bool,
-    #[arg(long = "price", value_name = "TOOL=MICROS")]
-    pub prices: Vec<String>,
+    #[arg(default_value = ".")]
+    pub dir: PathBuf,
+    #[arg(short = 'p', long = "package")]
+    pub packages: Vec<String>,
     #[arg(long)]
     pub force: bool,
+    #[arg(long)]
+    pub build: bool,
+    #[arg(long = "copy", value_name = "SERVICE:KEY=VALUE")]
+    pub copy: Vec<String>,
 }
 impl Deploy {
-    pub fn run(&self, client: &Client, cloud: &Client, yes: bool) -> Result<()> {
-        if client.owner.is_none()
-            && (self.public || self.private || !self.prices.is_empty() || self.auto_upgrade)
-        {
-            bail!(
-                "--public, --private, --price and --auto-upgrade apply only on Cloud; switch to a Cloud context"
+    pub fn run(&self, client: &Client, yes: bool) -> Result<()> {
+        let copy_values = self.copies()?;
+        if (yes || client.owner.is_none()) && !copy_values.is_empty() {
+            bail!("--copy supplies values for the Cloud deploy page; deploy without --yes");
+        }
+        let selection = project::Selection::read(&self.dir, &self.packages, true)?;
+        if selection.services.is_empty() {
+            bail!("no service at or below {}", self.dir.display());
+        }
+        if client.base == dev::url("") {
+            dev::up()?;
+        }
+        let mut names = BTreeSet::new();
+        let mut services = BTreeMap::new();
+        for service in selection.services {
+            let name = service.name()?.to_owned();
+            if !names.insert(name.clone()) {
+                bail!("more than one selected service deploys as {name}");
+            }
+            let built = berm_build::build(&service.dir, None)?;
+            let bytes =
+                fs::read(&built).with_context(|| format!("cannot read {}", built.display()))?;
+            let manifest = Manifest::try_from(bytes.as_slice())
+                .with_context(|| format!("{} is not a valid service image", built.display()))?;
+            for line in format::step_prices(&manifest) {
+                eprintln!("{name}: {line}");
+            }
+            let reference = deployment::send(client, &name, bytes)?;
+            let seed = match &service.project.storage.seed {
+                Some(_) if client.owner.is_none() => {
+                    bail!("{name}: a seed starts a service on Cloud")
+                }
+                Some(seed) if runtime::wait(first(client, &name))? => {
+                    Some(upload(client, &name, &service.dir.join(seed))?)
+                }
+                _ => None,
+            };
+            services.insert(
+                name,
+                DeployRequest {
+                    reference,
+                    size: Some(manifest.database_size),
+                    seed,
+                    force: self.force,
+                    project: selection.project.clone(),
+                    ..Default::default()
+                },
             );
         }
-        let mut at: Reference = self.image.parse()?;
-        if let Some(version) = &self.version {
-            at.version = Some(version.parse()?);
-        }
-        let address = at.address();
-        let selected = at.version.as_ref().map(ToString::to_string);
-        let image = if client.owner.is_none() {
-            if client.base == crate::cmd::dev::url("") {
-                crate::cmd::dev::up()?;
+        deployment::submit(client, services, copy_values, yes)
+    }
+    fn copies(&self) -> Result<BTreeMap<String, BTreeMap<String, String>>> {
+        let mut copy = BTreeMap::<String, BTreeMap<String, String>>::new();
+        for value in &self.copy {
+            let (key, value) = value
+                .split_once('=')
+                .context("--copy takes SERVICE:KEY=VALUE")?;
+            let (service, key) = key
+                .split_once(':')
+                .context("--copy takes SERVICE:KEY=VALUE")?;
+            if service.is_empty() || key.is_empty() {
+                bail!("--copy names a service and a key");
             }
-            match runtime::wait(client.published_image(&address, selected.as_deref())) {
-                Ok(image) => image,
-                Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => {
-                    runtime::wait(cloud.published_image(&address, selected.as_deref()))?
-                }
-                Err(error) => return Err(error.into()),
-            }
-        } else {
-            runtime::wait(cloud.published_image(&address, selected.as_deref()))?
-        };
-        let mut prices = BTreeMap::new();
-        for entry in &self.prices {
-            let (tool, value) = entry.split_once('=').context("--price takes TOOL=MICROS")?;
-            if prices.insert(tool.to_owned(), value.parse()?).is_some() {
-                bail!("--price repeats {tool}");
+            if copy
+                .entry(service.to_owned())
+                .or_default()
+                .insert(key.to_owned(), value.to_owned())
+                .is_some()
+            {
+                bail!("--copy repeats {service}:{key}");
             }
         }
-        let overrides = Overrides {
-            public: if self.public {
-                Some(true)
-            } else if self.private {
-                Some(false)
-            } else {
-                None
-            },
-            prices,
-        };
-        let name = self.name.clone().unwrap_or(at.name.clone());
-        let own = client
-            .owner
-            .as_ref()
-            .is_some_and(|owner| owner.name() == image.owner || owner.name() == at.owner);
-        if own && !overrides.is_empty() {
-            bail!("change visibility and prices in your own image's code");
+        Ok(copy)
+    }
+}
+/// Whether `name` is not deployed yet.
+async fn first(client: &Client, name: &str) -> Result<bool> {
+    match client.runtime(name).await {
+        Ok(_) => Ok(false),
+        Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => Ok(true),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Upload a copy of the database at `seed` for `name`'s deploy unless Cloud
+/// holds it already, answering its SHA-256.
+fn upload(client: &Client, name: &str, seed: &Path) -> Result<String> {
+    let dir = TempDir::new().context("creating a directory for the seed's copy")?;
+    let copy = dir.path().join("seed.sqlite");
+    let Some(into) = copy.to_str() else {
+        bail!("the seed's copy {} is not a UTF-8 path", copy.display());
+    };
+    // One consistent file, its write-ahead log folded in, while the local host may
+    // hold the database open.
+    Connection::open_with_flags(seed, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .with_context(|| format!("opening the seed {}", seed.display()))?
+        .execute("VACUUM INTO ?1", [into])
+        .with_context(|| format!("copying the seed {}", seed.display()))?;
+    let (sha256, size) = hash(&copy)?;
+    let request = UploadRequest {
+        sha256: sha256.clone(),
+        size,
+    };
+    if let Some(url) = runtime::wait(client.seed(name, &request))?.upload {
+        eprintln!("uploading the seed, {size} bytes");
+        let file = runtime::wait(AsyncFile::open(&copy))?;
+        runtime::wait(client.upload(&url, file, size))?;
+    }
+    Ok(sha256)
+}
+
+/// The SHA-256 of the file at `path`, in hex, and its size.
+fn hash(path: &Path) -> Result<(String, u64)> {
+    let mut file = File::open(path)?;
+    let (mut hasher, mut size, mut buffer) = (Sha256::new(), 0, vec![0; 1 << 20]);
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            return Ok((hex::encode(hasher.finalize()), size));
         }
-        let previous = if client.owner.is_none() {
-            Ok(Vec::new())
-        } else {
-            runtime::wait(client.deploys(&name))
-        };
-        let mut effective_overrides = match previous {
-            Ok(deploys) => deploys
-                .into_iter()
-                .find(|d| d.outcome == crabtalk_sdk::services::service::DeployOutcome::Live)
-                .map(|d| d.overrides)
-                .unwrap_or_default(),
-            Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => Overrides::default(),
-            Err(error) => return Err(error.into()),
-        };
-        if own {
-            effective_overrides = Overrides::default();
-        }
-        effective_overrides.extend(&overrides);
-        let mut effective = image.manifest.clone();
-        effective_overrides
-            .apply(&mut effective)
-            .map_err(anyhow::Error::msg)?;
-        if client.owner.is_some() {
-            eprintln!(
-                "{address}:{} — {}",
-                effective.version,
-                if effective.public {
-                    "public"
-                } else {
-                    "private"
-                }
-            );
-            for tool in effective.tools.iter().filter(|t| t.public) {
-                eprintln!(
-                    "  {}: {} USD micros",
-                    tool.name,
-                    tool.price.unwrap_or_default()
-                );
-            }
-            for line in format::step_prices(&effective) {
-                eprintln!("  {line}");
-            }
-        } else {
-            eprintln!("{address}:{}", effective.version);
-        }
-        let reference = if client.owner.is_none() {
-            pull::store(
-                client,
-                cloud,
-                &address,
-                &image.manifest.version,
-                &image.digest,
-            )?
-        } else {
-            format!("{address}:{}", image.manifest.version)
-        };
-        let request = DeployRequest {
-            reference,
-            size: client.owner.is_none().then_some(effective.database_size),
-            overrides,
-            auto_upgrade: self.auto_upgrade.then_some(true),
-            force: self.force,
-            ..Default::default()
-        };
-        deployment::submit(
-            client,
-            BTreeMap::from([(name, request)]),
-            BTreeMap::new(),
-            yes,
-        )
+        hasher.update(&buffer[..read]);
+        size += read as u64;
     }
 }

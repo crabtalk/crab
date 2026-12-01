@@ -25,11 +25,11 @@ Browse agent services in `services/agents/` and website tools in `services/web/`
 
 ## Tool declarations and titles
 
-Declare metadata beside the function: `#[tool(query, catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. Access defaults to `public`; use `access = "internal"` for internal calls, or `anonymous`, `accounts` or `services`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Give every tool agents call one to three tasks in the caller's words, `example = "find recent Rust releases"` each, at most 120 characters. The service page turns them into copyable agent prompts; `crab inspect` lists them.
+Declare metadata beside the function: `#[tool(query, catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. Access defaults to `public`; use `access = "internal"` for internal calls, or `anonymous`, `accounts` or `services`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Give every tool agents call one to three prompts, each what a person asks their agent in their own words, `prompt = "find recent Rust releases"`, at most 120 characters. A prompt names neither the tool, the service nor CrabTalk: the service page copies it with the tool's address, the service's page and CrabTalk's setup link after it. `crab inspect` lists them. See [Prompts](https://crabtalk.ai/docs/development/macros#prompts).
 
 The first doc-comment line is the title: at most 60 characters, no final period. Name the action verb first, such as "Send email" or "Count daily site views". Omit the service name and filler such as "This tool" or "Allows you to". After a blank comment line, describe inputs, side effects and limits.
 
-Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/guides/catalog). Internal cron and webhook handlers stay unclassified and take no examples. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
+Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/guides/catalog). Internal cron and webhook handlers stay unclassified and take no prompts. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
 
 ## Storage
 
@@ -39,11 +39,11 @@ Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/d
 
 ## Workflows
 
-A `#[workflow]` impl compiles typed step, branch and output signatures into a graph. Its attributes declare access, task price, `max_cost`, `budget(...)`, `checkpoint_bytes`, `retain` and optional `example`. Defaults are public access, free calls, host control budgets, 100,000 USD micros ($0.10) cumulative owner cost, 8 MiB checkpoints and seven-day retention. Only `[schedules]` stays in `crab.toml`. `crab build` validates the image without executing builders; `crab inspect .` builds and reads its complete declarations.
+A `#[workflow]` impl compiles typed step, branch and output signatures into a graph. Its attributes declare access, task price, `max_cost`, `budget(...)`, `checkpoint_bytes`, `retain` and optional `prompt`. Defaults are public access, free calls, host control budgets, 100,000 USD micros ($0.10) cumulative owner cost, 8 MiB checkpoints and seven-day retention. Only `[schedules]` stays in `crab.toml`. `crab build` validates the image without executing builders; `crab inspect .` builds and reads its complete declarations.
 
 ## Calling other services
 
-Service code calls running deployments with `berm_lang::call("owner/service", tool, args)`; no `calls` manifest field is used. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab idl <service>` writes a deployed service's IDL, which `declare_service!` reads. `berm_lang::client()` reads the daily opaque client key and `berm_lang::client_ip()` the outside IPv4/IPv6 address, when supplied; both follow nested calls.
+Service code calls running deployments with `berm_lang::call("owner/service", tool, args)`; no `calls` manifest field is used. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect <service> --idl` writes a deployed service's IDL, which `declare_service!` reads. `berm_lang::client()` reads the daily opaque client key and `berm_lang::client_ip()` the outside IPv4/IPv6 address, when supplied; both follow nested calls.
 
 ## Reusing services and libraries
 
@@ -61,7 +61,7 @@ Service code calls running deployments with `berm_lang::call("owner/service", to
 
 ## The local loop
 
-- `crab dev -d` starts the local host at `127.0.0.1:7777` in the background on the default address. `crab dev status` says whether it runs; `crab dev stop` stops it. Its output is `~/.crab/host/host.log`. Use `crab --context default status` to check the connection. The local loop needs no account or login.
+- `crab dev -d` starts the local host at `127.0.0.1:7777` in the background on the default address. `crab dev status` says whether it runs; `crab dev stop` stops it. Its output is `~/.crab/host/host.log`. Use `crab --context default auth status` to check the connection. The local loop needs no account or login.
 - `crab --context default up [dir]` starts the host if needed, then builds and deploys the service in `dir` (default `.`) or workspace services with a `crab.toml` beneath it. Repeat `-p <name>` to select services anywhere in the workspace. Run it again after a change.
 - Use `crab` for local caller identities and `crab-ship` for local secret provisioning and service lifecycle commands.
 - Run Rust tests with `cargo nextest run`. Tests belong in each crate's `tests/` directory.

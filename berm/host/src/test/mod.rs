@@ -38,7 +38,7 @@ use berm_api::{
 };
 use parking_lot::Mutex;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -305,6 +305,21 @@ impl TestHost {
             .await
     }
 
+    /// [`TestHost::deploy`] as a remix setting each of `vars`.
+    pub async fn deploy_with_vars(
+        &self,
+        service: &str,
+        image: &[u8],
+        vars: &[(&str, &str)],
+    ) -> Result<Installed> {
+        let vars = vars
+            .iter()
+            .map(|(var, value)| (var.to_string(), value.to_string()))
+            .collect();
+        self.installing(service, image, None, DATABASE_SIZE, false, false, vars)
+            .await
+    }
+
     /// [`TestHost::deploy`], its database held to `size` bytes.
     pub async fn sized(&self, service: &str, image: &[u8], size: u64) -> Result<Arc<Service>> {
         self.installed(service, image, None, size, false).await
@@ -342,6 +357,8 @@ impl TestHost {
                     project: Some(project.to_owned()),
                     exempt: Vec::new(),
                     vars: Default::default(),
+                    text: None,
+                    schedules: Default::default(),
                 },
             ));
         }
@@ -358,7 +375,7 @@ impl TestHost {
         stopped: bool,
     ) -> Result<Arc<Service>> {
         Ok(self
-            .installing(service, image, seed, size, stopped, false)
+            .installing(service, image, seed, size, stopped, false, BTreeMap::new())
             .await?
             .service)
     }
@@ -385,6 +402,8 @@ impl TestHost {
                     project: None,
                     exempt: Vec::new(),
                     vars: Default::default(),
+                    text: None,
+                    schedules: Default::default(),
                 },
             ));
         }
@@ -393,8 +412,16 @@ impl TestHost {
 
     /// Deploy `image` as `service`, refusing missing required secrets.
     pub async fn deploy_checked(&self, service: &str, image: &[u8]) -> Result<Installed> {
-        self.installing(service, image, None, DATABASE_SIZE, false, true)
-            .await
+        self.installing(
+            service,
+            image,
+            None,
+            DATABASE_SIZE,
+            false,
+            true,
+            BTreeMap::new(),
+        )
+        .await
     }
 
     async fn installing(
@@ -405,6 +432,7 @@ impl TestHost {
         size: u64,
         stopped: bool,
         check_secrets: bool,
+        vars: BTreeMap<String, String>,
     ) -> Result<Installed> {
         let digest = digest::of(image);
         let reference = format!("test/{service}");
@@ -423,7 +451,9 @@ impl TestHost {
                     check_secrets,
                     project: None,
                     exempt: Vec::new(),
-                    vars: Default::default(),
+                    vars,
+                    text: None,
+                    schedules: Default::default(),
                 },
                 seed,
             )

@@ -1,4 +1,4 @@
-//! `crab org` — orgs, their members and invitations.
+//! `crab org` — orgs, their members and invitations, and joining one.
 
 use crate::{format, runtime, terminal};
 use anyhow::Result;
@@ -29,27 +29,21 @@ pub fn ls(client: &Client, json: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn create(
-    client: &Client,
-    handle: &str,
-    name: Option<&str>,
-    plan: Option<&str>,
-    json: bool,
-) -> Result<()> {
+/// Start an org on Go: it is made, and you own it, once the printed checkout
+/// is paid.
+pub fn create(client: &Client, handle: &str, name: Option<&str>, json: bool) -> Result<()> {
     let created = runtime::wait(client.create_org(&CreateOrgRequest {
         name: name.unwrap_or(handle).to_owned(),
         handle: handle.to_owned(),
-        tier: plan.map(str::to_owned),
-        client: Some(Surface::Terminal),
+        client: Surface::Terminal,
     }))?;
     if json {
         return terminal::json(&created);
     }
-    if let Some(url) = created.checkout_url {
-        eprintln!("complete payment within 30 minutes to activate org {handle}:\n{url}");
-    } else {
-        eprintln!("org {handle} made; you own it");
-    }
+    eprintln!(
+        "pay for its Go plan within 30 minutes to activate org {handle}:\n{}",
+        created.checkout_url
+    );
     Ok(())
 }
 
@@ -68,9 +62,6 @@ pub fn info(client: &Client, org: &str, json: bool) -> Result<()> {
     if let Some(private) = &view.private {
         println!("  you are {}", private.role);
         println!("  plan {}", private.plan);
-        if let Some(sponsor) = &private.sponsor_id {
-            println!("  Free sponsor {sponsor}");
-        }
         if let Some(until) = private.paused_until {
             println!("  paused; recovery ends {}", format::date(until));
         }
@@ -159,7 +150,7 @@ pub fn invite(client: &Client, org: &str, email: &str, owner: bool, json: bool) 
         return terminal::json(&invite);
     }
     println!("{}", invite.token);
-    eprintln!("send {email} the token above; `crab invites accept <token>` joins {org}");
+    eprintln!("send {email} the token above; `crab org join <token>` joins {org}");
     Ok(())
 }
 
@@ -186,8 +177,30 @@ pub fn uninvite(client: &Client, org: &str, token: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn sponsor(client: &Client, org: &str, member: &str) -> Result<()> {
-    runtime::wait(client.transfer_org_sponsor(org, member))?;
-    eprintln!("Free sponsor changed");
+/// The orgs that invited you.
+pub fn invitations(client: &Client, json: bool) -> Result<()> {
+    let invites = runtime::wait(client.my_invites())?;
+    if json {
+        return terminal::json(&invites);
+    }
+    if invites.is_empty() {
+        println!("no invitations");
+    }
+    for invite in &invites {
+        println!(
+            "{:<24}  {:<8}  expires {}  {}",
+            invite.org_name,
+            invite.role,
+            format::date(invite.expires_at),
+            invite.token
+        );
+    }
+    Ok(())
+}
+
+/// Join the org `token` invites you to.
+pub fn join(client: &Client, token: &str) -> Result<()> {
+    runtime::wait(client.accept_invite(token))?;
+    eprintln!("joined");
     Ok(())
 }

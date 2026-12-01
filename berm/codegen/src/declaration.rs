@@ -12,20 +12,20 @@ impl Declaration {
             .get_ident()
             .map(ToString::to_string)
             .unwrap_or_default();
-        if key == "example" && !workflow {
-            let example = meta.value()?.parse::<syn::LitStr>()?.value();
-            let examples = self
+        if key == "prompt" && !workflow {
+            let prompt = meta.value()?.parse::<syn::LitStr>()?.value();
+            let prompts = self
                 .0
-                .entry("examples")
+                .entry("prompts")
                 .or_insert_with(|| Value::Array(Vec::new()));
-            examples.as_array_mut().unwrap().push(Value::from(example));
+            prompts.as_array_mut().unwrap().push(Value::from(prompt));
             return Ok(());
         }
         if self.0.contains_key(&key) {
             return Err(meta.error("duplicate declaration"));
         }
         let value = match key.as_str() {
-            "access" | "catalog" | "example" if key != "catalog" || !workflow => Value::from(meta.value()?.parse::<syn::LitStr>()?.value()),
+            "access" | "catalog" | "prompt" if key != "catalog" || !workflow => Value::from(meta.value()?.parse::<syn::LitStr>()?.value()),
             "price" | "max_cost" | "checkpoint_bytes" if workflow || key == "price" => Value::from(meta.value()?.parse::<syn::LitInt>()?.base10_parse::<u64>()?),
             "idempotency" | "retain" if workflow == (key == "retain") => {
                 let literal = meta.value()?.parse::<syn::LitStr>()?;

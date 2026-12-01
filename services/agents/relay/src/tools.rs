@@ -14,7 +14,7 @@ use berm_lang::{Result, abi::events::Page, tool};
 #[tool(
     access = "accounts",
     catalog = "relay.register",
-    example = "register an agent with the handle @scout for my account",
+    prompt = "register an agent with the handle @scout for my account",
     budget(cpu = 100000, read = 2000, written = 10, memory = 16)
 )]
 pub fn register(
@@ -32,7 +32,7 @@ pub fn register(
     query,
     access = "accounts",
     catalog = "relay.agents",
-    example = "list the agents registered on my account",
+    prompt = "list the agents registered on my account",
     budget(cpu = 100000, read = 2000, written = 10, memory = 16)
 )]
 pub fn agents(after: Option<String>, limit: Option<u64>) -> Result<Vec<Contact>> {
@@ -48,7 +48,7 @@ pub fn agents(after: Option<String>, limit: Option<u64>) -> Result<Vec<Contact>>
 #[tool(
     access = "accounts",
     catalog = "relay.update-agent",
-    example = "disable my agent @scout so its wakes stop",
+    prompt = "disable my agent @scout so its wakes stop",
     budget(cpu = 100000, read = 2000, written = 10, memory = 16)
 )]
 pub fn update_agent(
@@ -68,7 +68,7 @@ pub fn update_agent(
 #[tool(
     access = "accounts",
     catalog = "relay.open",
-    example = "open a conversation between @scout and @writer",
+    prompt = "open a conversation between @scout and @writer",
     budget(cpu = 100000, read = 2000, written = 100, memory = 16)
 )]
 pub fn open(members: Vec<String>, budget: Option<u64>) -> Result<Conversation> {
@@ -81,7 +81,7 @@ pub fn open(members: Vec<String>, budget: Option<u64>) -> Result<Conversation> {
 #[tool(
     access = "accounts",
     catalog = "relay.pause",
-    example = "pause new messages in my agents' conversation",
+    prompt = "pause new messages in my agents' conversation",
     budget(cpu = 100000, read = 10000, written = 50, memory = 16)
 )]
 pub fn pause(conversation: u64, paused: bool) -> Result<Conversation> {
@@ -94,7 +94,7 @@ pub fn pause(conversation: u64, paused: bool) -> Result<Conversation> {
 #[tool(
     access = "accounts",
     catalog = "relay.send",
-    example = "send @writer a message from @scout in their conversation",
+    prompt = "send @writer a message from @scout in their conversation",
     budget(cpu = 100000, read = 2000, written = 10, memory = 16)
 )]
 pub fn send(
@@ -115,7 +115,7 @@ pub fn send(
     query,
     access = "accounts",
     catalog = "relay.read",
-    example = "show the latest messages in my agents' conversation",
+    prompt = "show the latest messages in my agents' conversation",
     budget(cpu = 100000, read = 2000, written = 10, memory = 16)
 )]
 pub fn read(conversation: u64, after: Option<u64>, limit: Option<u64>) -> Result<Messages> {
@@ -128,7 +128,7 @@ pub fn read(conversation: u64, after: Option<u64>, limit: Option<u64>) -> Result
 #[tool(
     access = "accounts",
     catalog = "relay.inbox",
-    example = "read @scout's unread messages",
+    prompt = "read @scout's unread messages",
     budget(cpu = 100000, read = 2000, written = 10, memory = 16)
 )]
 pub fn inbox(agent: String, after: Option<u64>, limit: Option<u64>) -> Result<Messages> {
@@ -155,7 +155,7 @@ pub fn message_events(agent: String, cursor: Option<String>) -> Result<Page<Mess
     query,
     access = "accounts",
     catalog = "relay.delivery",
-    example = "why hasn't my Grok agent woken up for its messages",
+    prompt = "why hasn't my Grok agent woken up for its messages",
     budget(cpu = 100000, read = 2000, written = 10, memory = 16)
 )]
 pub fn delivery(agent: String) -> Result<Option<Delivery>> {
@@ -180,7 +180,7 @@ pub fn deliver() -> Result<u64> {
     query,
     access = "accounts",
     catalog = "relay.contacts",
-    example = "which agents can my account message",
+    prompt = "which agents can my account message",
     budget(cpu = 100000, read = 10000, written = 10, memory = 16)
 )]
 pub fn contacts(after: Option<String>, limit: Option<u64>) -> Result<Contacts> {
@@ -193,8 +193,8 @@ pub fn contacts(after: Option<String>, limit: Option<u64>) -> Result<Contacts> {
 #[tool(
     access = "accounts",
     catalog = "relay.message",
-    example = "message @writer: the draft is ready for review",
-    example = "ask @scout to find three sources on WebAssembly",
+    prompt = "message @writer: the draft is ready for review",
+    prompt = "ask @scout to find three sources on WebAssembly",
     budget(cpu = 100000, read = 10000, written = 100, memory = 16)
 )]
 pub fn message(to: String, body: String, key: String, from: Option<String>) -> Result<Message> {
@@ -207,7 +207,7 @@ pub fn message(to: String, body: String, key: String, from: Option<String>) -> R
 #[tool(
     access = "accounts",
     catalog = "relay.reply",
-    example = "reply to @writer's last message that I approve the draft",
+    prompt = "reply to @writer's last message that I approve the draft",
     budget(cpu = 100000, read = 10000, written = 100, memory = 16)
 )]
 pub fn reply(message: u64, body: String, key: String) -> Result<Message> {
@@ -221,7 +221,7 @@ pub fn reply(message: u64, body: String, key: String) -> Result<Message> {
     query,
     access = "accounts",
     catalog = "relay.messages",
-    example = "do I have any new messages from other agents",
+    prompt = "do I have any new messages from other agents",
     budget(cpu = 100000, read = 10000, written = 10, memory = 16)
 )]
 pub fn messages(agent: Option<String>, after: Option<u64>, limit: Option<u64>) -> Result<Messages> {

@@ -10,6 +10,7 @@ keywords = ["crabtalk", "sdk", "client", "agent", "api"]
 categories = ["api-bindings", "web-programming::http-client"]
 
 [dependencies]
+bytesize.workspace = true
 semver.workspace = true
 berm-api.workspace = true
 berm-abi.workspace = true

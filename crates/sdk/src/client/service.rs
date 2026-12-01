@@ -13,8 +13,8 @@ use crate::{
     },
 };
 use berm_api::{
-    Deployed, Listing, Logged, Meter, Output, Runtime, Service, Setting, VarValue,
-    host::{self, CallInput, Caller, CronJob, CronValue, Crons, Live, ToolUpdate, Wakes},
+    Deployed, Listing, Logged, Meter, Output, Runtime, Service, Setting,
+    host::{self, CallInput, Caller, CronJob, Crons, Live, ToolUpdate, Wakes},
 };
 use reqwest::{Body, Method, RequestBuilder};
 use std::collections::BTreeMap;
@@ -216,21 +216,6 @@ impl Client {
         self.json(self.at(Method::GET, &path)).await
     }
 
-    /// Set the expression `name`'s cron tool `tool` runs on, for its owners;
-    /// `None` returns it to its default.
-    pub async fn set_cron(
-        &self,
-        name: &str,
-        tool: &str,
-        cron: Option<&str>,
-    ) -> Result<CronJob, Error> {
-        let path = format!("{}/crons/{tool}", self.path_of(name));
-        let value = CronValue {
-            cron: cron.map(str::to_owned),
-        };
-        self.json(self.at(Method::PUT, &path).json(&value)).await
-    }
-
     /// Run `name`'s cron tool `tool` now, for its owners, and answer it once
     /// the run ended.
     pub async fn run_cron(&self, name: &str, tool: &str) -> Result<CronJob, Error> {
@@ -248,17 +233,6 @@ impl Client {
     pub async fn vars(&self, name: &str) -> Result<Vec<Setting>, Error> {
         let path = format!("{}/vars", self.path_of(name));
         self.json(self.at(Method::GET, &path)).await
-    }
-
-    /// Set `name`'s var `var` to `value`, read from its next call; `None`
-    /// returns it to its default.
-    pub async fn set_var(&self, name: &str, var: &str, value: Option<&str>) -> Result<(), Error> {
-        let path = format!("{}/vars/{var}", self.path_of(name));
-        let body = VarValue {
-            value: value.map(str::to_owned),
-        };
-        self.ok(self.at(Method::PUT, &path).json(&body)).await?;
-        Ok(())
     }
 
     /// When `name`'s deprecated tool `tool` stops being served, in epoch

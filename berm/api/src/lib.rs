@@ -12,7 +12,7 @@ pub use credential::{Credential, CredentialSecret};
 pub use http::{Http, Reach};
 pub use image::Image;
 pub use manifest::{
-    Database, Deps, EventSpec, Kit, Manifest, Migration, Sequence, ServiceRecord, ToolRecord, Var,
+    Database, Deps, EventSpec, Kit, Manifest, Migration, Sequence, ServiceRecord, ToolRecord,
 };
 
 pub mod address;
@@ -27,6 +27,7 @@ pub mod logo;
 mod manifest;
 pub mod project;
 pub mod reference;
+pub mod remix;
 pub mod schedule;
 pub mod schema;
 pub mod skill;
@@ -87,9 +88,20 @@ pub struct Service {
     pub tools: Vec<ToolSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workflows: Vec<workflow::config::Public>,
-    /// The settings each deployed copy holds its own value of, by name.
+    /// Each var's value its image declares, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub vars: BTreeMap<String, Var>,
+    pub vars: BTreeMap<String, String>,
+}
+
+/// What a README writes for the address of the deployment serving it, as
+/// `crab call {{service}} search`.
+pub const ADDRESS: &str = "{{service}}";
+
+impl Service {
+    /// Its README with each [`ADDRESS`] written as `address`.
+    pub fn addressed(&mut self, address: &str) {
+        self.readme = self.readme.replace(ADDRESS, address);
+    }
 }
 
 /// How a deployed service runs, for its owners: what [`Service`] leaves out.
@@ -178,17 +190,9 @@ pub struct ToolTerms {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Setting {
     pub name: String,
-    pub description: String,
-    pub default: String,
-    /// What this copy holds; `None` reads `default`.
-    pub value: Option<String>,
-}
-
-/// A var's value, as its owners set it.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VarValue {
-    /// `None` returns it to its default.
+    /// The value its image declares.
+    pub declared: String,
+    /// A remix's value in place of `declared`.
     pub value: Option<String>,
 }
 
@@ -313,7 +317,7 @@ pub struct ToolSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub examples: Vec<String>,
+    pub prompts: Vec<String>,
     pub name: String,
     pub description: String,
     /// JSON Schema for the tool's arguments, as the model receives it.
@@ -375,8 +379,8 @@ impl ToolSpec {
     /// The most characters a title holds.
     pub const TITLE: usize = 60;
     pub const MIN_PRICE: u64 = 100;
-    pub const EXAMPLES: usize = 3;
-    pub const EXAMPLE_CHARS: usize = 120;
+    pub const PROMPTS: usize = 3;
+    pub const PROMPT_CHARS: usize = 120;
 
     pub fn check_title(title: &str) -> anyhow::Result<()> {
         anyhow::ensure!(!title.trim().is_empty(), "a title needs an action");
@@ -399,19 +403,16 @@ impl ToolSpec {
             );
         }
         anyhow::ensure!(
-            tool.examples.len() <= Self::EXAMPLES,
-            "a tool has at most {} example tasks",
-            Self::EXAMPLES
+            tool.prompts.len() <= Self::PROMPTS,
+            "a tool has at most {} prompts",
+            Self::PROMPTS
         );
-        for example in &tool.examples {
+        for prompt in &tool.prompts {
+            anyhow::ensure!(!prompt.trim().is_empty(), "a prompt cannot be empty");
             anyhow::ensure!(
-                !example.trim().is_empty(),
-                "an example task cannot be empty"
-            );
-            anyhow::ensure!(
-                example.chars().count() <= Self::EXAMPLE_CHARS,
-                "an example task has at most {} characters",
-                Self::EXAMPLE_CHARS
+                prompt.chars().count() <= Self::PROMPT_CHARS,
+                "a prompt has at most {} characters",
+                Self::PROMPT_CHARS
             );
         }
         if let Some(title) = &tool.title {

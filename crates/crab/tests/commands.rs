@@ -32,8 +32,6 @@ fn command_options_keep_publication_and_instances_separate() {
         ["push", "--from"],
         ["push", "--auto-upgrade"],
         ["push", "--build"],
-        ["deploy", "--notes"],
-        ["deploy", "--stopped"],
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_crab"))
             .args(args)
@@ -43,16 +41,6 @@ fn command_options_keep_publication_and_instances_separate() {
         let error = String::from_utf8(output.stderr).unwrap();
         assert!(error.contains("unexpected argument"), "{error}");
     }
-    let output = Command::new(env!("CARGO_BIN_EXE_crab"))
-        .args(["deploy", "--help"])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert!(
-        !String::from_utf8(output.stdout)
-            .unwrap()
-            .contains("--stopped")
-    );
 }
 
 #[test]

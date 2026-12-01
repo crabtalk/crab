@@ -12,7 +12,10 @@ use crabtalk_sdk::services::service::DeployRequest;
 impl Node {
     /// Deploy an image held in the local store.
     pub async fn prepare(&self, deploy: DeployRequest) -> Result<host::Deploy, Denied> {
-        if !deploy.overrides.is_empty() || deploy.auto_upgrade.is_some() {
+        if deploy.overrides.public.is_some()
+            || !deploy.overrides.prices.is_empty()
+            || deploy.auto_upgrade.is_some()
+        {
             return Err(deny(
                 StatusCode::BAD_REQUEST,
                 "visibility, prices and automatic upgrades apply only on Cloud; switch to a Cloud context",
@@ -33,7 +36,7 @@ impl Node {
         if !deploy.reference.starts_with(digest::PREFIX) {
             return Err(deny(
                 StatusCode::BAD_REQUEST,
-                "deploy a locally stored image digest; use crab pull first",
+                "deploy a locally stored image digest; crab remix stores one",
             ));
         }
         let digest = deploy.reference.clone();
@@ -48,7 +51,9 @@ impl Node {
             check_secrets: true,
             project: deploy.project,
             exempt: Vec::new(),
-            vars: deploy.vars,
+            vars: deploy.overrides.vars.unwrap_or_default(),
+            text: deploy.overrides.text,
+            schedules: deploy.overrides.schedules.unwrap_or_default(),
         })
     }
 

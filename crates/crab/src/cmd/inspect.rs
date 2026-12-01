@@ -2,7 +2,7 @@
 
 use crate::{format, project, runtime, terminal};
 use anyhow::{Context, Result};
-use berm_api::{Access, Manifest, Runtime, Service, ToolSpec, digest};
+use berm_api::{Access, Manifest, Runtime, Service, Setting, ToolSpec, digest};
 use crabtalk_sdk::{
     client::{Client, Error},
     format as display,
@@ -12,9 +12,10 @@ use crabtalk_sdk::{
 use serde_json::Value;
 use std::{fs, path::Path};
 
-/// Print `name` as its caller sees it: the runtime too when the host answers
-/// it, which Cloud does for the service's owners alone, and what one run of
-/// each tool costs at most when `cloud` answers with its rates.
+/// Print `name` as its caller sees it: the runtime and the values its vars
+/// hold too when the host answers them, which Cloud does for the service's
+/// owners alone, and what one run of each tool costs at most when `cloud`
+/// answers with its rates.
 pub fn run(client: &Client, cloud: &Client, name: &str, json: bool) -> Result<()> {
     let service = runtime::wait(client.inspect(name))?;
     let runtime = match runtime::wait(client.runtime(name)) {
@@ -22,11 +23,16 @@ pub fn run(client: &Client, cloud: &Client, name: &str, json: bool) -> Result<()
         Err(Error::Api { status: 403, .. }) => None,
         Err(e) => return Err(e.into()),
     };
+    let vars = match runtime {
+        Some(_) => Some(runtime::wait(client.vars(name))?),
+        None => None,
+    };
     let terms = runtime::wait(client.terms(name))?;
     if json {
         return terminal::json(&serde_json::json!({
             "service": service,
             "runtime": runtime,
+            "vars": vars,
             "terms": terms,
         }));
     }
@@ -34,6 +40,7 @@ pub fn run(client: &Client, cloud: &Client, name: &str, json: bool) -> Result<()
     show(
         &service,
         runtime.as_ref(),
+        vars.as_deref(),
         &terms,
         metering.as_ref(),
         runtime
@@ -78,7 +85,14 @@ pub fn directory(dir: &Path, packages: &[String], json: bool) -> Result<()> {
                     .collect(),
                 vars: manifest.deps.vars.clone(),
             };
-            show(&service, None, &Terms::default(), None, &manifest.workflows);
+            show(
+                &service,
+                None,
+                None,
+                &Terms::default(),
+                None,
+                &manifest.workflows,
+            );
         }
         manifests.push(manifest);
     }
@@ -95,6 +109,7 @@ pub fn directory(dir: &Path, packages: &[String], json: bool) -> Result<()> {
 pub fn show(
     service: &Service,
     runtime: Option<&Runtime>,
+    vars: Option<&[Setting]>,
     terms: &Terms,
     metering: Option<&Metering>,
     workflows: &[berm_api::workflow::config::Spec],
@@ -123,6 +138,26 @@ pub fn show(
     }
     for skill in &service.skills {
         println!("  skill {}: {}", skill.name, skill.description());
+    }
+    match vars {
+        Some(vars) => {
+            for var in vars {
+                match &var.value {
+                    Some(value) => {
+                        println!(
+                            "  var     {} = {value:?}  (declared {:?})",
+                            var.name, var.declared
+                        )
+                    }
+                    None => println!("  var     {} = {:?}", var.name, var.declared),
+                }
+            }
+        }
+        None => {
+            for (name, value) in &service.vars {
+                println!("  var     {name} = {value:?}");
+            }
+        }
     }
     if workflows.is_empty() {
         for workflow in &service.workflows {
@@ -185,9 +220,6 @@ pub fn show(
             false => answered(missing),
         };
         println!("  secret  {name}{note}");
-    }
-    for (name, var) in &runtime.deps.vars {
-        println!("  var     {name} = {:?}", var.default);
     }
 
     tools(service.tools.iter().chain(&runtime.tools), terms, metering);
@@ -319,8 +351,8 @@ fn tools<'a>(
         if let Some(window) = tool.idempotency_ms {
             println!("    idempotency {window}ms");
         }
-        for example in &tool.examples {
-            println!("    example {example}");
+        for prompt in &tool.prompts {
+            println!("    prompt {prompt}");
         }
         if !terms.tools.contains_key(&tool.name) {
             let budget = tool
@@ -378,4 +410,23 @@ fn properties(schema: &Value) -> Vec<String> {
             format!("{name:<width$}  {kind:<8}{required:<11}  {description}")
         })
         .collect()
+}
+
+/// Write `name`'s IDL to `{dir}/{name}.json`, for `declare_service!`.
+pub fn idl(client: &Client, name: &str, dir: &Path) -> Result<()> {
+    let service = runtime::wait(client.inspect(name))?;
+    fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let path = dir.join(format!("{}.json", service.name));
+    let mut idl = serde_json::to_value(&service)?;
+    if let Some(owner) = name
+        .split_once('/')
+        .map(|(owner, _)| owner)
+        .or_else(|| client.owner.as_ref().map(|owner| owner.name()))
+    {
+        idl["owner"] = owner.into();
+    }
+    let json = serde_json::to_string_pretty(&idl)?;
+    fs::write(&path, json + "\n").with_context(|| format!("writing {}", path.display()))?;
+    println!("{}", path.display());
+    Ok(())
 }

@@ -4,4 +4,4 @@ migrations = "caller"
 [image]
 name = "crabtalk/seo"
 public = true
-deploy = false
+remix = false

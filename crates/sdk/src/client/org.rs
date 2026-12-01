@@ -14,12 +14,6 @@ impl Client {
         self.json(self.at(Method::GET, "/user/orgs/creation")).await
     }
 
-    pub async fn transfer_org_sponsor(&self, org: &str, member: &str) -> Result<(), Error> {
-        self.ok(self.at(Method::PUT, &format!("/orgs/{org}/sponsor/{member}")))
-            .await?;
-        Ok(())
-    }
-
     /// The orgs the caller belongs to.
     pub async fn orgs(&self) -> Result<Vec<Org>, Error> {
         self.json(self.at(Method::GET, "/user/orgs")).await

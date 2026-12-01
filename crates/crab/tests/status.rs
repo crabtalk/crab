@@ -67,7 +67,7 @@ owner = {{ user = "configured-account" }}
         let output = task::spawn_blocking(move || {
             Command::new(env!("CARGO_BIN_EXE_crab"))
                 .env("HOME", home)
-                .args(["--org", "selected", "status", "--json"])
+                .args(["--org", "selected", "auth", "status", "--json"])
                 .output()
                 .unwrap()
         })

@@ -11,7 +11,7 @@ use crabtalk_sdk::{
 };
 use std::{thread, time::Duration};
 
-/// The Cloud `crab login` signs in to unless told another.
+/// The Cloud `crab auth login` signs in to unless told another.
 pub const CLOUD: &str = "https://api.crabtalk.ai";
 
 pub fn run(name: &str, host: &str, device: bool) -> Result<()> {
@@ -46,7 +46,7 @@ pub fn run(name: &str, host: &str, device: bool) -> Result<()> {
                 device::AUTHORIZATION_PENDING => {}
                 device::SLOW_DOWN => interval += Duration::from_secs(5),
                 device::ACCESS_DENIED => bail!("the person declined the sign-in"),
-                device::EXPIRED_TOKEN => bail!("the code expired; run `crab login` again"),
+                device::EXPIRED_TOKEN => bail!("the code expired; run `crab auth login` again"),
                 other => bail!("sign-in failed: {other}"),
             },
             Err(e) => return Err(e.into()),

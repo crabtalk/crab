@@ -17,18 +17,18 @@ For CLI refusals that name an explanation code, use `crab-debug`.
 
 ## Signing in
 
-Sign in with `crab login --device`. The command prints a link and code, then waits up to 30 minutes while the person reviews the connection name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key in Settings → API keys. Plain `crab login` requests a personal session and opens the approval page in a browser.
+Sign in with `crab auth login --device`. The command prints a link and code, then waits up to 30 minutes while the person reviews the connection name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key in Settings → API keys. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
 
 ## Plans and credit
 
 - Personal Free accounts can deploy after GitHub verification while their compute grant lasts. Run `crab billing verify`. If it returns a link, the person connects GitHub to their account there. The default offer is a one-time $1 compute grant valid for 30 days, with storage included. The Cloud can configure the offer and retention. Monthly resets and plan changes never replenish the grant. Go enables hosting if verification fails. Organization Free accounts need a paid plan or a comped entitlement to host. See [Plans](https://crabtalk.ai/docs/guides/plans).
-- `crab plans` lists Cloud plans with the compute each includes a period. `crab rates` shows the rates, the same on every plan. `crab billing` shows the plan's compute used of what it includes, any overage, prepaid and what of it expires soon, and when a held account's services are retired. Included usage pays compute only; Go's compute past it is charged to the card in $5 steps. Priced tools and rotating IPs are paid from prepaid, which Free cannot use.
+- `crab billing plans` lists Cloud plans with the compute each includes a period, then the rates, the same on every plan. `crab billing` shows the plan's compute used of what it includes, any overage, prepaid and what of it expires soon, and when a held account's services are retired. Included usage pays compute only; Go's compute past it is charged to the card in $5 steps. Priced tools and rotating IPs are paid from prepaid, which Free cannot use.
 - To buy a plan or credit, run `crab billing plan <slug>` or `crab billing credit` with `--for` saying what it is for. The code lasts 30 minutes.
-- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab export OWNER/NAME` or Download in the service's Settings. The SQLite export contains SQL and key-value data and excludes workflow runs and checkpoints.
+- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab storage export OWNER/NAME` or Download in the service's Settings. The SQLite export contains SQL and key-value data and excludes workflow runs and checkpoints.
 
 ## Deploying
 
-- `crab up [dir]` builds and deploys your own source. Repeat `-p <name>` to select workspace services. `crab deploy owner/name --version 1.2.3` deploys a published image. On Cloud, the approval link lasts 15 minutes and a newer deploy of the same service replaces it.
+- `crab deploy [dir]` builds and deploys your own source. Repeat `-p <name>` to select workspace services. On Cloud, the approval link lasts 15 minutes and a newer deploy of the same service replaces it.
 - Personal CLI sessions always need browser approval. For direct deployment, the owner can grant the device key `deployments:write`. `--yes` requires an API key with `deployments:write`; use it only when the person asked you to deploy without their review. When asking through the API, the deploy request's `context` is one short sentence describing the change, at most 160 characters.
 - For pending approvals and recorded outcomes, use `crab-debug`.
 - When redeploying a published image on Cloud, the host keeps a compatible existing storage reservation. A source redeploy sends the reservation from its build. See `crab-build` for storage sizing and tool budgets.
@@ -52,12 +52,11 @@ Keep secret values out of chat and tool output. Read provisioning status by name
 
 ## Images
 
-- `[image] name = "owner/service"` names an image in Cloud. `deploy = true` lets other accounts download and deploy it; `public` is the default visibility of its deployments. Both default to false, independently of tool access.
-- `crab push [dir]` builds and publishes images and accepts repeatable `-p <name>`. `crab pull owner/name:1.2.3` stores one locally. Versions are immutable; three images remain available for download, and existing deployments keep their copies. Deployable images allow anonymous downloads. Download private images using the publisher's Cloud context. Local `crab deploy` uses the stored image and pulls it if needed.
-- `crab deploy owner/name` of another account's image takes `--as` for the instance name, `--public`/`--private` and repeatable `--price tool=micros`. Omitted settings keep the existing overrides.
-- `--auto-upgrade` opts a Cloud image deployment into compatible stable patches within the same major and minor version. Permission and migration changes can require manual review.
+- `[image] name = "owner/service"` names an image in Cloud. `remix = true` lets other accounts download and remix it; `public` is the default visibility of its deployments. Both default to false, independently of tool access.
+- `crab push [dir]` builds and publishes images and accepts repeatable `-p <name>`. Versions are immutable; three images remain available for download, and existing deployments keep their copies. Remixable images allow anonymous downloads. A local `crab remix` uses the stored image and pulls it if needed.
+- `crab remix owner/name [dir]` writes a remix's folder, `./name` by default: `crab.remix.toml` (its base image, its name, the vars to set, and the image's storage, schedules and tool text commented out), the publisher's `README.md` and its `skills/`. A remix's own skill files are text, 1 MiB at most together; a skill left as written keeps the publisher's. Edit them, then run `crab remix` in the folder: it sends only what differs from the image, waits for approval in the browser, and with `--yes` deploys using an API key holding `deployments:write`. It works on the local host and on Cloud.
 - See [Deploying](https://crabtalk.ai/docs/guides/deploy) and [Publishing](https://crabtalk.ai/docs/guides/publishing).
 
 ## Vars
 
-`crab var set <service> <var> <value>` sets a value read from the next call. `crab var unset <service> <var>` restores the default.
+A var's value is written in `crab.toml` as `[vars] name = "…"` and changes with the next `crab deploy`; an empty one is for a remix to set, in its `crab.remix.toml`, and the README says what each var is for. `crab inspect <service>` shows what each holds.

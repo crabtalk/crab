@@ -13,7 +13,7 @@ fn generated_service_builds_with_tool_exports_and_imported_schemas() {
         .find(|tool| tool.name == "ping")
         .unwrap();
     assert_eq!(
-        ping.examples,
+        ping.prompts,
         [
             "Check whether the API is reachable",
             "Verify the API before syncing",

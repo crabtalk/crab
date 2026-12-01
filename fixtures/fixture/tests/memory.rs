@@ -110,14 +110,17 @@ async fn holding(memory: u64) -> Result<TestHost> {
 
 #[tokio::test]
 async fn a_call_is_metered_its_budget_not_what_it_used() -> Result<()> {
+    // Milliseconds of CPU, so a runner's scheduling noise in wall time stays
+    // small beside it.
+    let spin = br#"{"rounds":5000000}"#;
     let unset = holding(berm_host::Config::default().budget.memory)
         .await?
-        .call("fixture", "carry", b"{}")
+        .call("fixture", "spin", spin)
         .await?
         .meter;
     let budgeted = holding(2 << 20)
         .await?
-        .call("fixture", "carry", b"{}")
+        .call("fixture", "spin", spin)
         .await?
         .meter;
     assert!(unset.memory > 0 && unset.held > 0, "{unset:?}");

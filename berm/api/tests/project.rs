@@ -73,15 +73,15 @@ fn image_publication_and_logos_use_one_table() {
     assert!(read("").unwrap().image.is_none());
     let private = read("[image]\nname = \"fixtures/app\"").unwrap();
     let image = private.image.unwrap();
-    assert!(!image.public && !image.deploy);
-    for (public, deploy) in [(true, false), (false, true), (true, true)] {
+    assert!(!image.public && !image.remix);
+    for (public, remix) in [(true, false), (false, true), (true, true)] {
         let image = read(&format!(
-            "[image]\nname = \"fixtures/app\"\npublic = {public}\ndeploy = {deploy}"
+            "[image]\nname = \"fixtures/app\"\npublic = {public}\nremix = {remix}"
         ))
         .unwrap()
         .image
         .unwrap();
-        assert_eq!((image.public, image.deploy), (public, deploy));
+        assert_eq!((image.public, image.remix), (public, remix));
     }
     assert!(read("[image]\nname = \"fixtures/app\"\ntemplate = true").is_err());
     let logo = read("[image]\nname = \"fixtures/app\"\nlogo = \"https://example.com/logo.svg\"")

@@ -6,7 +6,7 @@ use crate::{
     env::{Env, Images},
     host::{self, Host},
     record::{calls, logs, meter, records, usage},
-    state::{service, vars},
+    state::service,
     wake::table,
 };
 use axum::http::StatusCode;
@@ -29,17 +29,20 @@ use std::{
 /// The most logs or calls one page answers.
 const MAX_PAGE: i64 = 1000;
 
-/// The error code for a var name or value the deployment refuses.
-const VAR: &str = "E0011";
-
 /// The error code a webhook for a tool that takes none carries.
 const NO_WEBHOOK_TOOL: &str = "E0014";
 
 impl<E: Env> Host<E> {
-    /// `service`'s IDL.
+    /// `service`'s IDL. An unscoped service's README is addressed by its
+    /// name; a scoped one's is left for whoever knows its owner's address.
     pub fn idl(&self, service: &str) -> Result<berm_api::Service, Denied> {
         let deployed = self.deployed(service)?;
-        Ok(deployed.idl(host::split(service).1))
+        let (scope, name) = host::split(service);
+        let mut idl = deployed.idl(name);
+        if scope.is_empty() {
+            idl.addressed(name);
+        }
+        Ok(idl)
     }
 
     /// The bytes of `service`'s skill `skill`'s file `path`.
@@ -150,11 +153,14 @@ impl<E: Env> Host<E> {
         })
     }
 
-    /// Each var of `service`'s `[vars]`, with the value it holds.
+    /// Each var of `service`'s `[vars]`, with the value its remix sets.
     pub async fn vars(&self, service: &str) -> Result<Vec<Setting>, Denied> {
         let deployed = self.deployed(service)?;
         let (scope, name) = host::split(service);
-        let mut held = vars::list(&self.store, scope, name).await?;
+        let mut set = service::row(&self.store, scope, name)
+            .await?
+            .map(|row| row.vars)
+            .unwrap_or_default();
         Ok(deployed
             .manifest
             .deps
@@ -162,39 +168,10 @@ impl<E: Env> Host<E> {
             .iter()
             .map(|(var, declared)| Setting {
                 name: var.clone(),
-                description: declared.description.clone(),
-                default: declared.default.clone(),
-                value: held.remove(var),
+                declared: declared.clone(),
+                value: set.remove(var),
             })
             .collect())
-    }
-
-    /// Set `service`'s value of `var`, read from its next call; `None`
-    /// returns it to its default. Kept until a deploy sets another or its
-    /// `[vars]` drops the var.
-    pub async fn set_var(
-        &self,
-        service: &str,
-        var: &str,
-        value: Option<String>,
-    ) -> Result<(), Denied> {
-        let deployed = self.deployed(service)?;
-        let deps = &deployed.manifest.deps;
-        if !deps.vars.contains_key(var) {
-            return Err(deny(
-                StatusCode::NOT_FOUND,
-                format!("the service has no var named {var:?}"),
-            )
-            .explained(VAR));
-        }
-        if let Some(value) = &value {
-            deps.settable(var, value).map_err(|error| {
-                deny(StatusCode::BAD_REQUEST, format!("{error:#}")).explained(VAR)
-            })?;
-        }
-        let (scope, name) = host::split(service);
-        vars::set(&self.store, scope, name, var.to_owned(), value).await?;
-        Ok(())
     }
 
     /// `service`'s commit count.

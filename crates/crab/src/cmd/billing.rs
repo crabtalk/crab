@@ -8,9 +8,12 @@ use crabtalk_sdk::{
     account::{
         auth::Client as Surface,
         billing::{PortalFlow, RefillRequest},
+        org::Kind,
         request::Purchase,
     },
     client::Client,
+    format as display,
+    system::meta,
 };
 use serde::Serialize;
 
@@ -59,7 +62,7 @@ pub fn status(client: &Client, json: bool) -> Result<()> {
     }
     if let Some(until) = credit.recovery_until {
         println!(
-            "held    services retired {} unless the account fits Free's limits; use `crab export OWNER/NAME` or Download in service Settings; excludes workflow runs and checkpoints",
+            "held    services retired {} unless the account fits Free's limits; use `crab storage export OWNER/NAME` or Download in service Settings; excludes workflow runs and checkpoints",
             format::date(until)
         );
     }
@@ -165,4 +168,80 @@ pub fn portal(client: &Client, flow: Option<PortalFlow>) -> Result<()> {
         eprintln!("open the URL above in a browser");
     }
     Ok(())
+}
+
+/// The plans the deployment sells and their allowances, then the rates every
+/// plan pays.
+pub fn plans(client: &Client, json: bool) -> Result<()> {
+    let plans = runtime::wait(client.plans())?;
+    let metering = runtime::wait(client.rates())?;
+    if json {
+        return terminal::json(&serde_json::json!({ "plans": plans, "rates": metering }));
+    }
+    for plan in &plans {
+        let price = plan.price_micros.map_or_else(
+            || "not sold".to_owned(),
+            |micros| format!("{}/month", format::usd(micros as f64)),
+        );
+        let audience = plan
+            .accounts
+            .iter()
+            .map(|kind| match kind {
+                Kind::User => "individuals",
+                Kind::Org => "organizations",
+            })
+            .collect::<Vec<_>>()
+            .join(" and ");
+        println!("{}  {price}  for {audience}", plan.slug);
+        if plan.usage_micros > 0 {
+            println!(
+                "  {} of compute included a period, at the rates below",
+                format::usd(plan.usage_micros as f64)
+            );
+        }
+        println!(
+            "  {} storage, {} outbound data a period",
+            display::bytes(plan.included.stored),
+            display::bytes(plan.included.sent)
+        );
+        match plan.memory {
+            0 => println!("  no limit on memory held"),
+            memory => println!("  {} of memory held at once", display::bytes(memory)),
+        }
+        if let Some(terms) = &plan.verification {
+            println!(
+                "  deploys after GitHub verification: an account {} days old or more, with {} stars or more on its own public repositories",
+                terms.days, terms.stars
+            );
+        }
+    }
+    println!();
+    let rates = &metering.rates;
+    println!("runs          {}", per_million(rates.runs));
+    println!(
+        "compute       ${} per million CPU-ms past each run's first {}µs",
+        rates.overage as f64 / 1e6,
+        metering.included_cpu
+    );
+    println!("rows read     {}", per_million(rates.read));
+    println!("rows written  {}", per_million(rates.written));
+    println!(
+        "memory held   ${} per million GB-s, waiting included",
+        rates.held as f64 * meta::GB_SECOND as f64 / 1e9
+    );
+    if let Some(rotating) = rates.rotating {
+        println!(
+            "rotating IPs  ${} per GB, paid from credit",
+            rotating as f64 / 1e6
+        );
+    }
+    if let Some(domain) = metering.domain {
+        println!("custom domain ${} per month", domain as f64 / 1e6);
+    }
+    Ok(())
+}
+
+/// USD micros per billion units, as USD per million.
+fn per_million(rate: u64) -> String {
+    format!("${} per million", rate as f64 / 1e9)
 }

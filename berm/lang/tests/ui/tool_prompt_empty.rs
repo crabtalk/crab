@@ -1,7 +1,7 @@
 use berm_lang::{Result, tool};
 
 /// Search the web
-#[tool(example = "   ")]
+#[tool(prompt = "   ")]
 fn search() -> Result<()> {
     Ok(())
 }

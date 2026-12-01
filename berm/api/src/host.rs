@@ -136,11 +136,17 @@ pub struct Deploy {
     /// Service caller addresses excluded from compatibility checks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exempt: Vec<String>,
-    /// The value this copy holds for each var it names, as
-    /// [`Deps::settable`](crate::Deps::settable) holds it; a var it leaves
-    /// out keeps its value.
+    /// A remix's value for each var it sets, in place of its image's, as
+    /// [`Deps::settable`](crate::Deps::settable) holds it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vars: BTreeMap<String, String>,
+    /// A remix's text in place of its image's; absent, the image's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<crate::remix::Text>,
+    /// A remix's cron expression for each cron tool it reschedules, in place of
+    /// its image's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schedules: BTreeMap<String, String>,
 }
 
 /// The days back a deploy's breaks check counts what callers used.
@@ -588,14 +594,6 @@ pub struct CronJob {
 impl CronJob {
     /// The explanation of a run asked for while the tool is running.
     pub const RUNNING: &'static str = "E0116";
-}
-
-/// A cron tool's expression, as its owners set it.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CronValue {
-    /// Five fields in UTC; `None` returns it to its default.
-    pub cron: Option<String>,
 }
 
 /// The wakes armed to call a service's tools that have not run.

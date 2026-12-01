@@ -48,8 +48,8 @@ crab --context default call example echo '{"query":"hello"}'
 `crab build` installs missing build tools. To deploy the same service to CrabTalk Cloud:
 
 ```sh
-crab login
-crab up
+crab auth login
+crab deploy
 ```
 
 ## In this repository

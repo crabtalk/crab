@@ -1,7 +1,7 @@
 //! A service's or a kit's project file, [`FILE`], beside its `Cargo.toml`.
 
 use crate::{
-    DEFAULT_BUFFER, Deps, Http, Kit, Var, host, logo::Logo, project::credential::Declaration,
+    DEFAULT_BUFFER, Deps, Http, Kit, host, logo::Logo, project::credential::Declaration,
     reference::Reference,
 };
 use anyhow::{Context, Result, bail};
@@ -45,9 +45,9 @@ pub struct Project {
     pub buffer: Option<usize>,
     #[serde(default)]
     pub http: Http,
-    /// Settings each deployed copy sets its own value of, by name.
+    /// Each var's value, by name; an empty one a remix must set.
     #[serde(default)]
-    pub vars: BTreeMap<String, Var>,
+    pub vars: BTreeMap<String, String>,
     #[serde(default, alias = "database")]
     pub storage: Storage,
 }
@@ -90,8 +90,9 @@ pub struct Image {
     pub logo: Option<Logo>,
     #[serde(default)]
     pub public: bool,
+    /// Whether other accounts may remix it.
     #[serde(default)]
-    pub deploy: bool,
+    pub remix: bool,
     /// Whether `crab push` publishes it to `name`.
     #[serde(default = "Image::publish")]
     pub publish: bool,
@@ -147,11 +148,11 @@ impl Project {
         let project: Self =
             toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
         if let Some(image) = &project.image
-            && image.deploy
+            && image.remix
             && !image.publish
         {
             bail!(
-                "{}: image.deploy needs a published image; remove it or image.publish",
+                "{}: image.remix needs a published image; remove it or image.publish",
                 path.display()
             );
         }
@@ -170,26 +171,26 @@ impl Project {
             }
             seen.push(&secret.name);
         }
-        if project.vars.len() > Var::MAX {
+        if project.vars.len() > Deps::VARS {
             bail!(
                 "{} declares {} vars, past the {}",
                 path.display(),
                 project.vars.len(),
-                Var::MAX
+                Deps::VARS
             );
         }
-        for (name, var) in &project.vars {
-            if !Var::name(name) {
+        for (name, value) in &project.vars {
+            if !Deps::var_name(name) {
                 bail!(
                     "{}: vars.{name} is not 1 to 64 ASCII letters, digits or `_`",
                     path.display()
                 );
             }
-            if var.default.len() > Var::BYTES {
+            if value.len() > Deps::VAR_BYTES {
                 bail!(
-                    "{}: vars.{name}'s default is past {} bytes",
+                    "{}: vars.{name}'s value is past {} bytes",
                     path.display(),
-                    Var::BYTES
+                    Deps::VAR_BYTES
                 );
             }
         }

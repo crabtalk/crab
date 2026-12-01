@@ -22,7 +22,7 @@ pub(crate) mod vars;
 
 /// `berm.get`, `berm.set` and `berm.delete` for `host`'s services, over the service's own
 /// database when it keeps one and over `service_state` otherwise, and
-/// `berm.var` over `service_vars`.
+/// `berm.var` over a remix's vars in `services`.
 pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> Vec<Syscall> {
     let (reading, writing, var) = (host.clone(), host.clone(), host.clone());
     let mut syscalls = syscall::store::services(

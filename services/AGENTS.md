@@ -4,7 +4,7 @@
 
 # Tools
 
-- Every tool agents call declares one to three `example` tasks in the caller's words; the service page turns them into copyable prompts.
+- Every tool agents call declares one to three `prompt`s, each what a person asks their agent, naming neither the tool, the service nor CrabTalk; the service page copies each with the tool's address and CrabTalk's setup link.
 
 # Service documentation
 

@@ -19,6 +19,9 @@ use berm_api::{
 };
 use std::{path::Path, sync::Arc};
 
+/// The error code for a var name or value the deployment refuses.
+const VAR: &str = "E0011";
+
 /// The error code a deploy refused for a budget past the host's most
 /// carries.
 const PAST_MOST: &str = "E0013";
@@ -69,8 +72,28 @@ impl<E: Env> Host<E> {
             project,
             exempt,
             vars,
+            text,
+            schedules,
         } = deploy;
-        let (image, manifest) = self.image(&reference, &digest, size).await?;
+        let (image, mut manifest) = self.image(&reference, &digest, size).await?;
+        if let Some(text) = &text {
+            text.apply(&mut manifest)
+                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {e}")))?;
+        }
+        for (tool, cron) in &schedules {
+            berm_api::schedule::parse(cron)
+                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {tool}: {e:#}")))?;
+            manifest
+                .crons
+                .get_mut(tool)
+                .ok_or_else(|| {
+                    deny(
+                        StatusCode::BAD_REQUEST,
+                        format!("{service}: the image has no cron tool named {tool:?}"),
+                    )
+                })?
+                .clone_from(cron);
+        }
         let unset = match check_secrets {
             true => self.unset(service, &manifest.deps).await?,
             false => Vec::new(),
@@ -86,10 +109,9 @@ impl<E: Env> Host<E> {
             .explained(SECRETS_UNSET));
         }
         for (var, value) in &vars {
-            manifest
-                .deps
-                .settable(var, value)
-                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}")))?;
+            manifest.deps.settable(var, value).map_err(|e| {
+                deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}")).explained(VAR)
+            })?;
         }
 
         // The row is read under the lock, so the breaks are against what the
@@ -204,13 +226,17 @@ impl<E: Env> Host<E> {
                 manifest.workflows.clone(),
                 stopped,
                 project,
-                manifest.deps.vars.keys().cloned().collect(),
-                vars,
+                &vars,
+                text.as_ref(),
+                &schedules,
                 (self.now)() as i64,
                 state_seed,
             )
             .await?;
             let _ = deployed.storage_id.set(storage_id);
+            if let Some(text) = text {
+                let _ = deployed.text.set(text);
+            }
             self.stops.mark(&key, stopped);
             Ok(Installed {
                 service: deployed,

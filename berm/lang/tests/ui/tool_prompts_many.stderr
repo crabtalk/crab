@@ -1,11 +1,11 @@
-error: an example task has at most 120 characters
- --> tests/ui/tool_example_long.rs:7:4
+error: a tool has at most 3 prompts
+ --> tests/ui/tool_prompts_many.rs:5:4
   |
-7 | fn search() -> Result<()> {
+5 | fn search() -> Result<()> {
   |    ^^^^^^
 
 warning: unused import: `Result`
- --> tests/ui/tool_example_long.rs:1:17
+ --> tests/ui/tool_prompts_many.rs:1:17
   |
 1 | use berm_lang::{Result, tool};
   |                 ^^^^^^

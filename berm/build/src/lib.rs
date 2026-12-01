@@ -73,7 +73,7 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
         .unwrap_or_default();
     let mut record = ServiceRecord {
         public: project.image.as_ref().is_some_and(|image| image.public),
-        deploy: project.image.as_ref().is_some_and(|image| image.deploy),
+        remix: project.image.as_ref().is_some_and(|image| image.remix),
         name: service.name.clone(),
         version: service.version.clone(),
         lang: String::new(),

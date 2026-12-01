@@ -6,8 +6,9 @@ use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub enum Action {
-    /// List storage and plan usage.
-    List,
+    /// Your caller storage and the plan's use of it; with a service you
+    /// operate, the callers who have storage in it.
+    Ls { service: Option<String> },
     /// Download one caller's SQLite file.
     Download {
         id: String,
@@ -16,11 +17,21 @@ pub enum Action {
     },
     /// Delete one file from caller storage.
     Delete { id: String },
+    /// Download a service's whole storage, its SQL and key-value data, as a
+    /// SQLite file.
+    Export {
+        name: String,
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
 }
 
 pub fn run(client: &Client, action: Option<&Action>, json: bool, yes: bool) -> Result<()> {
     match action {
-        None | Some(Action::List) => {
+        Some(Action::Ls {
+            service: Some(service),
+        }) => callers(client, service, json)?,
+        None | Some(Action::Ls { service: None }) => {
             let usage = runtime::wait(client.caller_storage())?;
             if json {
                 return terminal::json(&usage);
@@ -59,11 +70,12 @@ pub fn run(client: &Client, action: Option<&Action>, json: bool, yes: bool) -> R
             terminal::confirm(yes, &format!("Delete caller storage {id}"))?;
             runtime::wait(client.delete_caller_storage(&id))?;
         }
+        Some(Action::Export { name, out }) => export::run(client, name, out.as_deref())?,
     }
     Ok(())
 }
 
-pub fn callers(client: &Client, service: &str, json: bool) -> Result<()> {
+fn callers(client: &Client, service: &str, json: bool) -> Result<()> {
     let callers = runtime::wait(client.stored_callers(service))?;
     if json {
         return terminal::json(&callers);

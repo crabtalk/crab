@@ -1,5 +1,5 @@
 //! The docs service against an arranged site: the sitemap's pages under the
-//! `paths` var read into sections, searched, read whole or by section and
+//! `site` var's path read into sections, searched, read whole or by section and
 //! grepped, a page's Markdown kept in place of its HTML, and a page dropped
 //! from the sitemap no longer answered.
 
@@ -51,13 +51,12 @@ fn markdown(body: &str) -> Response {
 
 async fn crawled() -> Result<TestHost> {
     let host = TestHost::open(NOW).await?;
-    host.deploy(SERVICE, &fixture::image("crab-docs")?).await?;
-    host.host
-        .set_var(SERVICE, "site", Some("https://docs.example.com".into()))
-        .await?;
-    host.host
-        .set_var(SERVICE, "paths", Some("/docs/".into()))
-        .await?;
+    host.deploy_with_vars(
+        SERVICE,
+        &fixture::image("crab-docs")?,
+        &[("site", "https://docs.example.com/docs/")],
+    )
+    .await?;
     host.arrange("GET", "https://docs.example.com/robots.txt", 404, "");
     host.arrange("GET", "https://docs.example.com/sitemap.xml", 200, SITEMAP);
     host.fetch.respond(
@@ -241,10 +240,12 @@ async fn a_page_dropped_from_the_sitemap_is_no_longer_answered() -> Result<()> {
 #[tokio::test]
 async fn one_crawl_reads_every_page_a_run_after_another() -> Result<()> {
     let host = TestHost::open(NOW).await?;
-    host.deploy(SERVICE, &fixture::image("crab-docs")?).await?;
-    host.host
-        .set_var(SERVICE, "site", Some("https://docs.example.com".into()))
-        .await?;
+    host.deploy_with_vars(
+        SERVICE,
+        &fixture::image("crab-docs")?,
+        &[("site", "https://docs.example.com")],
+    )
+    .await?;
     let urls: Vec<String> = (0..45)
         .map(|page| format!("https://docs.example.com/docs/page-{page}"))
         .collect();

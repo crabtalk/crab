@@ -1,4 +1,4 @@
-//! `crab status` — where `crab` is talking, and as whom.
+//! `crab auth status` — where `crab` is talking, and as whom.
 
 use crate::{
     context::{self, Contexts},

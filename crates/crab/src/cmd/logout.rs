@@ -1,4 +1,4 @@
-//! `crab logout` — forget the session a context holds.
+//! `crab auth logout` — forget the session a context holds.
 
 use crate::context::{self, Contexts};
 use anyhow::{Result, bail};

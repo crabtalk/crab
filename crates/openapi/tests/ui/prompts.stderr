@@ -1,0 +1,5 @@
+error: a tool has at most 3 prompts
+ --> tests/ui/prompts.rs:9:110
+  |
+9 |     operations: { #[doc = "Ping"] #[tool(prompt = "one", prompt = "two", prompt = "three", prompt = "four")] ping: "GET /ping" },
+  |                                                                                                              ^^^^

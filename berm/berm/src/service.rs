@@ -51,6 +51,9 @@ pub struct Service {
     /// Read from the image at load, without running anything.
     pub manifest: Manifest,
     pub storage_id: std::sync::OnceLock<String>,
+    /// A remix's text in place of its image's, set once it is deployed or
+    /// restored as one.
+    pub text: std::sync::OnceLock<berm_api::remix::Text>,
     /// The manifest's deps, as every invocation's [`Callsite`] carries them.
     deps: Arc<Deps>,
     /// Tool metadata, independent of executable residency.
@@ -219,6 +222,7 @@ impl Service {
             name,
             digest: digest::hex(image),
             storage_id: Default::default(),
+            text: Default::default(),
             image: source,
             skills,
             reserve: engine.reserve.clone(),
@@ -240,6 +244,13 @@ impl Service {
     /// The bytes of its skill `skill`'s file `path`, read from its staged
     /// image; `None` for a file it carries none of.
     pub fn skill_file(&self, skill: &str, path: &str) -> Result<Option<Vec<u8>>> {
+        if let Some(file) = self
+            .text
+            .get()
+            .and_then(|text| text.skill_file(skill, path))
+        {
+            return Ok(file);
+        }
         let Some(range) = berm_api::skill::range(&self.manifest.skills, skill, path) else {
             return Ok(None);
         };
@@ -328,7 +339,7 @@ impl Service {
         let Manifest {
             abi_version: _,
             public: _,
-            deploy: _,
+            remix: _,
             crons: _,
             name: _,
             lang: _,
@@ -350,7 +361,7 @@ impl Service {
             tools,
             workflows,
         } = &self.manifest;
-        berm_api::Service {
+        let mut idl = berm_api::Service {
             name: name.to_owned(),
             version: version.clone(),
             description: description.clone(),
@@ -362,12 +373,16 @@ impl Service {
             digest: self.digest.clone(),
             tools: tools
                 .iter()
-                .filter(|tool| tool.public || self.manifest.deploy)
+                .filter(|tool| tool.public || self.manifest.remix)
                 .cloned()
                 .collect(),
             workflows: workflows.iter().filter_map(|spec| spec.public()).collect(),
             vars: deps.vars.clone(),
+        };
+        if let Some(text) = self.text.get() {
+            text.serve(&mut idl);
         }
+        idl
     }
 
     /// How it runs, for its owners; `unresolved` and `project` are the host's

@@ -19,7 +19,7 @@ use berm_lang::{Result, tool};
 #[tool(
     access = "accounts",
     catalog = "web.analytics-claim",
-    example = "claim example.com for my account and tell me where to publish the token",
+    prompt = "claim example.com for my account and tell me where to publish the token",
     budget(written = 55000, memory = 32)
 )]
 pub fn claim(domain: String) -> Result<Claim> {
@@ -67,7 +67,7 @@ pub fn track(
 #[tool(
     access = "accounts",
     catalog = "web.analytics-event",
-    example = "record a $49 purchase event for this visitor on example.com",
+    prompt = "record a $49 purchase event for this visitor on example.com",
     budget(written = 35000, memory = 32)
 )]
 pub fn event(
@@ -97,7 +97,7 @@ pub fn event(
 #[tool(
     access = "accounts",
     catalog = "web.analytics-funnel",
-    example = "how many visitors went from the pricing page to checkout last week",
+    prompt = "how many visitors went from the pricing page to checkout last week",
     budget(cpu = 100000, read = 1000000, written = 35000, memory = 32)
 )]
 pub fn funnel(
@@ -119,7 +119,7 @@ pub fn funnel(
 #[tool(
     access = "accounts",
     catalog = "web.analytics-channels",
-    example = "which channels brought the most Stripe revenue this month, first touch",
+    prompt = "which channels brought the most Stripe revenue this month, first touch",
     budget(cpu = 100000, read = 1000000, written = 100000, memory = 32)
 )]
 pub fn channels(
@@ -151,8 +151,8 @@ pub fn channels(
 #[tool(
     access = "accounts",
     catalog = "web.analytics-stats",
-    example = "compare daily visitors this month with last month",
-    example = "show weekly traffic and revenue since January",
+    prompt = "compare daily visitors this month with last month",
+    prompt = "show weekly traffic and revenue since January",
     budget(cpu = 100000, read = 800000, written = 35000, memory = 32)
 )]
 pub fn stats(
@@ -175,7 +175,7 @@ pub fn stats(
 #[tool(
     access = "accounts",
     catalog = "web.analytics-journey",
-    example = "show what this Stripe customer visited before they paid",
+    prompt = "show what this Stripe customer visited before they paid",
     budget(cpu = 100000, read = 300000, written = 35000, memory = 32)
 )]
 pub fn journey(
@@ -193,7 +193,7 @@ pub fn journey(
 #[tool(
     access = "accounts",
     catalog = "web.analytics-sync-revenue",
-    example = "import my Stripe payments so revenue shows up in my reports",
+    prompt = "import my Stripe payments so revenue shows up in my reports",
     budget(written = 100000, memory = 32)
 )]
 pub fn sync_revenue() -> Result<Synced> {
@@ -208,7 +208,7 @@ pub fn sync_revenue() -> Result<Synced> {
 #[tool(
     access = "accounts",
     catalog = "web.analytics-connect-stripe",
-    example = "connect my granted Stripe key to my website analytics",
+    prompt = "connect my granted Stripe key to my website analytics",
     budget(written = 35000, memory = 32)
 )]
 pub fn connect_stripe(secret_id: String) -> Result<()> {

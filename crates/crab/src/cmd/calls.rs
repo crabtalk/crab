@@ -1,4 +1,4 @@
-//! `crab calls` — a service's calls over the last 7 days, newest first.
+//! `crab call ls` — a service's calls over the last 7 days, newest first.
 
 use crate::{format, runtime, terminal};
 use anyhow::Result;
