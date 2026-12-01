@@ -1212,6 +1212,7 @@ version = "0.1.13"
 dependencies = [
  "berm-abi",
  "berm-api",
+ "bytesize",
  "reqwest",
  "semver",
  "serde",

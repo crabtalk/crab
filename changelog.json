@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.1.13",
+    "date": "2026-12-02",
+    "summary": "Remix another account's service with its own README, tool text, skills, vars and schedules, set vars as plain values in crab.toml, and find crab's commands grouped under auth, call, budget, billing, org and storage.",
+    "new": [
+      "Remix another account's service with crab remix OWNER/NAME: it writes a folder holding crab.remix.toml, README.md and skills/, and crab remix in that folder fills a draft a person approves, or deploys with --yes and an API key; a remix runs the publisher's code with its own README, tool text, skills, var values, schedules and storage",
+      "Write {{service}} in a README and it reads as the address of the deployment serving it",
+      "crab inspect shows each var of a service, a remix's with its own values"
+    ],
+    "changed": [
+      "[image] remix = true lets others remix an image, in place of deploy; deploying another account's image as it is goes",
+      "A var is name = \"value\" in [vars]; a remix sets its own in crab.remix.toml, and a deployment holds no values of its own. crab var goes",
+      "Schedules live in crab.toml or crab.remix.toml; crab cron set and unset go",
+      "crab up is crab deploy; crab deploys and crab pull go",
+      "Commands group under auth, call, budget, billing, org and storage: crab auth login, logout and status; crab billing plans shows the plans and their rates; crab inspect --idl prints a service's IDL; crab storage export and crab storage ls NAME show a service's data and its callers. An org starts on Go",
+      "Tool examples are prompts, #[tool(prompt = …)]: a request a person sends their agent",
+      "A service's MCP server takes calls with no sign-in for its access = \"anonymous\" tools, and apps lose their anonymous flag",
+      "crab rm and crab secret rm ask no terminal confirmation; on Cloud the browser approval is the confirmation",
+      "crabtalk/docs takes one docs URL var, site, and its crawl kit's migrations collapse into one"
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.1.12",
     "date": "2026-11-29",
     "summary": "Ship Agent Skills with a service over MCP, hold WebSocket connections on socket tools, serve a docs site to agents, run a cron now or on a schedule of its owner's, and hold only the memory a waiting call has grown to.",
