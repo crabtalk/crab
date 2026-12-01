@@ -93,6 +93,17 @@ pub struct Service {
     pub vars: BTreeMap<String, String>,
 }
 
+/// What a README writes for the address of the deployment serving it, as
+/// `crab call {{service}} search`.
+pub const ADDRESS: &str = "{{service}}";
+
+impl Service {
+    /// Its README with each [`ADDRESS`] written as `address`.
+    pub fn addressed(&mut self, address: &str) {
+        self.readme = self.readme.replace(ADDRESS, address);
+    }
+}
+
 /// How a deployed service runs, for its owners: what [`Service`] leaves out.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Runtime {

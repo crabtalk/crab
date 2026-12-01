@@ -7,19 +7,19 @@ Serve a documentation site to agents: search its pages, read a page or one of it
 With Crab signed in, call it by its address:
 
 ```sh
-crab call owner/docs search '{"query":"custom domain"}'
+crab call {{service}} search '{"query":"custom domain"}'
 ```
 
-Replace `owner/docs` with its address. `search` answers up to ten sections, best first, each with its page URL, title, heading, the section's anchor and an excerpt. Then read the page, or only the section:
+`search` answers up to ten sections, best first, each with its page URL, title, heading, the section's anchor and an excerpt. Then read the page, or only the section:
 
 ```sh
-crab call owner/docs read '{"page":"/docs/guides/domains","section":"limits"}'
+crab call {{service}} read '{"page":"/docs/guides/domains","section":"limits"}'
 ```
 
 `read` with no `page` lists every page it holds. `grep` answers up to fifty lines that hold a text, ignoring case:
 
 ```sh
-crab call owner/docs grep '{"text":"crab domain add"}'
+crab call {{service}} grep '{"text":"crab domain add"}'
 ```
 
 All three read only and are free. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, with no sign-in since all three take anonymous calls (see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp)), or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).

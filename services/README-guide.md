@@ -5,7 +5,7 @@ A deployable service's README appears on crabtalk.ai and in MCP service resource
 ## What to include
 
 - Start with the outcome the service provides. Say whose provider account and state a call uses.
-- Show one useful `crab call owner/name tool '<JSON>'` example. Explain the address placeholder, required setup, side effects and what comes back. Check the tool name and input against the exported schema, including any `input`, `query` or `body` nesting. Do not invent output or execute paid or mutating calls to check an example.
+- Show one useful `crab call {{service}} tool '<JSON>'` example. `{{service}}` is written as the address of each deployment serving the README, on its page, over MCP and in `crab inspect`; explain required setup, side effects and what comes back. Check the tool name and input against the exported schema, including any `input`, `query` or `body` nesting. Do not invent output or execute paid or mutating calls to check an example.
 - Explain the choice between calling an accessible running deployment and deploying a private copy. A template listing is not necessarily callable. Mention MCP with a link to the shared connection guide.
 - Write for callers: what the service does and how to call it. A remix keeps this README until its owner edits it, so it carries no section on remixing or deploying a copy; the image page's Remix button covers that. Describe required credentials, variables, provider permissions and state ownership.
 - Keep behavior that changes how a person uses results: pagination, asynchronous job follow-up, partial failures, quotas, retry/idempotency rules and significant omissions. Use the service's actual boundaries, not a provider's whole feature list.

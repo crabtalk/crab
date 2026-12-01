@@ -44,7 +44,7 @@ async fn a_remix_serves_its_own_text_and_schedule_through_a_restart() -> Result<
     let tool = published.tools[0].name.clone();
     let skill = "---\nname: acme\ndescription: Read Acme's feed\n---\nAsk for today's items.\n";
     let text: Text = serde_json::from_value(json!({
-        "readme": "# Acme feed",
+        "readme": "# Acme feed\n\ncrab call {{service}} read",
         "tools": { &tool: { "prompts": ["What changed today?"] } },
         "skills": { "acme": { "SKILL.md": skill } },
     }))?;
@@ -58,7 +58,7 @@ async fn a_remix_serves_its_own_text_and_schedule_through_a_restart() -> Result<
         .await?;
     host.reopen().await?;
     let idl = host.host.idl("feed")?;
-    assert_eq!(idl.readme, "# Acme feed");
+    assert_eq!(idl.readme, "# Acme feed\n\ncrab call feed read");
     assert_eq!(idl.tools[0].prompts, ["What changed today?"]);
     assert_eq!(idl.tools[0].description, published.tools[0].description);
     assert!(idl.skills.iter().any(|entry| entry.name == "acme"));

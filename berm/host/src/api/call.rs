@@ -33,10 +33,16 @@ const MAX_PAGE: i64 = 1000;
 const NO_WEBHOOK_TOOL: &str = "E0014";
 
 impl<E: Env> Host<E> {
-    /// `service`'s IDL.
+    /// `service`'s IDL. An unscoped service's README is addressed by its
+    /// name; a scoped one's is left for whoever knows its owner's address.
     pub fn idl(&self, service: &str) -> Result<berm_api::Service, Denied> {
         let deployed = self.deployed(service)?;
-        Ok(deployed.idl(host::split(service).1))
+        let (scope, name) = host::split(service);
+        let mut idl = deployed.idl(name);
+        if scope.is_empty() {
+            idl.addressed(name);
+        }
+        Ok(idl)
     }
 
     /// The bytes of `service`'s skill `skill`'s file `path`.
