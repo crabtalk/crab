@@ -17,7 +17,7 @@ A refusal that names a code, as `Error: 402 [E0001]: …`, is explained by `crab
 | --- | --- |
 | `crab call ls <service>` | Its calls of the last 7 days, newest first: caller, outcome, duration, what each used and cost. `--tool`, `--outcome done\|failed\|denied\|refused` and `--limit` narrow them. Cloud only. |
 | `crab logs <service>` | What it emitted, oldest first. `--after <n>` prints those after a sequence number. See the local loop in `crab-build` for the host's own log. |
-| `crab inspect <service>` | Its README, tools and their arguments, and each var's declared value; to its owners, the value its deployment holds. |
+| `crab inspect <service>` | Its README, tools and their arguments, and each var's declared value; to its owners, a remix's own. |
 | `crab cron ls <service>` | Its cron tools with their expression and next run, then the wakes its code armed, soonest first. |
 | `crab cron run <service> <tool>` | Runs a cron tool now, as its schedule would, and prints how it ended. |
 | `crab usage <service>` | What it used each of the last 30 days, including sampled database allocation (\`—\` when no sample exists). With no service, Cloud account totals and plan usage. |
