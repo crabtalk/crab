@@ -4,7 +4,7 @@
 use crate::{cmd::dev, deployment, runtime};
 use anyhow::{Context, Result, bail, ensure};
 use berm_api::{
-    Image as ImageBytes, Manifest, ToolSpec, digest,
+    Image as ImageBytes, Manifest, digest,
     project::SKILLS,
     reference::Reference,
     remix::{Text, ToolText},
@@ -14,19 +14,19 @@ use bytesize::ByteSize;
 use clap::Args;
 use crabtalk_sdk::{
     client::Client,
-    services::service::{DeployRequest, Image, Overrides},
+    services::{
+        remix::{FILE, README},
+        service::{DeployRequest, Image, Overrides},
+    },
 };
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
-    fmt::Write as _,
     fs,
     path::{Component, Path, PathBuf},
 };
 
 /// The file a remix's folder holds its settings in.
-pub const FILE: &str = "crab.remix.toml";
-const README: &str = "README.md";
 
 #[derive(Args)]
 pub struct Remix {
@@ -108,7 +108,7 @@ impl Remix {
             None => image.name.clone(),
         };
         fs::create_dir_all(&dir)?;
-        fs::write(dir.join(FILE), template(&image, &name, &values))?;
+        fs::write(dir.join(FILE), image.remix_template(&name, &values))?;
         fs::write(dir.join(README), &image.manifest.readme)?;
         if !image.manifest.skills.is_empty() {
             let bytes = runtime::wait(cloud.download_image(
@@ -300,73 +300,6 @@ fn changed_skills(
         changed.insert(entry.name.clone(), files);
     }
     Ok(changed)
-}
-
-/// `crab.remix.toml` for a remix of `image` named `name`: its vars to set, and
-/// the image's settings and tool text commented out, each to uncomment and
-/// change.
-fn template(image: &Image, name: &str, values: &BTreeMap<String, String>) -> String {
-    let base = &image.manifest;
-    let quote = |text: &str| toml::Value::String(text.to_owned()).to_string();
-    let mut out = String::new();
-    let _ = writeln!(out, "[remix]");
-    let _ = writeln!(
-        out,
-        "base = {}",
-        quote(&format!("{}/{}:{}", image.owner, image.name, base.version))
-    );
-    let _ = writeln!(out, "name = {}", quote(name));
-    let _ = writeln!(out, "public = false");
-    if !base.deps.vars.is_empty() {
-        let _ = writeln!(out, "\n[vars]");
-        for (var, declared) in &base.deps.vars {
-            let required = declared.is_empty();
-            if required {
-                let _ = writeln!(out, "# Required: see {README}");
-            }
-            match values.get(var) {
-                Some(value) => {
-                    let _ = writeln!(out, "{var} = {}", quote(value));
-                }
-                None if required => {
-                    let _ = writeln!(out, "{var} = \"\"");
-                }
-                None => {
-                    let _ = writeln!(out, "# {var} = {}", quote(declared));
-                }
-            }
-        }
-    }
-    if base.keeps_database() {
-        let _ = writeln!(out, "\n# [storage]");
-        let _ = writeln!(
-            out,
-            "# size = {}",
-            quote(&ByteSize::b(base.database_size).to_string())
-        );
-    }
-    if !base.crons.is_empty() {
-        let _ = writeln!(out, "\n# [schedules]");
-        for (tool, cron) in &base.crons {
-            let _ = writeln!(out, "# {tool} = {}", quote(cron));
-        }
-    }
-    for tool in base.tools.iter().filter(|tool| tool.public) {
-        commented_tool(&mut out, tool, &quote);
-    }
-    out
-}
-
-fn commented_tool(out: &mut String, tool: &ToolSpec, quote: &dyn Fn(&str) -> String) {
-    let _ = writeln!(out, "\n# [tools.{}]", tool.name);
-    if let Some(title) = &tool.title {
-        let _ = writeln!(out, "# title = {}", quote(title));
-    }
-    let _ = writeln!(out, "# description = {}", quote(&tool.description));
-    if !tool.prompts.is_empty() {
-        let prompts: Vec<String> = tool.prompts.iter().map(|prompt| quote(prompt)).collect();
-        let _ = writeln!(out, "# prompts = [{}]", prompts.join(", "));
-    }
 }
 
 /// `address` at `version` in `local`'s store, downloaded from `cloud` when
