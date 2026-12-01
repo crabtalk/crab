@@ -111,9 +111,9 @@ pub fn ls(client: &Client, name: &str, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// Revoke `name`'s secret `secret`.
-pub fn rm(client: &Client, name: &str, secret: &str, yes: bool) -> Result<()> {
-    terminal::confirm(yes, &format!("revoke {name} {secret}"))?;
+/// Revoke `name`'s secret `secret`. On Cloud a CLI session's revocation
+/// waits for an owner to approve it in the browser.
+pub fn rm(client: &Client, name: &str, secret: &str) -> Result<()> {
     request::approved(client, runtime::wait(client.delete_secret(name, secret)))?;
     eprintln!("revoked {name} {secret}");
     Ok(())

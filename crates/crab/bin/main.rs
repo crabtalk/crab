@@ -721,7 +721,7 @@ fn run() -> Result<ExitCode> {
                 }
             }
         }
-        Command::Rm { names } => cmd::rm::run(&client()?, names, yes)?,
+        Command::Rm { names } => cmd::rm::run(&client()?, names)?,
         Command::Logs { name, after } => cmd::logs::run(&client()?, name, *after, json)?,
         Command::Usage {
             name: Some(name),
@@ -795,7 +795,7 @@ fn run() -> Result<ExitCode> {
         }
         Command::Secret(SecretCommand::Ls { name }) => cmd::secret::ls(&client()?, name, json)?,
         Command::Secret(SecretCommand::Rm { name, secret }) => {
-            cmd::secret::rm(&client()?, name, secret, yes)?
+            cmd::secret::rm(&client()?, name, secret)?
         }
         Command::Secret(SecretCommand::Fill { name, copies }) => {
             cmd::secret::fill(&client()?, name, copies)?
