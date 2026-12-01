@@ -45,12 +45,14 @@ fn overrides_preserve_omitted_settings_and_reject_internal_prices() {
         prices: BTreeMap::from([("echo".into(), 1000)]),
         text: None,
         schedules: None,
+        vars: None,
     };
     previous.extend(&Overrides {
         public: None,
         prices: BTreeMap::from([("echo".into(), 0)]),
         text: None,
         schedules: None,
+        vars: None,
     });
     let mut manifest:berm_api::Manifest=serde_json::from_value(json!({"abi_version":1,"public":true,"tools":[{"name":"echo","description":"Echo","public":true,"price":2000,"parameters":{}},{"name":"hidden","description":"Hidden","public":false,"parameters":{}}]})).unwrap();
     previous.apply(&mut manifest).unwrap();
@@ -131,7 +133,7 @@ async fn a_remix_folder_deploys_only_what_it_changes() {
     let captured = requests.clone();
     let manifest = json!({"abi_version":1,"version":"1.2.3","remix":true,"readme":"# Weather",
         "crons":{"refresh":"0 0 * * *"},
-        "deps":{"vars":{"city":{"description":"The city"},"units":{"value":"metric"}}},
+        "deps":{"vars":{"city":"","units":"metric"}},
         "tools":[{"name":"forecast","title":"Forecast","description":"Tomorrow's weather","public":true,"prompts":["will it rain"],"parameters":{}}]});
     let app=Router::new().fallback(move|method:Method,uri:Uri,bytes:Bytes|{let captured=captured.clone();let manifest=manifest.clone();async move{
         let body=serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);

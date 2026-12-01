@@ -305,7 +305,7 @@ impl TestHost {
             .await
     }
 
-    /// [`TestHost::deploy`], its deployment holding each of `vars`.
+    /// [`TestHost::deploy`] as a remix setting each of `vars`.
     pub async fn deploy_with_vars(
         &self,
         service: &str,

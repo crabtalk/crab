@@ -1,5 +1,5 @@
 [vars]
-site = { value = "", description = "The docs' URL, such as https://docs.example.com/docs/; pages outside its path are skipped" }
+site = "https://crabtalk.ai/docs/"
 
 [storage]
 migrations = "migrations"

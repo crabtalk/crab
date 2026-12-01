@@ -154,8 +154,8 @@ pub fn show(
             }
         }
         None => {
-            for (name, var) in &service.vars {
-                println!("  var     {name} = {:?}", var.value);
+            for (name, value) in &service.vars {
+                println!("  var     {name} = {value:?}");
             }
         }
     }

@@ -6,7 +6,7 @@ use crate::{
     env::{Env, Images},
     host::{self, Host},
     record::{calls, logs, meter, records, usage},
-    state::{service, vars},
+    state::service,
     wake::table,
 };
 use axum::http::StatusCode;
@@ -147,11 +147,14 @@ impl<E: Env> Host<E> {
         })
     }
 
-    /// Each var of `service`'s `[vars]`, with the value it holds.
+    /// Each var of `service`'s `[vars]`, with the value its remix sets.
     pub async fn vars(&self, service: &str) -> Result<Vec<Setting>, Denied> {
         let deployed = self.deployed(service)?;
         let (scope, name) = host::split(service);
-        let mut held = vars::list(&self.store, scope, name).await?;
+        let mut set = service::row(&self.store, scope, name)
+            .await?
+            .map(|row| row.vars)
+            .unwrap_or_default();
         Ok(deployed
             .manifest
             .deps
@@ -159,9 +162,8 @@ impl<E: Env> Host<E> {
             .iter()
             .map(|(var, declared)| Setting {
                 name: var.clone(),
-                description: declared.description.clone(),
-                declared: declared.value.clone(),
-                value: held.remove(var),
+                declared: declared.clone(),
+                value: set.remove(var),
             })
             .collect())
     }

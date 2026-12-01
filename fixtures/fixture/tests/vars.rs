@@ -1,5 +1,5 @@
-//! A service's vars: each deployed copy holds its own value of each, read
-//! through `berm.var`, its image's value until its deployment holds one.
+//! A service's vars, read through `berm.var`: its image's value, or a remix's
+//! own.
 
 use anyhow::Result;
 use berm_api::{
@@ -21,11 +21,11 @@ fn done(text: &str) -> Output {
 }
 
 #[tokio::test]
-async fn a_var_reads_its_image_value_until_its_deployment_holds_one() -> Result<()> {
+async fn a_var_reads_its_image_value_unless_a_remix_sets_one() -> Result<()> {
     let host = common::deployed(&["acct/fixture", "other/fixture"]).await?;
     assert_eq!(greeted(&host, "acct/fixture").await?, done("hello"));
     let idl = host.host.idl("acct/fixture")?;
-    assert_eq!(idl.vars["greeting"].description, "What greet answers");
+    assert_eq!(idl.vars["greeting"], "hello");
 
     let image = fixture::image("berm-fixture")?;
     host.deploy_with_vars("acct/fixture", &image, &[("greeting", "hi")])
@@ -68,7 +68,7 @@ async fn a_var_the_manifest_does_not_declare_is_refused() -> Result<()> {
 }
 
 #[tokio::test]
-async fn a_deploy_sets_the_vars_it_names_and_keeps_the_rest() -> Result<()> {
+async fn a_remix_deploy_replaces_its_vars_whole() -> Result<()> {
     let host = TestHost::open(0).await?;
     let image = fixture::image("berm-fixture")?;
     host.deploy("acct/fixture", &image).await?;
@@ -96,7 +96,7 @@ async fn a_deploy_sets_the_vars_it_names_and_keeps_the_rest() -> Result<()> {
     host.host
         .deploy("acct/fixture", redeploy(BTreeMap::new()), None)
         .await?;
-    assert_eq!(greeted(&host, "acct/fixture").await?, done("hey"));
+    assert_eq!(greeted(&host, "acct/fixture").await?, done("hello"));
 
     let undeclared = BTreeMap::from([("missing".to_owned(), "x".to_owned())]);
     let refused = host

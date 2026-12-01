@@ -12,7 +12,7 @@ pub use credential::{Credential, CredentialSecret};
 pub use http::{Http, Reach};
 pub use image::Image;
 pub use manifest::{
-    Database, Deps, EventSpec, Kit, Manifest, Migration, Sequence, ServiceRecord, ToolRecord, Var,
+    Database, Deps, EventSpec, Kit, Manifest, Migration, Sequence, ServiceRecord, ToolRecord,
 };
 
 pub mod address;
@@ -88,9 +88,9 @@ pub struct Service {
     pub tools: Vec<ToolSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workflows: Vec<workflow::config::Public>,
-    /// The settings each deployed copy holds its own value of, by name.
+    /// Each var's value its image declares, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub vars: BTreeMap<String, Var>,
+    pub vars: BTreeMap<String, String>,
 }
 
 /// How a deployed service runs, for its owners: what [`Service`] leaves out.
@@ -179,10 +179,9 @@ pub struct ToolTerms {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Setting {
     pub name: String,
-    pub description: String,
     /// The value its image declares.
     pub declared: String,
-    /// What this deployment holds; `None` reads `declared`.
+    /// A remix's value in place of `declared`.
     pub value: Option<String>,
 }
 

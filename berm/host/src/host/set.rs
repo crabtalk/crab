@@ -106,7 +106,7 @@ impl<E: Env> Host<E> {
                     check_secrets: false,
                     project: row.project,
                     exempt: Vec::new(),
-                    vars: Default::default(),
+                    vars: row.vars,
                     text: row.text,
                     schedules: row.schedules,
                 });

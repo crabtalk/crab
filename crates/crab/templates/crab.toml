@@ -12,10 +12,9 @@
 # [http]
 # fetch = ["example.com"]
 
-# Settings each deployed copy holds its own value of, read through
-# `berm_lang::var`.
+# Settings read through `berm_lang::var`; an empty one is for a remix to set.
 # [vars]
-# keywords = { value = "rust, wasm", description = "Words to watch" }
+# keywords = "rust, wasm"
 
 # Storage reservation.
 [storage]

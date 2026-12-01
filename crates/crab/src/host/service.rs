@@ -51,7 +51,7 @@ impl Node {
             check_secrets: true,
             project: deploy.project,
             exempt: Vec::new(),
-            vars: deploy.vars,
+            vars: deploy.overrides.vars.unwrap_or_default(),
             text: deploy.overrides.text,
             schedules: deploy.overrides.schedules.unwrap_or_default(),
         })

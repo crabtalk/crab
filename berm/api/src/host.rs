@@ -136,9 +136,8 @@ pub struct Deploy {
     /// Service caller addresses excluded from compatibility checks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exempt: Vec<String>,
-    /// The value this copy holds for each var it names, as
-    /// [`Deps::settable`](crate::Deps::settable) holds it; a var it leaves
-    /// out keeps its value.
+    /// A remix's value for each var it sets, in place of its image's, as
+    /// [`Deps::settable`](crate::Deps::settable) holds it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vars: BTreeMap<String, String>,
     /// A remix's text in place of its image's; absent, the image's own.

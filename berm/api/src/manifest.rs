@@ -241,40 +241,24 @@ pub struct Deps {
     /// secret is in one credential at most.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub credentials: BTreeMap<String, Credential>,
-    /// Settings each deployed copy holds its own value of, read through
-    /// `berm.var`, by name.
+    /// Each var's value, read through `berm.var`, by name; an empty one a
+    /// remix must set.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub vars: BTreeMap<String, Var>,
-}
-
-/// One var of `[vars]` in a service's `crab.toml`.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Var {
-    /// What `berm.var` answers unless the deployment sets its own; empty, a
-    /// remix must set one.
-    #[serde(default)]
-    pub value: String,
-    /// What the deployer sets it to, shown where they set it.
-    #[serde(default)]
-    pub description: String,
-}
-
-impl Var {
-    /// The most vars one service declares.
-    pub const MAX: usize = 32;
-    /// The most bytes a value or a default holds.
-    pub const BYTES: usize = 4096;
-
-    /// Whether `name` names a var: 1 to 64 ASCII letters, digits and `_`.
-    pub fn name(name: &str) -> bool {
-        (1..=64).contains(&name.len())
-            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    }
+    pub vars: BTreeMap<String, String>,
 }
 
 impl Deps {
+    /// The most vars one service declares.
+    pub const VARS: usize = 32;
+    /// The most bytes a var's value holds.
+    pub const VAR_BYTES: usize = 4096;
+
+    /// Whether `name` names a var: 1 to 64 ASCII letters, digits and `_`.
+    pub fn var_name(name: &str) -> bool {
+        (1..=64).contains(&name.len())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }
+
     pub fn check_secret_declarations(&self) -> Result<()> {
         if self
             .secrets
@@ -334,19 +318,28 @@ impl Deps {
     }
 
     /// Refuse setting `var` to `value`: a var `[vars]` does not declare, or
-    /// a value past [`Var::BYTES`].
+    /// a value past [`Deps::VAR_BYTES`].
     pub fn settable(&self, var: &str, value: &str) -> Result<()> {
         if !self.vars.contains_key(var) {
             bail!("{var} is not declared in [vars]");
         }
-        if value.len() > Var::BYTES {
+        if value.len() > Self::VAR_BYTES {
             bail!(
                 "a var holds at most {} bytes, and {var}'s value is {}",
-                Var::BYTES,
+                Self::VAR_BYTES,
                 value.len()
             );
         }
         Ok(())
+    }
+
+    /// The vars left empty, which a remix must set.
+    pub fn unset_vars(&self) -> Vec<&str> {
+        self.vars
+            .iter()
+            .filter(|(_, value)| value.is_empty())
+            .map(|(name, _)| name.as_str())
+            .collect()
     }
 
     pub fn is_empty(&self) -> bool {

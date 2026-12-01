@@ -7,8 +7,8 @@ use crate::{
 };
 use alloc::string::String;
 
-/// The value this deployed copy holds for `name`, or the var's default when
-/// it holds none. Refused for a var `[vars]` does not declare.
+/// The value `crab.toml` gives `name`, or a remix's own. Refused for a var
+/// `[vars]` does not declare.
 ///
 /// ```ignore
 /// let keywords = berm_lang::var("keywords")?;

@@ -30,10 +30,9 @@ Host calls are discovered from the linked Wasm imports. Set allowed outbound des
 [schedules]
 tick = "*/5 * * * *"
 
-# Settings each deployed copy holds its own value of, read through
-# `berm_lang::var`.
+# Settings read through `berm_lang::var`; an empty one is for a remix to set.
 [vars]
-keywords = { value = "rust, wasm", description = "Words to watch" }
+keywords = "rust, wasm"
 
 # What the service's database may hold: 1GiB when unset, from 64KiB to 10GiB.
 [storage]
@@ -59,7 +58,7 @@ Declare caller storage with `[storage.caller]` and its migration directory. Serv
 
 The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; a remix may set its own in `crab.remix.toml`. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab deploy` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
 
-`berm_lang::var("keywords")` answers the var's `value`, or the one a remix's deployment holds; a var `[vars]` does not declare is refused. A var with an empty `value` is one a remix must set. A service declares at most 32, each name letters, digits and `_`, each value at most 4096 bytes. `crab inspect NAME` shows each var's declared value and, to the service's owners, the value its deployment holds. A deploy's request sets the values it names and keeps the rest; a deploy whose `[vars]` drops a var drops its value. Linked libraries do not contribute variable declarations; declare the settings your deployment needs itself.
+`berm_lang::var("keywords")` answers the value in `crab.toml`, or a remix's own from its `crab.remix.toml`; a var `[vars]` does not declare is refused. An empty value is one a remix must set; the README says what each var is for. A service declares at most 32, each name letters, digits and `_`, each value at most 4096 bytes. `crab inspect NAME` shows each var's declared value and, to the service's owners, a remix's own. Linked libraries do not contribute variable declarations; declare the settings your deployment needs itself.
 
 ## Developing
 

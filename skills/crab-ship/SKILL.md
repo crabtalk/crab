@@ -59,4 +59,4 @@ Keep secret values out of chat and tool output. Read provisioning status by name
 
 ## Vars
 
-A var's value is written in `crab.toml` as `[vars] name = { value = "…", description = "…" }` and changes with the next `crab deploy`; a remix sets its own in `crab.remix.toml`. `crab inspect <service>` shows what each holds.
+A var's value is written in `crab.toml` as `[vars] name = "…"` and changes with the next `crab deploy`; an empty one is for a remix to set, in its `crab.remix.toml`, and the README says what each var is for. `crab inspect <service>` shows what each holds.

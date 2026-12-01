@@ -53,11 +53,6 @@ pub struct DeployRequest {
     /// another project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
-    /// The value its copy holds for each var it names, by name; a var it
-    /// leaves out keeps its value. Refused when one names a var its `[vars]`
-    /// does not declare, or a value past 4096 bytes.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub vars: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,6 +98,11 @@ pub struct Overrides {
     /// replaces the whole of the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedules: Option<BTreeMap<String, String>>,
+    /// A remix's value for each var, by name; sent, it replaces the whole of
+    /// the one before. Refused when one names a var its image does not
+    /// declare, or a value past 4096 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vars: Option<BTreeMap<String, String>>,
 }
 
 impl Overrides {
@@ -111,6 +111,7 @@ impl Overrides {
             && self.prices.is_empty()
             && self.text.is_none()
             && self.schedules.is_none()
+            && self.vars.is_none()
     }
 
     pub fn apply(&self, manifest: &mut berm_api::Manifest) -> Result<(), String> {
@@ -128,6 +129,13 @@ impl Overrides {
                 .ok_or_else(|| format!("{tool}: the image has no such cron tool"))?;
             scheduled.clone_from(cron);
         }
+        for (var, value) in self.vars.iter().flatten() {
+            manifest
+                .deps
+                .settable(var, value)
+                .map_err(|error| format!("{error:#}"))?;
+            manifest.deps.vars.insert(var.clone(), value.clone());
+        }
         Ok(())
     }
 
@@ -141,6 +149,9 @@ impl Overrides {
         }
         if other.schedules.is_some() {
             self.schedules = other.schedules.clone();
+        }
+        if other.vars.is_some() {
+            self.vars = other.vars.clone();
         }
     }
 
