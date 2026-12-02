@@ -82,6 +82,9 @@ impl Denied {
 
     pub(crate) const SERVICE_CALLERS: &'static str = "E0049";
 
+    /// An owner-only tool called by anyone but its deployment's owner.
+    pub(crate) const OWNER: &'static str = "E0117";
+
     pub(crate) const PAUSED: &'static str = "E0018";
 
     /// A socket tool reached by a call, or a connection opened on a tool that

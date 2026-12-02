@@ -99,6 +99,12 @@ impl Caller {
     pub fn anonymous(&self) -> bool {
         self.app.is_some() && self.user.is_none()
     }
+
+    /// Whether it calls as the account owning a service in `scope`, not
+    /// through an app. In the empty scope, a local host's, any account does.
+    pub fn owns(&self, scope: &str) -> bool {
+        self.app.is_none() && (scope.is_empty() || self.account() == scope)
+    }
 }
 
 /// An end user, as an app's identity provider named them.

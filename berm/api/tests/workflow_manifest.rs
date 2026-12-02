@@ -24,6 +24,13 @@ fn workflow_configuration_round_trips_and_defaults_retention() {
         Manifest::from_str(&encoded).unwrap().workflows,
         manifest.workflows
     );
+    assert!(
+        serde_json::from_value::<Config>(
+            json!({"access":"owner","max_cost":1000,"checkpoint_bytes":4096})
+        )
+        .is_err(),
+        "a workflow takes no owner access"
+    );
 }
 
 #[test]

@@ -39,7 +39,7 @@ impl Mcp {
             return None;
         }
         let mut service = self.node.host.idl(name).ok()?;
-        service.tools.retain(|tool| tool.callable_by(caller));
+        service.tools.retain(|tool| tool.callable_by(caller, ""));
         service.workflows.retain(|spec| {
             self.node
                 .host
@@ -68,7 +68,7 @@ impl Mcp {
                 let tools: Vec<_> = manifest
                     .tools
                     .iter()
-                    .filter(|tool| tool.callable_by(caller))
+                    .filter(|tool| tool.callable_by(caller, ""))
                     .collect();
                 let score = 3 * count(&deployed.name)
                     + 2 * count(&manifest.description)

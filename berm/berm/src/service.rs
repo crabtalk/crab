@@ -311,10 +311,9 @@ impl Service {
     /// Whether `tool` takes calls from other services, as its manifest's
     /// `callers` says.
     pub fn reached_by_services(&self, tool: &str) -> bool {
-        self.manifest
-            .tools
-            .iter()
-            .any(|spec| spec.name == tool && spec.callers != Some(Callers::Accounts))
+        self.manifest.tools.iter().any(|spec| {
+            spec.name == tool && !matches!(spec.callers, Some(Callers::Accounts | Callers::Owner))
+        })
     }
 
     /// Whether `tool` takes a call from outside with no caller.

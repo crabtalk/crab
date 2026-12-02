@@ -250,7 +250,7 @@ fn tools<'a>(
         .map(|tool| {
             let access = match tool.access() {
                 None => "internal".to_owned(),
-                Some(access @ (Access::Accounts | Access::Services)) => {
+                Some(access @ (Access::Accounts | Access::Services | Access::Owner)) => {
                     format!("restricted: {access}")
                 }
                 Some(access) => access.to_string(),

@@ -198,6 +198,9 @@ enum Command {
     Org(OrgCommand),
     /// What an error code means and what to do about it, as `E0001`.
     Explain { code: String },
+    /// Tell CrabTalk about a problem or what is missing, with no sign-in;
+    /// nothing about you is sent.
+    Feedback { text: String },
     /// Name the hosts `crab` talks to, and pick one.
     #[command(subcommand)]
     Context(ContextCommand),
@@ -937,6 +940,7 @@ fn run() -> Result<ExitCode> {
             }
         }
         Command::Explain { code } => cmd::explain::run(&client()?, code, json)?,
+        Command::Feedback { text } => cmd::feedback::run(text)?,
         Command::Update => cmd::update::run(yes)?,
         Command::Call {
             command:

@@ -450,18 +450,20 @@ impl ToolSpec {
             (true, false, None) => Some(Access::Public),
             (true, false, Some(Callers::Accounts)) => Some(Access::Accounts),
             (true, false, Some(Callers::Services)) => Some(Access::Services),
+            (true, false, Some(Callers::Owner)) => Some(Access::Owner),
         }
     }
 
-    /// Access for an outside caller; excludes service-to-service calls. A
-    /// socket tool takes no calls.
-    pub fn callable_by(&self, caller: Option<&host::Caller>) -> bool {
+    /// Access for an outside caller of a service in `scope`; excludes
+    /// service-to-service calls. A socket tool takes no calls.
+    pub fn callable_by(&self, caller: Option<&host::Caller>, scope: &str) -> bool {
         if self.socket {
             return false;
         }
         match self.access() {
             Some(Access::Anonymous) => true,
             Some(Access::Public | Access::Accounts) => !caller.is_none_or(host::Caller::anonymous),
+            Some(Access::Owner) => caller.is_some_and(|caller| caller.owns(scope)),
             _ => false,
         }
     }
@@ -473,6 +475,7 @@ impl ToolSpec {
         self.callers = match access {
             Some(Access::Accounts) => Some(Callers::Accounts),
             Some(Access::Services) => Some(Callers::Services),
+            Some(Access::Owner) => Some(Callers::Owner),
             _ => None,
         };
     }
@@ -493,6 +496,9 @@ pub enum Access {
     Accounts,
     /// Services reaching it through `berm.call` alone.
     Services,
+    /// The account owning the deployment, calling as itself: not through an
+    /// app, and no other service.
+    Owner,
 }
 
 impl Access {
@@ -500,11 +506,16 @@ impl Access {
         self == previous
             || self == Self::Anonymous
             || (self == Self::Public
-                && matches!(previous, Self::Public | Self::Accounts | Self::Services))
+                && matches!(
+                    previous,
+                    Self::Public | Self::Accounts | Self::Services | Self::Owner
+                ))
+            || (self == Self::Accounts && previous == Self::Owner)
     }
 }
 
-/// `public`, `anonymous`, `accounts` or `services`, as `crab.toml` spells it.
+/// `public`, `anonymous`, `accounts`, `services` or `owner`, as `crab.toml`
+/// spells it.
 impl std::fmt::Display for Access {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
@@ -513,6 +524,7 @@ impl std::fmt::Display for Access {
             Self::Anonymous => "anonymous",
             Self::Accounts => "accounts",
             Self::Services => "services",
+            Self::Owner => "owner",
         })
     }
 }
@@ -525,6 +537,8 @@ pub enum Callers {
     Services,
     /// Callers from outside, as the host authenticates them.
     Accounts,
+    /// The account owning the deployment, as [`host::Caller::owns`] reads it.
+    Owner,
 }
 
 /// What running a tool produced.

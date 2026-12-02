@@ -50,7 +50,7 @@ logo = "https://example.com/logo.svg"
 
 A service carries the [Agent Skills](https://agentskills.io/specification) in `skills/` beside its `crab.toml`, or in the directory `[image] skills` names. Each subdirectory is one skill: a `SKILL.md` whose YAML frontmatter has `name`, equal to the directory's name, and `description`, plus any other files. Entries whose names start with `.` are left out. The build embeds every file in the image and refuses a skill of more than 512 files or 16 MiB. Linked libraries do not contribute skills. `crab inspect` lists a service's skills; the local host's MCP names each in `inspect` and serves its files at `crab://NAME/skills/SKILL/PATH`.
 
-Tools declare access, price, catalog and `budget(...)` on `#[tool]`. Access defaults to `"public"`; `"anonymous"`, `"accounts"`, `"services"` and `"internal"` select other callers. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
+Tools declare access, price, catalog and `budget(...)` on `#[tool]`. Access defaults to `"public"`; `"anonymous"`, `"accounts"`, `"services"`, `"owner"` and `"internal"` select other callers. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
 
 The build embeds `[storage] size` as the image's default reservation. New deployments use it when no size is supplied; redeployments keep their existing reservation unless explicitly resized. The default is 1 GiB for shared storage and zero for a service using caller storage alone.
 
@@ -116,6 +116,7 @@ crab billing verify
 crab billing plan go --for "Go, to run the crawler past Free"
 crab request WDJB-MJHT --wait
 crab explain E0001             # what an error's code means and what to do about it
+crab feedback "the guide skips setting the var"   # tell CrabTalk, with no sign-in and nothing about you sent
 crab billing portal            # opens Stripe's portal in the browser
 crab key create ci --days 90
 crab app ls

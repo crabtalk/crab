@@ -1085,6 +1085,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "crab-feedback"
+version = "0.1.13"
+dependencies = [
+ "anyhow",
+ "axum",
+ "berm-api",
+ "berm-build",
+ "berm-host",
+ "berm-lang",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "crab-html"
 version = "0.1.13"
 

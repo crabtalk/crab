@@ -13,6 +13,7 @@ pub mod domain;
 pub mod earnings;
 pub mod explain;
 pub mod export;
+pub mod feedback;
 pub mod inspect;
 pub mod key;
 pub mod login;

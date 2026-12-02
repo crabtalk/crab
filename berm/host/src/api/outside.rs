@@ -14,7 +14,7 @@ use berm::{
     tape::{Recorder, Taping},
 };
 use berm_api::{
-    Output,
+    Callers, Output,
     host::{self as wire, Busy, Caller, Kind, Outcome, Source},
     workflow::run::Failure,
 };
@@ -193,6 +193,17 @@ impl<E: Env> Host<E> {
                 StatusCode::UNAUTHORIZED,
                 format!("{tool} takes no anonymous calls; call it as a caller"),
             )));
+        }
+        if spec.callers == Some(Callers::Owner)
+            && !caller.is_some_and(|caller| caller.owns(host::split(service).0))
+        {
+            return Err(refused(
+                deny(
+                    StatusCode::FORBIDDEN,
+                    format!("{tool} answers its deployment's owner alone"),
+                )
+                .explained(Denied::OWNER),
+            ));
         }
         Ok(())
     }
