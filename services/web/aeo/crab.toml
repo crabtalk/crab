@@ -1,12 +1,22 @@
 [vars]
 # The Search Console property the Search Console tools read.
 property = "sc-domain:crabtalk.ai"
+# Searches whose monthly volume the volumes tool reports, one a line.
+queries = """
+host stateful mcp server
+how to charge for mcp tool calls
+docs mcp server
+cron jobs for mcp server
+"""
 
 [storage]
 migrations = "migrations"
 
 [storage.caller]
 migrations = "caller"
+
+[schedules]
+refresh = "0 6 * * *"
 
 [image]
 name = "crabtalk/aeo"

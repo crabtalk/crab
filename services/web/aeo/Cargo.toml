@@ -14,10 +14,11 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["tools"]
-tools = ["dep:search-console", "dep:sitemap"]
+tools = ["dep:dataforseo", "dep:search-console", "dep:sitemap"]
 
 [dependencies]
 berm-lang.workspace = true
+dataforseo = { workspace = true, optional = true }
 sitemap = { workspace = true, optional = true }
 scraper.workspace = true
 search-console = { workspace = true, optional = true }

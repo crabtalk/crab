@@ -17,3 +17,5 @@ pub mod social;
 pub mod structured;
 #[cfg(feature = "tools")]
 pub mod tools;
+#[cfg(feature = "tools")]
+mod volumes;

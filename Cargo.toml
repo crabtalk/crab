@@ -47,6 +47,7 @@ auth = { package = "crabkit-auth", path = "services/kits/auth", version = "0.1.1
 crawl = { package = "crabkit-crawl", path = "services/kits/crawl", version = "0.1.13" }
 github = { package = "crabkit-github", path = "services/kits/github", version = "0.1.13" }
 webpage = { package = "crabkit-webpage", path = "services/kits/webpage", version = "0.1.13" }
+dataforseo = { package = "crabkit-dataforseo", path = "services/kits/dataforseo", version = "0.1.13" }
 lake = { package = "crabkit-lake", path = "services/kits/lake", version = "0.1.13" }
 neon = { package = "crabkit-neon", path = "services/kits/neon", version = "0.1.13" }
 search-console = { package = "crabkit-search-console", path = "services/kits/search-console", version = "0.1.13" }
