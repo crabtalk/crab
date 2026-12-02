@@ -16,7 +16,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use berm_api::{
-    Budget, Callers, Manifest, Output, Runtime, digest, host,
+    Budget, Callers, Manifest, Output, Runtime, ToolSpec, digest, host,
     workflow::{
         graph::Target,
         run::{Binding, Failure},
@@ -334,6 +334,11 @@ impl Service {
             .any(|spec| spec.name == tool && spec.callers != Some(Callers::Services))
     }
 
+    /// Whether `tool` is in its IDL; the tools that are not are its runtime's.
+    fn listed(&self, tool: &ToolSpec) -> bool {
+        tool.public || self.manifest.remix
+    }
+
     /// Its IDL, deployed as `name`: the JSON a host serves for it.
     pub fn idl(&self, name: &str) -> berm_api::Service {
         let Manifest {
@@ -373,7 +378,7 @@ impl Service {
             digest: self.digest.clone(),
             tools: tools
                 .iter()
-                .filter(|tool| tool.public || self.manifest.remix)
+                .filter(|tool| self.listed(tool))
                 .cloned()
                 .collect(),
             workflows: workflows.iter().filter_map(|spec| spec.public()).collect(),
@@ -393,7 +398,7 @@ impl Service {
                 .manifest
                 .tools
                 .iter()
-                .filter(|tool| !tool.public)
+                .filter(|tool| !self.listed(tool))
                 .cloned()
                 .collect(),
             workflows: self.manifest.workflows.clone(),

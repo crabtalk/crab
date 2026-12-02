@@ -106,3 +106,14 @@ async fn a_remix_serves_its_own_text_and_schedule_through_a_restart() -> Result<
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_remixable_image_lists_each_tool_once_between_its_idl_and_runtime() -> Result<()> {
+    let host = TestHost::open(NOW).await?;
+    host.deploy("docs", &fixture::image("crab-docs")?).await?;
+    let idl = host.host.idl("docs")?;
+    let runtime = host.host.runtime("docs").await?;
+    assert!(idl.tools.iter().any(|spec| spec.name == "crawl"));
+    assert!(runtime.tools.is_empty());
+    Ok(())
+}
