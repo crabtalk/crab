@@ -218,3 +218,33 @@ fn every_explicit_metadata_field_counts_as_an_override_even_at_its_default() {
         .is_err()
     );
 }
+#[test]
+fn google_credentials_hold_one_secret_and_reach_only_googleapis() {
+    const GOOGLE: &str = r#"
+[credentials.search_console]
+title = "Google Search Console"
+hosts = ["searchconsole.googleapis.com"]
+google = ["https://www.googleapis.com/auth/webmasters.readonly"]
+"#;
+    let deps = read(GOOGLE).unwrap().deps();
+    assert_eq!(deps.secrets, ["SEARCH_CONSOLE"]);
+    assert_eq!(
+        deps.google_secret("searchconsole.googleapis.com"),
+        Some("SEARCH_CONSOLE")
+    );
+    assert_eq!(deps.google_secret("api.example.com"), None);
+    for refused in [
+        GOOGLE.replace("searchconsole.googleapis.com", "api.example.com"),
+        GOOGLE.replace(
+            "https://www.googleapis.com/auth/webmasters.readonly",
+            "email",
+        ),
+        GOOGLE.replace("google = [", "secrets = [{ name = \"TOKEN\" }]\ngoogle = ["),
+        GOOGLE.replace("google = [", "guide = \"Connect.\"\ngoogle = ["),
+        format!(
+            "{GOOGLE}\n[credentials.other]\ntitle = \"Other\"\nhosts = [\"api.example.com\"]\nsecrets = [{{ name = \"SEARCH_CONSOLE\" }}]"
+        ),
+    ] {
+        assert!(read(&refused).is_err(), "{refused}");
+    }
+}

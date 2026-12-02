@@ -1,5 +1,6 @@
 //! A Google Search Console property's search performance, index status and
-//! sitemaps, read with the OAuth refresh token in the service's secrets.
+//! sitemaps, read through the `search_console` Google credential: the host
+//! authorizes each request with its access token.
 #![no_std]
 
 extern crate alloc;
@@ -13,8 +14,6 @@ use berm_lang::{
 
 const API: &str = "https://searchconsole.googleapis.com";
 const PROVIDER: &str = "Search Console";
-/// A refresh grant; the host fills in the secrets.
-const REFRESH: &str = "grant_type=refresh_token&refresh_token={secret:SEARCH_CONSOLE_REFRESH_TOKEN}&client_id={secret:SEARCH_CONSOLE_CLIENT_ID}&client_secret={secret:SEARCH_CONSOLE_CLIENT_SECRET}";
 
 /// A Search Console property: `sc-domain:example.com` for a domain property,
 /// or a URL-prefix property's URL, `https://example.com/`.
@@ -317,16 +316,12 @@ impl Property {
             .collect())
     }
 
-    /// One Search Console API call, with an access token the refresh grant
-    /// gets first.
     fn call<T: DeserializeOwned>(
         &self,
         method: &str,
         url: &str,
         body: Option<&Value>,
     ) -> Result<T> {
-        let access = http::token("Google", "https://oauth2.googleapis.com/token", REFRESH)?;
-        let authorization = format!("Bearer {access}");
         let body = body
             .map(serde_json::to_vec)
             .transpose()?
@@ -334,7 +329,6 @@ impl Property {
         http::Client {
             name: PROVIDER,
             headers: &[
-                ("Authorization", &authorization),
                 ("Accept", "application/json"),
                 ("Content-Type", "application/json"),
             ],

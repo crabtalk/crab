@@ -277,6 +277,43 @@ async fn literal_bodies_skip_substitution_and_optional_headers_can_be_omitted() 
 }
 
 #[tokio::test]
+async fn a_google_credentials_hosts_get_its_token_unless_the_request_authorizes_itself()
+-> Result<()> {
+    let host = TestHost::open(0).await?;
+    let service = "publisher/relay";
+    host.deploy(service, &fixture::image("berm-fixture")?)
+        .await?;
+    let url = "https://fixture.googleapis.com/v1";
+    host.arrange("GET", url, 200, "ok");
+    let probe = |header: Option<&str>| json!({"urls":[url], "header":header});
+    host.call_json(service, "http_batch_probe", probe(None))
+        .await?;
+    host.grant(service, "GOOGLE", "fixture.googleapis.com", "ya29.fixture");
+    host.call_json(service, "http_batch_probe", probe(None))
+        .await?;
+    host.call_json(
+        service,
+        "http_batch_probe",
+        probe(Some("authorization: Bearer own")),
+    )
+    .await?;
+    let sent: Vec<_> = host
+        .fetched()
+        .iter()
+        .map(|request| request.headers.clone())
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            vec![],
+            vec![("Authorization".to_owned(), "Bearer ya29.fixture".to_owned())],
+            vec![("authorization".to_owned(), "Bearer own".to_owned())],
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn resource_owner_metadata_requires_the_destination_grant_and_calling_account() -> Result<()>
 {
     let host = TestHost::open(0).await?;

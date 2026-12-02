@@ -156,20 +156,13 @@ impl Project {
                 path.display()
             );
         }
-        let mut seen: Vec<&str> = Vec::new();
-        for secret in project
-            .credentials
-            .values()
-            .flat_map(|c| c.secrets.iter().flatten())
+        let secrets = project.deps().secrets;
+        if let Some((_, name)) = secrets
+            .iter()
+            .enumerate()
+            .find(|(at, name)| secrets[..*at].contains(name))
         {
-            if seen.contains(&secret.name.as_str()) {
-                bail!(
-                    "{} declares the secret {} twice",
-                    path.display(),
-                    secret.name
-                );
-            }
-            seen.push(&secret.name);
+            bail!("{} declares the secret {name} twice", path.display());
         }
         if project.vars.len() > Deps::VARS {
             bail!(
@@ -208,6 +201,8 @@ impl Project {
             }
             if let Err(why) =
                 crate::Credential::check_hosts(credential.hosts.as_deref().unwrap_or_default())
+                    .and_then(|()| credential.check_google())
+                    .and_then(|()| credential.credential(id).check_google())
             {
                 bail!("{}: credentials.{id}: {why}", path.display());
             }
@@ -266,7 +261,7 @@ impl Project {
             .credentials
             .iter()
             .filter(|(_, credential)| !credential.hosts_only())
-            .map(|(id, credential)| (id.clone(), credential.to_owned().into()))
+            .map(|(id, credential)| (id.clone(), credential.credential(id)))
             .collect();
         Deps {
             http,
@@ -302,7 +297,9 @@ impl Project {
                         kit.name
                     );
                 }
-            } else if declaration.title.is_none() || declaration.secrets.is_none() {
+            } else if declaration.title.is_none()
+                || (declaration.secrets.is_none() && declaration.google.is_none())
+            {
                 bail!("credential `{id}` has no title or secrets, and no linked kit declares it.");
             }
         }

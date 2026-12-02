@@ -25,10 +25,77 @@ pub struct Credential {
     pub optional: bool,
     /// In the order the person sets them.
     pub secrets: Vec<CredentialSecret>,
+    /// The Google OAuth scopes asked for when the person connects Google. Its
+    /// one secret then holds an access token, which the host sends as
+    /// `Authorization: Bearer` on every request to its hosts that carries no
+    /// `Authorization` of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub google: Vec<String>,
 }
 
 impl Credential {
     pub const HOSTS_MAX: usize = 16;
+    /// What every Google scope a credential asks for starts with.
+    pub const GOOGLE_SCOPE: &str = "https://www.googleapis.com/auth/";
+    /// The domain every host of a Google credential is under.
+    pub const GOOGLE_HOSTS: &str = ".googleapis.com";
+
+    /// A Google credential: `scopes`, sent to `hosts`, its secret named after
+    /// the credential's `id` in capitals.
+    pub fn google(
+        id: &str,
+        title: String,
+        hosts: Vec<String>,
+        optional: bool,
+        scopes: Vec<String>,
+    ) -> Self {
+        Self {
+            title,
+            guide: String::new(),
+            copy: BTreeMap::new(),
+            hosts,
+            optional,
+            secrets: vec![CredentialSecret {
+                name: id.to_ascii_uppercase(),
+                label: "Google access token".into(),
+                masked: true,
+                pattern: None,
+            }],
+            google: scopes,
+        }
+    }
+
+    /// Refused when a Google credential asks for no scope or one outside
+    /// [`Self::GOOGLE_SCOPE`], names a host outside [`Self::GOOGLE_HOSTS`], or
+    /// holds other than its one secret, a guide or values to copy.
+    pub fn check_google(&self) -> Result<(), String> {
+        if self.google.is_empty() {
+            return Ok(());
+        }
+        if let Some(scope) = self.google.iter().find(|scope| {
+            scope
+                .strip_prefix(Self::GOOGLE_SCOPE)
+                .is_none_or(|rest| rest.is_empty() || rest.contains(char::is_whitespace))
+        }) {
+            return Err(format!(
+                "{scope:?} is not a Google scope, as `{}webmasters.readonly`",
+                Self::GOOGLE_SCOPE
+            ));
+        }
+        if let Some(host) = self
+            .hosts
+            .iter()
+            .find(|host| !host.ends_with(Self::GOOGLE_HOSTS))
+        {
+            return Err(format!(
+                "{host} is not under googleapis.com; a Google access token is sent only there"
+            ));
+        }
+        if self.secrets.len() != 1 || !self.guide.is_empty() || !self.copy.is_empty() {
+            return Err("a Google credential takes no `secrets`, `guide` or `copy`".into());
+        }
+        Ok(())
+    }
 
     pub fn check_hosts(hosts: &[String]) -> Result<(), String> {
         if hosts.len() > Self::HOSTS_MAX {

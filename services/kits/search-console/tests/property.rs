@@ -1,12 +1,10 @@
 use berm_lang::{serde_json::Value, test};
 use search_console::{Dimension, Property, Search};
 
-const TOKEN: &str = "https://oauth2.googleapis.com/token";
 const QUERY: &str = "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query";
 
 #[test]
-fn search_refreshes_the_token_then_queries_the_encoded_property() {
-    test::respond("POST", TOKEN, 200, br#"{"access_token":"ya29.a"}"#);
+fn search_queries_the_encoded_property_with_no_token_of_its_own() {
     test::respond(
         "POST",
         QUERY,
@@ -23,18 +21,10 @@ fn search_refreshes_the_token_then_queries_the_encoded_property() {
     assert_eq!(rows[0].key, "mcp hosting");
     assert_eq!((rows[0].clicks, rows[0].impressions), (3, 120));
 
-    let [grant, query] = &test::fetched()[..] else {
-        panic!("two requests")
+    let [query] = &test::fetched()[..] else {
+        panic!("one request")
     };
-    let grant = String::from_utf8(grant.body.clone()).unwrap();
-    for secret in [
-        "{secret:SEARCH_CONSOLE_REFRESH_TOKEN}",
-        "{secret:SEARCH_CONSOLE_CLIENT_ID}",
-        "{secret:SEARCH_CONSOLE_CLIENT_SECRET}",
-    ] {
-        assert!(grant.contains(secret), "{grant}");
-    }
-    assert_eq!(query.header("Authorization"), Some("Bearer ya29.a"));
+    assert_eq!(query.header("Authorization"), None);
     let body: Value = berm_lang::serde_json::from_slice(&query.body).unwrap();
     assert_eq!(body["startDate"], "2026-11-05");
     assert_eq!(body["endDate"], "2026-12-02");
@@ -55,7 +45,6 @@ fn last_counts_days_back_across_a_leap_day() {
 
 #[test]
 fn sitemaps_read_googles_string_counts() {
-    test::respond("POST", TOKEN, 200, br#"{"access_token":"ya29.a"}"#);
     test::respond(
         "GET",
         "https://searchconsole.googleapis.com/webmasters/v3/sites/https%3A%2F%2Fexample.com%2F/sitemaps",
@@ -66,24 +55,4 @@ fn sitemaps_read_googles_string_counts() {
     assert_eq!(sitemaps[0].submitted, 174);
     assert_eq!((sitemaps[0].errors, sitemaps[0].warnings), (1, 0));
     assert!(sitemaps[0].index);
-}
-
-#[test]
-fn a_refused_refresh_fails_before_any_api_call() {
-    test::respond(
-        "POST",
-        TOKEN,
-        400,
-        br#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#,
-    );
-    let failure = Property("sc-domain:example.com".into())
-        .sitemaps()
-        .err()
-        .expect("a refusal");
-    assert!(
-        failure
-            .message
-            .contains("Token has been expired or revoked.")
-    );
-    assert_eq!(test::fetched().len(), 1);
 }

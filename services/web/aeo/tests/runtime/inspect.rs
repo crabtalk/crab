@@ -5,21 +5,18 @@ use serde_json::{Value, json};
 
 mod fixture;
 
-const TOKEN: &str = "https://oauth2.googleapis.com/token";
 const INSPECT: &str = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect";
 const HOUR: u64 = 3_600_000;
 const DAY: u64 = 86_400_000;
 
 async fn host() -> Result<TestHost> {
     let host = fixture::host().await?;
-    for secret in [
-        "SEARCH_CONSOLE_CLIENT_ID",
-        "SEARCH_CONSOLE_CLIENT_SECRET",
-        "SEARCH_CONSOLE_REFRESH_TOKEN",
-    ] {
-        host.grant(fixture::SERVICE, secret, "oauth2.googleapis.com", "fixture");
-    }
-    host.arrange("POST", TOKEN, 200, r#"{"access_token":"ya29.a"}"#);
+    host.grant(
+        fixture::SERVICE,
+        "SEARCH_CONSOLE",
+        "searchconsole.googleapis.com",
+        "ya29.a",
+    );
     host.arrange(
         "POST",
         INSPECT,
@@ -47,6 +44,14 @@ async fn a_url_is_asked_of_google_at_most_once_an_hour() -> Result<()> {
     let first = inspect(&host, "https://example.com/").await?;
     assert_eq!(first["cached"], false);
     assert_eq!(first["inspection"]["verdict"], "PASS");
+    assert_eq!(
+        host.fetched()[0].headers,
+        [
+            ("Accept".to_owned(), "application/json".to_owned()),
+            ("Content-Type".to_owned(), "application/json".to_owned()),
+            ("Authorization".to_owned(), "Bearer ya29.a".to_owned()),
+        ]
+    );
 
     host.advance(HOUR - 1);
     let again = inspect(&host, "https://example.com/").await?;

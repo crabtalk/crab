@@ -78,7 +78,7 @@ crab call crabtalk/aeo queries '{"days":28}'
 
 `days` runs 1 to 480 and defaults to 28; `limit` runs 1 to 1,000 and defaults to 100. Search Console data lags two to three days and goes back 16 months. The tools are free to call.
 
-A remix sets `property` in `crab.remix.toml`, as `sc-domain:example.com` for a domain property or `https://example.com/` for a URL-prefix property, and sets the Google Search Console credential: an OAuth client and a refresh token with read-only access, its steps in the credential's guide. Without the credential the four tools are refused; the checks and the audit work either way. A remix takes calls from its owner alone unless `public` is set in `crab.remix.toml`.
+A remix sets `property` in `crab.remix.toml`, as `sc-domain:example.com` for a domain property or `https://example.com/` for a URL-prefix property, and connects a Google account that can read the property, approving read-only Search Console access. Without a connected account the four tools are refused; the checks and the audit work either way. A remix takes calls from its owner alone unless `public` is set in `crab.remix.toml`.
 
 ## Limits
 

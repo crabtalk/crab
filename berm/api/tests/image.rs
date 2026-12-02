@@ -86,6 +86,7 @@ fn credentialed(name: &str, id: &str, secret: &str) -> Kit {
                 masked: true,
                 pattern: None,
             }],
+            google: Vec::new(),
         },
     );
     kit

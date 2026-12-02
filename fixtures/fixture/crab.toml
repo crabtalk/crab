@@ -17,6 +17,12 @@ hosts = ["127.0.0.1"]
 optional = true
 secrets = [{ name = "spare" }]
 
+[credentials.google]
+title = "Fixture Google account"
+hosts = ["fixture.googleapis.com"]
+optional = true
+google = ["https://www.googleapis.com/auth/fixture"]
+
 [credentials.hostless]
 hosts = ["other.example.com"]
 title = "Hostless token"
