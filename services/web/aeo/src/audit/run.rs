@@ -41,6 +41,9 @@ impl Run {
 }
 
 /// Start a site audit
+///
+/// The audit workflow's first step: claims the site for this run, one live
+/// audit per caller and site.
 #[tool(
     access = "internal",
     budget(cpu = 10000, read = 16, written = 4, memory = 8)

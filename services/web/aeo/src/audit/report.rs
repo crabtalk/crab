@@ -400,6 +400,10 @@ impl Analysis {
 }
 
 /// Analyze audit findings
+///
+/// An audit step: compares the site's pages for duplicate titles and
+/// descriptions, canonical targets, broken internal links and pages missing
+/// from the sitemap, and what is new or fixed since the last audit.
 #[tool(
     access = "internal",
     budget(cpu = 100000, read = 1000000, written = 4, memory = 128)
@@ -619,6 +623,9 @@ pub(crate) fn audit_analyze(
 }
 
 /// Save the audit report
+///
+/// The audit's last step: keeps the report as the site's latest and returns
+/// it. A retry within two minutes returns the same report.
 #[tool(
     access = "internal",
     idempotency = "2m",

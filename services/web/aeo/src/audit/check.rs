@@ -154,6 +154,9 @@ impl Observation {
 }
 
 /// Check for page changes
+///
+/// An audit step: fetches a batch of pages with their ETag and Last-Modified
+/// validators and records each page's status, redirect and SEO fields.
 #[tool(
     access = "internal",
     budget(cpu = 100000, read = 2000, written = 100, memory = 128)

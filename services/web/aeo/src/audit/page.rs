@@ -116,6 +116,10 @@ pub(crate) struct Selection {
 }
 
 /// Select pending sitemap pages
+///
+/// An audit step: picks up to `max` pages for this run, the pages the caller
+/// named first, then never-scanned pages, then changed pages with the most
+/// internal links, then the oldest scans.
 #[tool(
     access = "internal",
     budget(cpu = 100000, read = 1000000, written = 4, memory = 32)
@@ -162,6 +166,10 @@ pub(crate) fn audit_select(site: String, pages: Vec<String>, max: usize) -> Resu
 }
 
 /// Audit a batch of pending HTML pages
+///
+/// An audit step: saves a checked batch's fields as each page's latest scan,
+/// and, when the site's root offers Markdown, whether each page has a
+/// Markdown copy.
 #[tool(
     access = "internal",
     budget(cpu = 50000, read = 128, written = 16, memory = 16)

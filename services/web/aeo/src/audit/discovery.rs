@@ -81,6 +81,9 @@ fn robots(site: &Url) -> Result<Option<String>> {
 }
 
 /// Discover sitemap pages
+///
+/// An audit step: reads robots.txt and the sitemaps it names, else
+/// `/sitemap.xml`, and records the pages listed and those robots.txt blocks.
 #[tool(
     access = "internal",
     budget(cpu = 100000, read = 1000000, written = 1000000, memory = 96)

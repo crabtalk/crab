@@ -10,8 +10,8 @@ migrations = "migrations"
 [credentials.github]
 title = "GitHub OAuth app"
 guide = """
-1. Open https://github.com/settings/applications/new, or for an org, its Settings, then Developer settings, then OAuth Apps.
-2. Give the app the product's name and homepage, and the callback URL below, then register it.
+1. [Register a new OAuth app](https://github.com/settings/applications/new), or for an org, open its Settings, then Developer settings, then OAuth Apps.
+2. Give the app the product's name and homepage, and the Authorization callback URL from this page, then register it.
 3. Copy its Client ID.
 4. Generate a client secret and copy it at once: GitHub shows it only once.
 """
@@ -25,9 +25,9 @@ secrets = [
 [credentials.google]
 title = "Google OAuth client"
 guide = """
-1. Open https://console.cloud.google.com/apis/credentials. A project with no OAuth consent screen is asked for one first: give it the scopes openid, email and profile.
+1. Open [Credentials](https://console.cloud.google.com/apis/credentials) in Google Cloud. A project with no OAuth consent screen is asked for one first: give it the scopes openid, email and profile.
 2. Create credentials of type OAuth client ID, with application type Web application.
-3. Add the redirect URI below under Authorized redirect URIs, then create it.
+3. Add the Authorized redirect URI from this page, then create it.
 4. Copy the client ID and client secret it shows.
 """
 copy = { callback = "Authorized redirect URI" }

@@ -4,11 +4,11 @@ fetch = ["searchconsole.googleapis.com"]
 [credentials.search_console]
 title = "Google Search Console"
 guide = """
-1. Open https://console.cloud.google.com/apis/library/searchconsole.googleapis.com and enable the Search Console API in a Google Cloud project.
-2. Open https://console.cloud.google.com/auth/audience, set the user type to External and publish the app to In production. In Testing, Google expires refresh tokens after 7 days.
-3. Open https://console.cloud.google.com/apis/credentials and create an OAuth client ID of type Web application, with https://developers.google.com/oauthplayground as an authorized redirect URI. Copy its client ID and client secret.
-4. Open https://developers.google.com/oauthplayground, open its settings, tick Use your own OAuth credentials and enter the client ID and secret.
-5. Authorize the scope https://www.googleapis.com/auth/webmasters.readonly with a Google account that can read the property, exchange the authorization code for tokens and copy the refresh token.
+1. [Enable the Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com) in a Google Cloud project.
+2. On the [Audience](https://console.cloud.google.com/auth/audience) page, set the user type to External and publish the app to In production. In Testing, Google expires refresh tokens after 7 days.
+3. [Create an OAuth client ID](https://console.cloud.google.com/apis/credentials) of type Web application, with `https://developers.google.com/oauthplayground` as an authorized redirect URI. Copy its client ID and client secret.
+4. In the [OAuth Playground](https://developers.google.com/oauthplayground), open its settings, tick Use your own OAuth credentials and enter the client ID and secret.
+5. Authorize the scope `https://www.googleapis.com/auth/webmasters.readonly` with a Google account that can read the property, exchange the authorization code for tokens and copy the refresh token.
 """
 optional = true
 hosts = ["oauth2.googleapis.com"]
