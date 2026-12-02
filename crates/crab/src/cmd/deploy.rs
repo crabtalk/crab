@@ -36,7 +36,15 @@ impl Deploy {
         if (yes || client.owner.is_none()) && !copy_values.is_empty() {
             bail!("--copy supplies values for the Cloud deploy page; deploy without --yes");
         }
-        let selection = project::Selection::read(&self.dir, &self.packages, true)?;
+        let mut selection = project::Selection::read(&self.dir, &self.packages, true)?;
+        if self.packages.is_empty() && !self.dir.join(project::FILE).is_file() {
+            selection.services.retain(|service| {
+                if !service.project.deploy {
+                    eprintln!("skipping {}: deploy = false", service.dir.display());
+                }
+                service.project.deploy
+            });
+        }
         if selection.services.is_empty() {
             bail!("no service at or below {}", self.dir.display());
         }

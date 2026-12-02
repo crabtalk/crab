@@ -86,6 +86,37 @@ fn a_remix_text_replaces_the_one_before_and_names_only_the_image_tools() {
     }
 }
 
+#[test]
+fn a_batch_deploy_skips_a_service_that_sets_deploy_false() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("Cargo.toml"),
+        "[workspace]\nmembers = [\"relay\"]\nresolver = \"3\"\n",
+    )
+    .unwrap();
+    let dir = root.path().join("relay");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"relay\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\npath = \"lib.rs\"\ncrate-type = [\"cdylib\"]\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("lib.rs"), "").unwrap();
+    std::fs::write(
+        dir.join("crab.toml"),
+        "deploy = false\n[image]\nname = \"alice/relay\"\n",
+    )
+    .unwrap();
+    let client = Client::new("http://127.0.0.1:9".to_owned()).owner(Owner::User("alice".into()));
+    let error = DeployCommand::try_parse_from(["deploy", &root.path().display().to_string()])
+        .unwrap()
+        .deploy
+        .run(&client, true)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no service at or below"), "{error}");
+}
+
 #[tokio::test]
 async fn a_remix_folder_deploys_only_what_it_changes() {
     let requests = Arc::new(Mutex::new(Vec::<(Method, String, Value)>::new()));

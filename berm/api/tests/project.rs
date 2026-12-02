@@ -52,8 +52,6 @@ fn retired_project_keys_are_refused_without_a_compatibility_path() {
         "image = \"fixtures/app\"",
         "logo = \"https://example.com/logo.svg\"",
         "public = true",
-        "deploy = true",
-        "deploy = false",
         "formerly = []",
         "secrets = []",
         "[crons]",
@@ -74,7 +72,8 @@ fn image_publication_and_logos_use_one_table() {
     let private = read("[image]\nname = \"fixtures/app\"").unwrap();
     let image = private.image.unwrap();
     assert!(!image.public && !image.remix);
-    for (public, remix) in [(true, false), (false, true), (true, true)] {
+    assert!(read("[image]\nname = \"fixtures/app\"\nremix = true").is_err());
+    for (public, remix) in [(true, false), (true, true)] {
         let image = read(&format!(
             "[image]\nname = \"fixtures/app\"\npublic = {public}\nremix = {remix}"
         ))

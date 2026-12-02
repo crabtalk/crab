@@ -1,6 +1,8 @@
 id = "aade4fa1a9694e6fa7853cf7c319f29c"
 buffer = 262144
 secret_resources = true
+# Left out of a batch `crab deploy`; deploy it by its directory.
+deploy = false
 
 [storage]
 migrations = "migrations"

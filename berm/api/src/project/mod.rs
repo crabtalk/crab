@@ -29,6 +29,10 @@ pub struct Project {
     /// stateful service declares one alongside its deployment name.
     #[serde(default)]
     pub id: Option<String>,
+    /// Whether `crab deploy` over a directory holding it deploys it; naming
+    /// it, by its own directory or `-p`, deploys it either way.
+    #[serde(default = "Project::deployed")]
+    pub deploy: bool,
     #[serde(default)]
     pub image: Option<Image>,
     #[serde(default)]
@@ -133,11 +137,21 @@ impl Schedule {
 }
 
 impl Project {
+    fn deployed() -> bool {
+        true
+    }
+
     /// The project file at `path`.
     pub fn read(path: &Path) -> Result<Self> {
         let text = fs::read_to_string(path).with_context(|| format!("no {}", path.display()))?;
         let project: Self =
             toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
+        if let Some(image) = &project.image
+            && image.remix
+            && !image.public
+        {
+            bail!("{}: image.remix needs image.public", path.display());
+        }
         let secrets = project.deps().secrets;
         if let Some((_, name)) = secrets
             .iter()
