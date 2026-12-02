@@ -21,6 +21,10 @@ publish = false
 name = "audit"
 path = "audit.rs"
 
+[[test]]
+name = "inspect"
+path = "inspect.rs"
+
 [dev-dependencies]
 anyhow.workspace = true
 berm.workspace = true

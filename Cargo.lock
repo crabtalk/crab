@@ -968,6 +968,7 @@ version = "0.1.13"
 dependencies = [
  "berm-lang",
  "crab-sitemap",
+ "crabkit-search-console",
  "crabkit-webpage",
  "http-link",
  "language-tags",
@@ -1122,6 +1123,7 @@ dependencies = [
  "crabkit-github",
  "crabkit-lake",
  "crabkit-neon",
+ "crabkit-search-console",
  "crabkit-stripe",
  "crabkit-supabase",
  "crabkit-webpage",
@@ -1166,6 +1168,13 @@ dependencies = [
 
 [[package]]
 name = "crabkit-neon"
+version = "0.1.13"
+dependencies = [
+ "berm-lang",
+]
+
+[[package]]
+name = "crabkit-search-console"
 version = "0.1.13"
 dependencies = [
  "berm-lang",

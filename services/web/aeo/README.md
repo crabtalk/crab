@@ -1,6 +1,6 @@
 # AEO
 
-Inspect a public page for technical SEO, check whether AI crawlers can read a site, or audit a site and compare findings over time. These operations need no provider key.
+Inspect a public page for technical SEO, check whether AI crawlers can read a site, audit a site and compare findings over time, and read how the site performs in Google Search. The checks and the audit need no provider key.
 
 ## Call
 
@@ -51,6 +51,23 @@ The audit keeps scans and the latest report for each site or section in your cal
 
 Audits are free to run.
 
+## Search Console
+
+Four tools read one Google Search Console property, the var `property`. On `crabtalk/aeo` it is `sc-domain:crabtalk.ai`: anyone can read crabtalk.ai's own search data.
+
+```sh
+crab call crabtalk/aeo queries '{"days":28}'
+```
+
+- `queries`: clicks, impressions, click-through rate and average position for each search query, most clicked first. `page` keeps only searches that showed that page.
+- `pages`: the same figures for each page. `query` keeps only pages shown for that query.
+- `inspect`: whether Google indexed a URL of the site and why, its last crawl and the canonical Google chose. Google is asked about a URL at most once an hour, and at most 2,000 times in any 24 hours across all URLs, its daily quota per property. Between, the last answer returns with `cached` true, `inspected_at` and `next_update`; a URL never inspected is refused until the quota frees, the time named in the refusal. Answers are kept in the deployment's own database.
+- `sitemaps`: the submitted sitemaps, when Google last read each, the URLs each lists and their errors and warnings.
+
+`days` runs 1 to 480 and defaults to 28; `limit` runs 1 to 1,000 and defaults to 100. Search Console data lags two to three days and goes back 16 months. The tools are free to call.
+
+A remix sets `property` in `crab.remix.toml`, as `sc-domain:example.com` for a domain property or `https://example.com/` for a URL-prefix property, and sets the Google Search Console credential: an OAuth client and a refresh token with read-only access, its steps in the credential's guide. Without the credential the four tools are refused; the checks and the audit work either way. A remix takes calls from its owner alone unless `public` is set in `crab.remix.toml`.
+
 ## Limits
 
 Every request carries `User-Agent: CrabTalk-AEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`. The audit follows the `robots.txt` group for `CrabTalk-AEO`, else `*`.
@@ -61,6 +78,4 @@ Accepts at most 12,000 DOM nodes, 12,000 start tags, 12,000 total attributes, de
 
 Markdown coverage adds up to two GETs at the root and up to two per page the run audits or rechecks after a prior audit. The audit tries the method that worked at the root first, then falls back to the other: a `.md` URL (`index.html.md` for a trailing slash) or `Accept: text/markdown`.
 
-This service is configured for public use without deployable private copies. Call an accessible running deployment, or use the source deployment instructions to build and deploy your own service.
-
-[Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md) · [Google metadata documentation](https://developers.google.com/search/docs/crawling-indexing/special-tags)
+[Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md) · [Google metadata documentation](https://developers.google.com/search/docs/crawling-indexing/special-tags) · [Search Console API](https://developers.google.com/webmaster-tools/v1/api_reference_index)

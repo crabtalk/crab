@@ -12,6 +12,8 @@ pub use github;
 pub use lake;
 #[cfg(feature = "neon")]
 pub use neon;
+#[cfg(feature = "search-console")]
+pub use search_console;
 #[cfg(feature = "stripe")]
 pub use stripe;
 #[cfg(feature = "supabase")]

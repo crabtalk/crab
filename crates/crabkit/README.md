@@ -14,6 +14,7 @@ crabkit = { version = "0.1", features = ["stripe"] }
 | `github` | [`crabkit-github`](../../services/kits/github/README.md) | GitHub repositories, issues, pull requests and releases, and OAuth sign-in |
 | `lake` | [`crabkit-lake`](../../services/kits/lake/README.md) | Feeds a source service follows: items and threads fetched on its schedule into its database, and RSS and Atom reading |
 | `neon` | [`crabkit-neon`](../../services/kits/neon/README.md) | Neon Postgres over HTTP: parameterized statements and transactions |
+| `search-console` | [`crabkit-search-console`](../../services/kits/search-console/README.md) | A Google Search Console property's search performance, URL index status and sitemaps |
 | `stripe` | [`crabkit-stripe`](../../services/kits/stripe/README.md) | Stripe subscriptions for a product's users: Checkout, the customer portal, and each user's plan |
 | `supabase` | [`crabkit-supabase`](../../services/kits/supabase/README.md) | Supabase over HTTPS: PostgREST tables and functions, and Storage objects |
 | `webpage` | [`crabkit-webpage`](../../services/kits/webpage/README.md) | Public HTML pages fetched within bounds, their metadata, and the page as Markdown |

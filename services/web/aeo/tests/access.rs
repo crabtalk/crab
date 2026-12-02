@@ -1,10 +1,10 @@
-use berm_lang::{http::Response, test};
 use aeo::{
     access::{Access, Code},
     crawlers::{AGENTS, Robots, Rule},
     report::Level,
     tools,
 };
+use berm_lang::{http::Response, test};
 use webpage::page::Page;
 
 fn respond(url: &str, status: u16, kind: &str, body: &str) {

@@ -12,36 +12,14 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     fs,
-    path::{Path, PathBuf},
-    sync::OnceLock,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
-const SERVICE: &str = "fixture/aeo";
+mod fixture;
+
 const SITE: &str = "https://seo.example/";
 const ACCOUNT: &str = "fixture-caller";
-
-fn image() -> Result<&'static [u8]> {
-    static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
-    if let Some(image) = IMAGE.get() {
-        return Ok(image);
-    }
-    let path = std::env::var_os("BERM_TEST_IMAGE_CRAB_AEO")
-        .map(Ok)
-        .unwrap_or_else(|| {
-            berm_build::build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), None)
-                .map(PathBuf::into_os_string)
-        })?;
-    Ok(IMAGE.get_or_init(|| fs::read(path).expect("built AEO image")))
-}
-
-async fn host() -> Result<TestHost> {
-    let host = TestHost::open(100).await?;
-    let service = host.deploy(SERVICE, image()?).await?;
-    assert_eq!(service.manifest.database_size, 0);
-    assert!(service.manifest.caller_storage.is_some());
-    Ok(host)
-}
 
 async fn run(host: &TestHost, account: &str, input: Value) -> Result<Run> {
     let run = admit(host, account, input).await?;
@@ -51,7 +29,7 @@ async fn run(host: &TestHost, account: &str, input: Value) -> Result<Run> {
 async fn admit(host: &TestHost, account: &str, input: Value) -> Result<Run> {
     host.advance(1);
     let run = host.host.prepare_workflow(
-        SERVICE,
+        fixture::SERVICE,
         "audit",
         input,
         Trigger::Manual {
@@ -70,7 +48,7 @@ async fn admit(host: &TestHost, account: &str, input: Value) -> Result<Run> {
         .workflows
         .insert(
             run.clone(),
-            image()?.to_vec(),
+            fixture::image()?.to_vec(),
             StorageGrant {
                 scope: "fixture".into(),
                 bytes: u64::MAX,
@@ -145,7 +123,7 @@ fn html(title: &str, body: &str) -> String {
 }
 
 fn database(host: &TestHost, account: &str) -> Result<PathBuf> {
-    let service = host.host.get(SERVICE).context("AEO service")?;
+    let service = host.host.get(fixture::SERVICE).context("AEO service")?;
     let storage = service.storage_id.get().context("caller storage ID")?;
     let identity = Identity {
         account: account.into(),
@@ -191,7 +169,7 @@ fn audited_urls(run: &Run) -> Vec<&str> {
 }
 
 fn assert_free_batches(host: &TestHost, run: &Run, batches: u32) {
-    let service = host.host.get(SERVICE).unwrap();
+    let service = host.host.get(fixture::SERVICE).unwrap();
     let workflow = &service.manifest.workflows[0];
     assert_eq!(run.checkpoints["audit"].items.len(), batches as usize);
     assert_eq!(batch_urls(run, "audit").len(), batches as usize);
@@ -202,7 +180,7 @@ fn assert_free_batches(host: &TestHost, run: &Run, batches: u32) {
 
 #[tokio::test]
 async fn incremental_reports_and_priority() -> Result<()> {
-    let host = host().await?;
+    let host = fixture::host().await?;
     let a = format!("{SITE}a");
     let b = format!("{SITE}b");
     let c = format!("{SITE}c");
@@ -435,7 +413,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
 
 #[tokio::test]
 async fn markdown_coverage_tracks_changes_independently_of_html() -> Result<()> {
-    let host = host().await?;
+    let host = fixture::host().await?;
     let section = format!("{SITE}docs/");
     let copy = format!("{section}index.html.md");
     let missing = format!("{section}guide");
@@ -517,7 +495,7 @@ async fn markdown_coverage_tracks_changes_independently_of_html() -> Result<()> 
 
 #[tokio::test]
 async fn markdown_probes_follow_audit_selection_without_repeating_rechecks() -> Result<()> {
-    let host = host().await?;
+    let host = fixture::host().await?;
     let a = format!("{SITE}a");
     let b = format!("{SITE}b");
     let a_copy = format!("{a}.md");
@@ -606,7 +584,7 @@ async fn markdown_probes_follow_audit_selection_without_repeating_rechecks() -> 
 
 #[tokio::test]
 async fn one_live_run_per_caller_and_site() -> Result<()> {
-    let host = host().await?;
+    let host = fixture::host().await?;
     sitemap(&host, []);
     let release = host.fetch.respond_blocked(
         "GET",
@@ -639,7 +617,7 @@ async fn one_live_run_per_caller_and_site() -> Result<()> {
 
 #[tokio::test]
 async fn retry_save_returns_the_original_comparison() -> Result<()> {
-    let host = host().await?;
+    let host = fixture::host().await?;
     let url = format!("{SITE}page");
     sitemap(&host, [url.clone()]);
     host.arrange("GET", &format!("{SITE}robots.txt"), 404, "");
@@ -681,7 +659,7 @@ async fn retry_save_returns_the_original_comparison() -> Result<()> {
 
 #[tokio::test]
 async fn check_cursor_resumes_and_wraps() -> Result<()> {
-    let host = host().await?;
+    let host = fixture::host().await?;
     let prefix = format!("{SITE}page-");
     let urls: Vec<_> = (0..1_003)
         .map(|index| format!("{prefix}{index:04}"))
@@ -747,7 +725,7 @@ async fn check_cursor_resumes_and_wraps() -> Result<()> {
 
 #[tokio::test]
 async fn thousand_page_fixture() -> Result<()> {
-    let host = host().await?;
+    let host = fixture::host().await?;
     let urls: Vec<_> = (0..1_000)
         .map(|index| format!("{SITE}page-{index:04}"))
         .collect();

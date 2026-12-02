@@ -300,6 +300,44 @@ fn unreadable() -> CallError {
     CallError::Failed(String::from("host framed a reply this guest cannot read"))
 }
 
+/// The access token an OAuth 2.0 token endpoint at `url` grants for `form`,
+/// an `application/x-www-form-urlencoded` body. A refusal fails with the
+/// endpoint's `error_description`, else its `error`, else its status.
+pub fn token(provider: &str, url: &str, form: &str) -> Result<String> {
+    #[derive(serde::Deserialize)]
+    struct Granted {
+        access_token: Option<String>,
+        error: Option<String>,
+        error_description: Option<String>,
+    }
+    let response = fetch(
+        "POST",
+        url,
+        &[
+            ("Accept", "application/json"),
+            ("Content-Type", "application/x-www-form-urlencoded"),
+        ],
+        form.as_bytes(),
+    )?;
+    let granted: Granted = response.json().map_err(|_| {
+        format!(
+            "{provider} answered {} with what this service cannot read",
+            response.status
+        )
+    })?;
+    match granted.access_token {
+        Some(access) if response.is_success() => Ok(access),
+        _ => Err(format!(
+            "{provider} refused the grant: {}",
+            granted
+                .error_description
+                .or(granted.error)
+                .unwrap_or_else(|| format!("{}", response.status))
+        )
+        .into()),
+    }
+}
+
 /// `fields` as `application/x-www-form-urlencoded`.
 pub fn form(fields: &[(&str, &str)]) -> String {
     let mut out = String::new();

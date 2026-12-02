@@ -1,7 +1,14 @@
+[vars]
+# The Search Console property the Search Console tools read.
+property = "sc-domain:crabtalk.ai"
+
+[storage]
+migrations = "migrations"
+
 [storage.caller]
 migrations = "caller"
 
 [image]
 name = "crabtalk/aeo"
 public = true
-remix = false
+remix = true

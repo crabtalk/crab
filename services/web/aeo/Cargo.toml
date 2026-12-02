@@ -14,12 +14,13 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["tools"]
-tools = ["dep:sitemap"]
+tools = ["dep:search-console", "dep:sitemap"]
 
 [dependencies]
 berm-lang.workspace = true
 sitemap = { workspace = true, optional = true }
 scraper.workspace = true
+search-console = { workspace = true, optional = true }
 http-link.workspace = true
 language-tags.workspace = true
 url.workspace = true

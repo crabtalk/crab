@@ -6,6 +6,8 @@ pub mod access;
 #[cfg(feature = "tools")]
 mod audit;
 pub mod canonical;
+#[cfg(feature = "tools")]
+mod console;
 pub mod crawlers;
 pub mod hreflang;
 pub mod llms;

@@ -84,9 +84,12 @@ fn a_refused_code_fails_with_the_providers_description() {
         br#"{"error":"bad_verification_code","error_description":"The code passed is incorrect or expired."}"#,
     );
     let failure = Identity::github("c0de", REDIRECT).err().expect("a refusal");
-    assert_eq!(
-        failure.message,
-        "GitHub refused the code: The code passed is incorrect or expired."
+    assert!(
+        failure
+            .message
+            .contains("The code passed is incorrect or expired."),
+        "{}",
+        failure.message
     );
 }
 
