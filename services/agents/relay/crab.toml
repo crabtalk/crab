@@ -15,4 +15,3 @@ fetch = ["api2.cursor.sh"]
 [image]
 name = "crabtalk/relay"
 public = true
-publish = true

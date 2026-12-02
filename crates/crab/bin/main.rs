@@ -88,8 +88,6 @@ enum Command {
     /// Remix another account's service: `crab remix <owner/name> [dir]` writes
     /// its folder; `crab remix` in the folder deploys it.
     Remix(cmd::remix::Remix),
-    /// Build and push images to Cloud's image registry.
-    Push(cmd::push::Push),
     /// Serve stopped services again: those named, or those `crab deploy`
     /// would deploy here.
     Start { names: Vec<String> },
@@ -703,7 +701,6 @@ fn run() -> Result<ExitCode> {
         Command::Build { dir } => cmd::build::run(dir)?,
         Command::Deploy(deploy) => deploy.run(&client()?, yes)?,
         Command::Remix(remix) => remix.run(&client()?, &image_cloud()?, yes)?,
-        Command::Push(push) => push.run(&client()?)?,
         Command::Start { names } => cmd::start::run(&client()?, names)?,
         Command::Stop { names } => cmd::stop::run(&client()?, names)?,
         Command::Inspect {

@@ -24,8 +24,6 @@ pub struct DeployRequest {
     pub auto_upgrade: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub create: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub publish_only: bool,
     /// Deploy even when it breaks a tool or event used in the last 30 days.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub force: bool,
@@ -277,10 +275,6 @@ pub struct DeploySetRequest {
 #[serde(untagged)]
 pub enum DeployResult {
     Live(Box<berm_api::Deployed>),
-    Published {
-        digest: String,
-        published: bool,
-    },
     Failed {
         failure: String,
         explain: Option<String>,
@@ -550,7 +544,7 @@ pub struct Deployment {
     pub at: i64,
 }
 
-/// The published image a deployment follows.
+/// The remixable image a deployment follows.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Origin {

@@ -1,6 +1,6 @@
 # Published image address; omit it for source-only development.
 # image = "your-account/__NAME__"
-# Public deployment and reusable image publication are opt-in.
+# Calls from anyone and remixes by other accounts are opt-in.
 # public = true
 # remix = true
 # Secrets it names in `{secret:NAME}`.

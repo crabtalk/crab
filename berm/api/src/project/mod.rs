@@ -93,19 +93,10 @@ pub struct Image {
     /// Whether other accounts may remix it.
     #[serde(default)]
     pub remix: bool,
-    /// Whether `crab push` publishes it to `name`.
-    #[serde(default = "Image::publish")]
-    pub publish: bool,
     /// The directory of its skills, relative to `crab.toml`; [`SKILLS`] when
     /// absent.
     #[serde(default)]
     pub skills: Option<PathBuf>,
-}
-
-impl Image {
-    fn publish() -> bool {
-        true
-    }
 }
 
 /// The directory of a service's skills, beside its `crab.toml`, unless
@@ -147,15 +138,6 @@ impl Project {
         let text = fs::read_to_string(path).with_context(|| format!("no {}", path.display()))?;
         let project: Self =
             toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
-        if let Some(image) = &project.image
-            && image.remix
-            && !image.publish
-        {
-            bail!(
-                "{}: image.remix needs a published image; remove it or image.publish",
-                path.display()
-            );
-        }
         let secrets = project.deps().secrets;
         if let Some((_, name)) = secrets
             .iter()
