@@ -9,7 +9,7 @@ Read the relevant source before writing code; [Where the truth is](references/so
 
 ## Choose how to use a capability
 
-Browse agent services in `services/agents/` and website tools in `services/web/`. Library-only packages live under `services/kits/`. Check [services](https://github.com/crabtalk/crab/blob/main/services/README.md) and [crabkit](https://github.com/crabtalk/crab/blob/main/crates/crabkit/README.md) before writing an integration. Call an existing deployment, deploy a published image, or link its library when those fit the task. Write a product service for its own behavior. Its tools, its database, its secrets and its public surface are the product's.
+Browse agent services in `services/agents/` and website tools in `services/web/`. Library-only packages live under `services/kits/`. Check [services](https://github.com/crabtalk/crab/blob/main/services/README.md) and [crabkit](https://github.com/crabtalk/crab/blob/main/crates/crabkit/README.md) before writing an integration. Call an existing deployment, remix a remixable one, or link its library when those fit the task. Write a product service for its own behavior. Its tools, its database, its secrets and its public surface are the product's.
 
 ## A service
 
@@ -68,7 +68,7 @@ Service code calls running deployments with `berm_lang::call("owner/service", to
 
 ## Tool budgets
 
-Size each tool's `#[tool(budget(...))]` from its built WebAssembly execution before Cloud deployment or image publication. Native tests and image builds do not establish valid runtime budgets. Follow [Sizing tool budgets](references/budgets.md).
+Size each tool's `#[tool(budget(...))]` from its built WebAssembly execution before Cloud deployment. Native tests and image builds do not establish valid runtime budgets. Follow [Sizing tool budgets](references/budgets.md).
 
 ## A local crab checkout
 

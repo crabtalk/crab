@@ -28,10 +28,10 @@ Sign in with `crab auth login --device`. The command prints a link and code, the
 
 ## Deploying
 
-- `crab deploy [dir]` builds and deploys your own source. Repeat `-p <name>` to select workspace services. On Cloud, the approval link lasts 15 minutes and a newer deploy of the same service replaces it.
+- `crab deploy [dir]` builds and deploys your own source, leaving out services whose `crab.toml` sets `deploy = false` unless their own directory or `-p` names them. Repeat `-p <name>` to select workspace services. On Cloud, the approval link lasts 15 minutes and a newer deploy of the same service replaces it.
 - Personal CLI sessions always need browser approval. For direct deployment, the owner can grant the device key `deployments:write`. `--yes` requires an API key with `deployments:write`; use it only when the person asked you to deploy without their review. When asking through the API, the deploy request's `context` is one short sentence describing the change, at most 160 characters.
 - For pending approvals and recorded outcomes, use `crab-debug`.
-- When redeploying a published image on Cloud, the host keeps a compatible existing storage reservation. A source redeploy sends the reservation from its build. See `crab-build` for storage sizing and tool budgets.
+- When redeploying a remix on Cloud, the host keeps a compatible existing storage reservation. A source redeploy sends the reservation from its build. See `crab-build` for storage sizing and tool budgets.
 - `crab stop <service>` and `crab start <service>` stop and serve a service, keeping its data; `crab rm <service>` removes it and its data. A Cloud CLI session opens an owner approval request. An API key with `services:write` removes it directly. Stop only when the person asks.
 
 ## Secrets
@@ -52,8 +52,8 @@ Keep secret values out of chat and tool output. Read provisioning status by name
 
 ## Images
 
-- `[image] name = "owner/service"` names an image in Cloud. `remix = true` lets other accounts download and remix it; `public` is the default visibility of its deployments. Both default to false, independently of tool access.
-- `crab push [dir]` builds and publishes images and accepts repeatable `-p <name>`. Versions are immutable; three images remain available for download, and existing deployments keep their copies. Remixable images allow anonymous downloads. A local `crab remix` uses the stored image and pulls it if needed.
+- `[image] name = "owner/service"` names the service's image. `public` is the default visibility of its deployments; `remix = true`, which needs `public = true`, lets other accounts download and remix it while it is deployed and public. Both default to false, independently of tool access.
+- On Cloud, each deploy of a remixable service records its build as a version; a changed build under a recorded version is refused until the package version changes. Three versions remain available for download, and existing deployments keep their copies. Remixable images allow anonymous downloads. A local `crab remix` uses the stored image and pulls it if needed.
 - `crab remix owner/name [dir]` writes a remix's folder, `./name` by default: `crab.remix.toml` (its base image, its name, the vars to set, and the image's storage, schedules and tool text commented out), the publisher's `README.md` and its `skills/`. A remix's own skill files are text, 1 MiB at most together; a skill left as written keeps the publisher's. Edit them, then run `crab remix` in the folder: it sends only what differs from the image, waits for approval in the browser, and with `--yes` deploys using an API key holding `deployments:write`. It works on the local host and on Cloud.
 - See [Deploying](https://crabtalk.ai/docs/guides/deploy) and [Publishing](https://crabtalk.ai/docs/guides/publishing).
 

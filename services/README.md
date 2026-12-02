@@ -7,15 +7,15 @@ Each crate is a member of the root Cargo workspace. Deployable services build bo
 - [Agents](agents/README.md): agent identities and conversations.
 - [Web](web/README.md): SEO checks, site audits, revenue attribution and docs for agents.
 
-The catalog directories are `agents` and `web`. CrabTalk service images use the `crabtalk` account. See each service’s README for its deployment and publication settings. A context supplies the server and credentials, which must authorize publication to the `[image]` address.
+The catalog directories are `agents` and `web`. CrabTalk service images use the `crabtalk` account. See each service’s README for its deployment settings. A context supplies the server and credentials of the account it deploys to.
 
-Call an accessible running deployment or deploy a published image as a private copy. Catalog membership does not make a deployment public. AEO and Analytics are configured as public services. Private copies can be built from source. Each service documents its setup and state ownership.
+Call an accessible running deployment, or remix a remixable one as your own copy. Catalog membership does not make a deployment public. AEO and Analytics are configured as public services. Private copies can be built from source. Each service documents its setup and state ownership.
 
 Tools declare their discovery classification with `catalog` in `#[tool]`. See the [Service catalog guide](https://crabtalk.ai/docs/guides/catalog) for categories, platform prefixes and job names.
 
 Library-only packages live under [services/kits](kits/) and are listed in [crabkit](../crates/crabkit/README.md).
 
-`crab build` operates on one service directory. `crab deploy [dir]` and `crab push [dir]` also accept a catalog directory, selecting only its descendant services, and `crab push` skips those that set `publish = false`; the directory defaults to `.`. For example, run `crab push services/web` from the repository root or `crab push` inside `services/web`. No catalog-level `crab.toml` is needed. Use repeatable `-p <name>` to select services anywhere in the Cargo workspace instead. Agents call deployed tools through MCP.
+`crab build` operates on one service directory. `crab deploy [dir]` also accepts a catalog directory, selecting only its descendant services and skipping those that set `deploy = false`; the directory defaults to `.`. For example, run `crab deploy services/web` from the repository root or `crab deploy` inside `services/web`. No catalog-level `crab.toml` is needed. Use repeatable `-p <name>` to select services anywhere in the Cargo workspace instead. Agents call deployed tools through MCP.
 
 To reuse a deployable service as a library, pin it to the same release tag as `berm-lang` and set `default-features = false`. This disables its standalone `tools` exports. Call the Rust functions from your own tools. `berm-build` inherits the dependency's credentials, host permissions and migrations, while its deployment name, logo, tool access, cron settings, variables and database sizing stay with its own deployment. A dependency keeping migrations needs a stable migration ID.
 
@@ -23,18 +23,18 @@ All linked code executes inside the consuming service and uses its secrets and d
 
 ## Building from source
 
-Calling an existing deployment or deploying a published image needs no local build. To modify a service or deploy one without a published image, install [Crab](https://crabtalk.ai/docs/guides/quickstart#1-install-the-cli), clone this repository, and select the service directory:
+Calling an existing deployment or remixing one needs no local build. To modify a service or deploy your own copy from source, install [Crab](https://crabtalk.ai/docs/guides/quickstart#1-install-the-cli), clone this repository, and select the service directory:
 
 ```sh
 git clone --branch main --single-branch https://github.com/crabtalk/crab
 cd crab/services/web/aeo
 crab auth login
-crab deploy --build
+crab deploy
 ```
 
-Choose a service directory from a catalog, such as `services/web/aeo`. `crab deploy --build` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README.
+Choose a service directory from a catalog, such as `services/web/aeo`. `crab deploy` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README.
 
-For local development, start the host with `crab dev -d`, use `crab --context default deploy --build` in the selected service directory, set local credentials with `crab --context default secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/guides/local).
+For local development, start the host with `crab dev -d`, use `crab --context default deploy` in the selected service directory, set local credentials with `crab --context default secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/guides/local).
 
 ## Checking changes
 

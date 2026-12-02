@@ -25,8 +25,6 @@ pub struct Deploy {
     pub packages: Vec<String>,
     #[arg(long)]
     pub force: bool,
-    #[arg(long)]
-    pub build: bool,
     #[arg(long = "copy", value_name = "SERVICE:KEY=VALUE")]
     pub copy: Vec<String>,
 }
