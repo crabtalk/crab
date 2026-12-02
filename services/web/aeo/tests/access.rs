@@ -1,5 +1,5 @@
 use berm_lang::{http::Response, test};
-use seo::{
+use aeo::{
     access::{Access, Code},
     crawlers::{AGENTS, Robots, Rule},
     report::Level,

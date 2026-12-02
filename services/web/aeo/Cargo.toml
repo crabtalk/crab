@@ -1,5 +1,5 @@
 [package]
-name = "crab-seo"
+name = "crab-aeo"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ description = "Inspect a public page for basic technical SEO findings"
 readme = "README.md"
 
 [lib]
-name = "seo"
+name = "aeo"
 crate-type = ["cdylib", "rlib"]
 
 [features]

@@ -963,6 +963,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "crab-aeo"
+version = "0.1.13"
+dependencies = [
+ "berm-lang",
+ "crab-sitemap",
+ "crabkit-webpage",
+ "http-link",
+ "language-tags",
+ "scraper",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "crab-agent"
 version = "0.1.13"
 dependencies = [
@@ -1089,20 +1103,6 @@ dependencies = [
  "trybuild",
  "url",
  "wasmparser 0.255.0",
-]
-
-[[package]]
-name = "crab-seo"
-version = "0.1.13"
-dependencies = [
- "berm-lang",
- "crab-sitemap",
- "crabkit-webpage",
- "http-link",
- "language-tags",
- "scraper",
- "serde_json",
- "url",
 ]
 
 [[package]]

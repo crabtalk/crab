@@ -9,7 +9,7 @@ Each crate is a member of the root Cargo workspace. Deployable services build bo
 
 The catalog directories are `agents` and `web`. CrabTalk service images use the `crabtalk` account. See each service’s README for its deployment and publication settings. A context supplies the server and credentials, which must authorize publication to the `[image]` address.
 
-Call an accessible running deployment or deploy a published image as a private copy. Catalog membership does not make a deployment public. SEO and Analytics are configured as public services. Private copies can be built from source. Each service documents its setup and state ownership.
+Call an accessible running deployment or deploy a published image as a private copy. Catalog membership does not make a deployment public. AEO and Analytics are configured as public services. Private copies can be built from source. Each service documents its setup and state ownership.
 
 Tools declare their discovery classification with `catalog` in `#[tool]`. See the [Service catalog guide](https://crabtalk.ai/docs/guides/catalog) for categories, platform prefixes and job names.
 
@@ -27,12 +27,12 @@ Calling an existing deployment or deploying a published image needs no local bui
 
 ```sh
 git clone --branch main --single-branch https://github.com/crabtalk/crab
-cd crab/services/web/seo
+cd crab/services/web/aeo
 crab auth login
 crab deploy --build
 ```
 
-Choose a service directory from a catalog, such as `services/web/seo`. `crab deploy --build` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README.
+Choose a service directory from a catalog, such as `services/web/aeo`. `crab deploy --build` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README.
 
 For local development, start the host with `crab dev -d`, use `crab --context default deploy --build` in the selected service directory, set local credentials with `crab --context default secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/guides/local).
 

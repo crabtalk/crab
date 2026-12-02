@@ -1,6 +1,6 @@
-/// The `User-Agent` every request seo sends carries. robots.txt groups name
-/// it by `CrabTalk-SEO`, the part before the `/`.
-pub const AGENT: &str = "CrabTalk-SEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
+/// The `User-Agent` every request aeo sends carries. robots.txt groups name
+/// it by `CrabTalk-AEO`, the part before the `/`.
+pub const AGENT: &str = "CrabTalk-AEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
 
 pub mod access;
 #[cfg(feature = "tools")]

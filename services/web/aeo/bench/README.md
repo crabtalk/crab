@@ -1,10 +1,10 @@
-# SEO benchmarks
+# AEO benchmarks
 
 Generate synthetic fixtures, then run the service from the repository root:
 
 ```sh
-python3 services/web/seo/bench/generate.py /tmp/crab-seo-bench
-crab budget bench services/web/seo check --cases /tmp/crab-seo-bench/seo.jsonl --runs 10
+python3 services/web/aeo/bench/generate.py /tmp/crab-aeo-bench
+crab budget bench services/web/aeo check --cases /tmp/crab-aeo-bench/seo.jsonl --runs 10
 ```
 
 Workloads also cover a near-512 KiB JSON-LD graph, many JSON-LD blocks, and canonical, hreflang, social, robots and description evidence.
@@ -16,10 +16,10 @@ The workloads include normal pages, accepted boundary inputs, structural and siz
 Run the local fixture from the repository root.
 
 ```sh
-cargo nextest run --manifest-path services/web/seo/tests/runtime/Cargo.toml --no-capture -E 'test(=thousand_page_fixture)'
+cargo nextest run --manifest-path services/web/aeo/tests/runtime/Cargo.toml --no-capture -E 'test(=thousand_page_fixture)'
 ```
 
-The fixture builds the Wasm service and uses caller SQLite storage and 1,000 HTML pages with 24 internal links each. It first establishes a baseline, then runs an unchanged audit with 304 responses and a changed audit with 200 HTML responses and revised titles, descriptions and headings. Both measured runs simulate 100 ms per page response. To reuse a built image, set `BERM_TEST_IMAGE_CRAB_SEO` to the image from `crab build services/web/seo`.
+The fixture builds the Wasm service and uses caller SQLite storage and 1,000 HTML pages with 24 internal links each. It first establishes a baseline, then runs an unchanged audit with 304 responses and a changed audit with 200 HTML responses and revised titles, descriptions and headings. Both measured runs simulate 100 ms per page response. To reuse a built image, set `BERM_TEST_IMAGE_CRAB_AEO` to the image from `crab build services/web/aeo`.
 
 Measured on arm64 macOS on 2026-11-21. Workflow totals come from the attempt meter and include eight workflow control invocations. Elapsed time includes admitting and executing the workflow.
 

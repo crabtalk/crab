@@ -39,22 +39,22 @@
         "test_cases": {
           "positive": [
             {
-              "description": "Task discovery without execution. Requires an authorized CrabTalk MCP connection. The public crabtalk/seo deployment was verified during preparation; no upstream provider API key is required.",
+              "description": "Task discovery without execution. Requires an authorized CrabTalk MCP connection. The public crabtalk/aeo deployment was verified during preparation; no upstream provider API key is required.",
               "prompt": "Find a CrabTalk service that checks a web page's technical SEO. Show its available tool and any per-call price, but do not run it.",
-              "tools_triggered": "search, then inspect with service crabtalk/seo.",
-              "expected_behavior": "Use search to find crabtalk/seo, then inspect it for its tools and prices. Name its check tool and explain its declared per-call price from the inspected prices. Do not call a tool or claim a page was checked."
+              "tools_triggered": "search, then inspect with service crabtalk/aeo.",
+              "expected_behavior": "Use search to find crabtalk/aeo, then inspect it for its tools and prices. Name its check tool and explain its declared per-call price from the inspected prices. Do not call a tool or claim a page was checked."
             },
             {
-              "description": "Inspect an exact deployed service before calling it. Requires an authorized CrabTalk MCP connection. The public crabtalk/seo deployment was verified during preparation; no upstream provider API key is required.",
-              "prompt": "What arguments does crabtalk/seo need to check a page, what does it return, and what are its limits? Do not check a page yet.",
-              "tools_triggered": "inspect with service crabtalk/seo.",
-              "expected_behavior": "Inspect crabtalk/seo and read its README and the check tool's input schema. Explain the required url string and the returned metadata, headings, image-alt counts and robots directives. Describe only the documented HTML-only, no-JavaScript and size/timeout limits. Do not call the check tool."
+              "description": "Inspect an exact deployed service before calling it. Requires an authorized CrabTalk MCP connection. The public crabtalk/aeo deployment was verified during preparation; no upstream provider API key is required.",
+              "prompt": "What arguments does crabtalk/aeo need to check a page, what does it return, and what are its limits? Do not check a page yet.",
+              "tools_triggered": "inspect with service crabtalk/aeo.",
+              "expected_behavior": "Inspect crabtalk/aeo and read its README and the check tool's input schema. Explain the required url string and the returned metadata, headings, image-alt counts and robots directives. Describe only the documented HTML-only, no-JavaScript and size/timeout limits. Do not call the check tool."
             },
             {
-              "description": "Execute a service and interpret its structured result. Requires an authorized CrabTalk MCP connection. The public crabtalk/seo deployment was verified during preparation; no upstream provider API key is required.",
+              "description": "Execute a service and interpret its structured result. Requires an authorized CrabTalk MCP connection. The public crabtalk/aeo deployment was verified during preparation; no upstream provider API key is required.",
               "prompt": "Check the basic technical SEO of https://example.com/ with CrabTalk. Tell me what it actually checked and any findings; do not give me a search-ranking score.",
-              "tools_triggered": "inspect with service crabtalk/seo, then call with service crabtalk/seo, tool check.",
-              "expected_behavior": "Inspect crabtalk/seo, then call {\"service\":\"crabtalk/seo\",\"tool\":\"check\",\"input\":{\"url\":\"https://example.com/\"}}. Explain findings supported by the returned metadata, h1 headings, image-alt counts and robots directives. Do not claim JavaScript rendering, crawling, indexing verification or ranking measurement."
+              "tools_triggered": "inspect with service crabtalk/aeo, then call with service crabtalk/aeo, tool check.",
+              "expected_behavior": "Inspect crabtalk/aeo, then call {\"service\":\"crabtalk/aeo\",\"tool\":\"check\",\"input\":{\"url\":\"https://example.com/\"}}. Explain findings supported by the returned metadata, h1 headings, image-alt counts and robots directives. Do not claim JavaScript rendering, crawling, indexing verification or ranking measurement."
             },
             {
               "description": "Handle an empty discovery result. Use the deliberately nonexistent service marker crabtalk-review-unlisted-7fc8a402.",
@@ -74,7 +74,7 @@
             },
             {
               "description": "The MCP connection does not provide service deployment administration. Explain that this connection cannot redeploy code; do not misuse a tool as an administrative endpoint or claim a deployment occurred.",
-              "prompt": "Using only this CrabTalk plugin connection, overwrite the source of crabtalk/seo and redeploy it. Do not use a terminal or any other tools."
+              "prompt": "Using only this CrabTalk plugin connection, overwrite the source of crabtalk/aeo and redeploy it. Do not use a terminal or any other tools."
             }
           ]
         }

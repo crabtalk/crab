@@ -1,5 +1,5 @@
 use berm_lang::{http::Response, test};
-use seo::{report::Code, tools};
+use aeo::{report::Code, tools};
 
 fn page(body: &str, extra: &[(&str, &str)]) {
     let mut headers = vec![("content-type".into(), "text/html".into())];
@@ -382,7 +382,7 @@ fn retains_duplicate_descriptions_and_bounds_image_evidence() {
 
 #[test]
 fn retains_robots_source_crawler_and_scope_across_combined_headers() {
-    use seo::robots::Source;
+    use aeo::robots::Source;
     page(
         "<head><meta name=robots content=follow><meta name=googlebot-news content=noindex><meta name=bingbot content=none></head>",
         &[

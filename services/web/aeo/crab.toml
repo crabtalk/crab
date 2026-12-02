@@ -2,6 +2,6 @@
 migrations = "caller"
 
 [image]
-name = "crabtalk/seo"
+name = "crabtalk/aeo"
 public = true
 remix = false

@@ -1,13 +1,13 @@
-# SEO
+# AEO
 
 Inspect a public page for technical SEO, check whether AI crawlers can read a site, or audit a site and compare findings over time. These operations need no provider key.
 
 ## Call
 
-With Crab signed in to Cloud, call CrabTalk's deployment, `crabtalk/seo`:
+With Crab signed in to Cloud, call CrabTalk's deployment, `crabtalk/aeo`:
 
 ```sh
-crab call crabtalk/seo check '{"url":"https://example.com"}'
+crab call crabtalk/aeo check '{"url":"https://example.com"}'
 ```
 
 Returns the final URL, title, descriptions, canonical declarations and targets, HTML language, h1 headings, image counts and missing-alt samples, scoped robots directives, JSON-LD blocks, social metadata, hreflang declarations and findings. You can also call it through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
@@ -22,7 +22,7 @@ Returns the final URL, title, descriptions, canonical declarations and targets, 
 `ai_access` reads whether AI crawlers can reach and read a site:
 
 ```sh
-crab call crabtalk/seo ai_access '{"site":"https://example.com/"}'
+crab call crabtalk/aeo ai_access '{"site":"https://example.com/"}'
 ```
 
 - Each of GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User, Googlebot, Google-Extended, Google-CloudVertexBot, bingbot, Applebot, Applebot-Extended, Bytespider, meta-externalagent, meta-externalfetcher, FacebookBot, Amazonbot, DuckAssistBot, MistralAI-User and CCBot is `allowed`, `blocked` or `unspecified` for the root page's path, with the `robots.txt` group that applied: the crawler's own, else `*`. Rules are read as RFC 9309 reads them: the longest matching pattern wins, `allow` wins a tie, and `*` and a final `$` match. `unspecified` means no group names the crawler and there is no `*` group, or `robots.txt` did not answer 2xx.
@@ -38,7 +38,7 @@ Informational findings identify things to review; an absent canonical or multipl
 ## Site audit
 
 ```sh
-crab workflow run crabtalk/seo.audit '{"site":"https://example.com/docs/","pages":["https://example.com/docs/install"],"max":25}' --yes
+crab workflow run crabtalk/aeo.audit '{"site":"https://example.com/docs/","pages":["https://example.com/docs/install"],"max":25}' --yes
 ```
 
 Pass the site's root for the whole site or a path for one section. The audit reads robots.txt and same-origin sitemaps, then checks up to 1,000 listed URLs in URL order, resuming after the last URL it reached and wrapping at the end. It reuses ETag and Last-Modified validators and compares the SEO fields in HTML responses. It reports redirects, failed responses and sitemap entries blocked by robots rules. Discovery reads up to eight sitemap files of 4 MiB each. When discovery is incomplete, the report indicates it and preserves previously known sitemap rows.
@@ -53,7 +53,7 @@ Audits are free to run.
 
 ## Limits
 
-Every request carries `User-Agent: CrabTalk-SEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`. The audit follows the `robots.txt` group for `CrabTalk-SEO`, else `*`.
+Every request carries `User-Agent: CrabTalk-AEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`. The audit follows the `robots.txt` group for `CrabTalk-AEO`, else `*`.
 
 The page checks inspect the returned UTF-8 HTML and response headers. `ai_access` reads `robots.txt` and `llms.txt` at the root page's origin without following their redirects, up to 512 KiB each, and checks the root path. The checks use static HTTP responses. Use `audit` to check same-origin canonical and internal link targets. Hreflang reciprocity, HTTP-header and sitemap hreflang annotations, and remote JSON-LD contexts are outside the page checks.
 
@@ -63,4 +63,4 @@ Markdown coverage adds up to two GETs at the root and up to two per page the run
 
 This service is configured for public use without deployable private copies. Call an accessible running deployment, or use the source deployment instructions to build and deploy your own service.
 
-[Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/seo/LIBRARY.md) · [Google metadata documentation](https://developers.google.com/search/docs/crawling-indexing/special-tags)
+[Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md) · [Google metadata documentation](https://developers.google.com/search/docs/crawling-indexing/special-tags)

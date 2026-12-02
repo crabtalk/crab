@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const SERVICE: &str = "fixture/seo";
+const SERVICE: &str = "fixture/aeo";
 const SITE: &str = "https://seo.example/";
 const ACCOUNT: &str = "fixture-caller";
 
@@ -26,13 +26,13 @@ fn image() -> Result<&'static [u8]> {
     if let Some(image) = IMAGE.get() {
         return Ok(image);
     }
-    let path = std::env::var_os("BERM_TEST_IMAGE_CRAB_SEO")
+    let path = std::env::var_os("BERM_TEST_IMAGE_CRAB_AEO")
         .map(Ok)
         .unwrap_or_else(|| {
             berm_build::build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), None)
                 .map(PathBuf::into_os_string)
         })?;
-    Ok(IMAGE.get_or_init(|| fs::read(path).expect("built SEO image")))
+    Ok(IMAGE.get_or_init(|| fs::read(path).expect("built AEO image")))
 }
 
 async fn host() -> Result<TestHost> {
@@ -145,7 +145,7 @@ fn html(title: &str, body: &str) -> String {
 }
 
 fn database(host: &TestHost, account: &str) -> Result<PathBuf> {
-    let service = host.host.get(SERVICE).context("SEO service")?;
+    let service = host.host.get(SERVICE).context("AEO service")?;
     let storage = service.storage_id.get().context("caller storage ID")?;
     let identity = Identity {
         account: account.into(),
@@ -224,7 +224,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
         "GET",
         &robots,
         200,
-        "User-agent: CrabTalk-SEO\nDisallow: /blocked",
+        "User-agent: CrabTalk-AEO\nDisallow: /blocked",
     );
     let a_body = "<a href='/b'>b</a><a href='/dead'>dead</a><a href='/missing'>missing</a><img alt='before'>";
     let b_body = "<a href='/c'>c</a><a href='/a'>a</a>";
@@ -399,7 +399,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
         "GET",
         &robots,
         200,
-        "User-agent: CrabTalk-SEO\nDisallow: /blocked",
+        "User-agent: CrabTalk-AEO\nDisallow: /blocked",
     );
 
     host.arrange(
