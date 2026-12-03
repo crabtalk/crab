@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, fmt, time::Duration};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    #[serde(default = "access", deserialize_with = "read_access")]
+    #[serde(default, deserialize_with = "read_access")]
     pub access: Option<Access>,
     #[serde(default)]
     pub title: Option<String>,
@@ -224,9 +224,6 @@ impl std::error::Error for Invalid {
     }
 }
 
-fn access() -> Option<Access> {
-    Some(Access::Public)
-}
 fn max_cost() -> u64 {
     crate::DEFAULT_WORKFLOW_MAX_COST
 }
@@ -236,7 +233,7 @@ fn checkpoint_bytes() -> u64 {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            access: access(),
+            access: None,
             title: None,
             prompt: None,
             price: None,

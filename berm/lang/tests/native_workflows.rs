@@ -9,13 +9,13 @@ mod service {
     use berm_lang::{Result, tool, workflow};
 
     /// Echo a string
-    #[tool]
+    #[tool(access = "public")]
     fn echo(value: String) -> Result<String> {
         Ok(value)
     }
 
     /// Accept a string
-    #[tool]
+    #[tool(access = "public")]
     fn sink(value: String) -> Result<()> {
         let _ = value;
         Ok(())

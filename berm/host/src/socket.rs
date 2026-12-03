@@ -98,7 +98,7 @@ impl<E: Env> Host<E> {
             )
             .explained(Denied::SOCKET));
         };
-        self.reaches(service, &deployed, spec, caller.as_ref())?;
+        self.reaches(service, spec, caller.as_ref())?;
         let id = uuid::Uuid::new_v4().simple().to_string();
         let (sender, frames) = mpsc::unbounded_channel();
         let connection = Arc::new(Connection {

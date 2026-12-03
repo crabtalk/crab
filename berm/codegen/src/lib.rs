@@ -91,7 +91,7 @@ pub fn hosts(input: TokenStream) -> TokenStream {
 /// use berm_lang::{Result, tool};
 ///
 /// /// Greets `name`.
-/// #[tool]
+/// #[tool(access = "public")]
 /// pub fn greet(
 ///     /// Who to greet.
 ///     name: String,
@@ -104,9 +104,9 @@ pub fn hosts(input: TokenStream) -> TokenStream {
 /// properties of its arguments, each a `Schema` type, and a parameter's doc
 /// comment is its description. It returns `berm_lang::Result<T>`: `T` is its
 /// reply, written as JSON, and `()` replies nothing. Metadata is declared on
-/// `#[tool]`; access defaults to public. The first doc line is its title and
-/// the remaining lines are its description. `query` marks a tool read-only;
-/// `cron` and `webhook` identify internal host-triggered tools.
+/// `#[tool]`; a tool without `access` is internal. The first doc line is its
+/// title and the remaining lines are its description. `query` marks a tool
+/// read-only; `cron` and `webhook` identify internal host-triggered tools.
 ///
 /// `request` marks a read-only review builder for a host's service-request flow.
 /// Its implementation returns `berm_lang::abi::requests::Review<T>`; a supporting

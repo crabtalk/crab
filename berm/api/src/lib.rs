@@ -449,7 +449,6 @@ impl ToolSpec {
             (true, true, _) => Some(Access::Anonymous),
             (true, false, None) => Some(Access::Public),
             (true, false, Some(Callers::Accounts)) => Some(Access::Accounts),
-            (true, false, Some(Callers::Services)) => Some(Access::Services),
             (true, false, Some(Callers::Owner)) => Some(Access::Owner),
         }
     }
@@ -474,7 +473,6 @@ impl ToolSpec {
         self.anonymous = access == Some(Access::Anonymous);
         self.callers = match access {
             Some(Access::Accounts) => Some(Callers::Accounts),
-            Some(Access::Services) => Some(Callers::Services),
             Some(Access::Owner) => Some(Callers::Owner),
             _ => None,
         };
@@ -483,9 +481,10 @@ impl ToolSpec {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 /// Which callers the compiled tool declaration permits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Access {
+    #[default]
     Internal,
     /// Accounts and other services.
     Public,
@@ -494,8 +493,6 @@ pub enum Access {
     Anonymous,
     /// Callers from outside alone.
     Accounts,
-    /// Services reaching it through `berm.call` alone.
-    Services,
     /// The account owning the deployment, calling as itself: not through an
     /// app, and no other service.
     Owner,
@@ -506,15 +503,12 @@ impl Access {
         self == previous
             || self == Self::Anonymous
             || (self == Self::Public
-                && matches!(
-                    previous,
-                    Self::Public | Self::Accounts | Self::Services | Self::Owner
-                ))
+                && matches!(previous, Self::Public | Self::Accounts | Self::Owner))
             || (self == Self::Accounts && previous == Self::Owner)
     }
 }
 
-/// `public`, `anonymous`, `accounts`, `services` or `owner`, as `crab.toml`
+/// `internal`, `public`, `anonymous`, `accounts` or `owner`, as `#[tool]`
 /// spells it.
 impl std::fmt::Display for Access {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -523,7 +517,6 @@ impl std::fmt::Display for Access {
             Self::Public => "public",
             Self::Anonymous => "anonymous",
             Self::Accounts => "accounts",
-            Self::Services => "services",
             Self::Owner => "owner",
         })
     }
@@ -533,8 +526,6 @@ impl std::fmt::Display for Access {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Callers {
-    /// Services reaching it through `berm.call`.
-    Services,
     /// Callers from outside, as the host authenticates them.
     Accounts,
     /// The account owning the deployment, as [`host::Caller::owns`] reads it.

@@ -24,7 +24,7 @@
 //! use berm_lang::{Result, tool};
 //!
 //! /// Greets `name`.
-//! #[tool]
+//! #[tool(access = "public")]
 //! pub fn greet(
 //!     /// Who to greet.
 //!     name: String,

@@ -9,7 +9,7 @@ use berm_lang::{Result, tool};
 /// Answers nothing
 ///
 /// Answers nothing.
-#[tool]
+#[tool(access = "public")]
 pub fn ping() -> Result<()> {
     Ok(())
 }

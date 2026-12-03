@@ -41,7 +41,10 @@ pub(crate) struct Site {
 struct Audit;
 
 /// Audit site SEO
-#[workflow(budget(cpu = 100000, read = 0, written = 0, memory = 64))]
+#[workflow(
+    access = "public",
+    budget(cpu = 100000, read = 0, written = 0, memory = 64)
+)]
 impl Audit {
     #[step]
     fn start(input: &Input) -> AuditStartCall {

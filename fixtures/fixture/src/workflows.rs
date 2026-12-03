@@ -3,7 +3,12 @@ use berm_lang::{Branch, Result, Schema, tool, workflow};
 
 struct WorkflowExample;
 /// Count work
-#[workflow(price = 1000, max_cost = 10000, checkpoint_bytes = 1048576)]
+#[workflow(
+    access = "public",
+    price = 1000,
+    max_cost = 10000,
+    checkpoint_bytes = 1048576
+)]
 impl WorkflowExample {
     #[step]
     fn spin(input: &u64) -> crate::SpinCall {
@@ -58,7 +63,7 @@ fn workflow_item(index: u32, fail_at: Option<u32>) -> Result<u32> {
 
 struct WorkflowFlow;
 /// Workflow Flow
-#[workflow(max_cost = 10000, checkpoint_bytes = 1048576)]
+#[workflow(access = "public", max_cost = 10000, checkpoint_bytes = 1048576)]
 impl WorkflowFlow {
     #[step]
     fn left(input: &FlowInput) -> crate::SpinCall {
@@ -130,7 +135,7 @@ impl WorkflowFlow {
 
 struct WorkflowPriced;
 /// Workflow Priced
-#[workflow(max_cost = 10000, checkpoint_bytes = 1048576)]
+#[workflow(access = "public", max_cost = 10000, checkpoint_bytes = 1048576)]
 impl WorkflowPriced {
     #[branch]
     fn choose(input: &FlowInput) -> Route {
@@ -180,7 +185,7 @@ impl WorkflowPriced {
 
 struct WorkflowExternal;
 /// Workflow External
-#[workflow(max_cost = 10000, checkpoint_bytes = 1048576)]
+#[workflow(access = "public", max_cost = 10000, checkpoint_bytes = 1048576)]
 impl WorkflowExternal {
     #[step]
     fn ask(input: &u64) -> crate::fixture::WhoamiCall {
@@ -195,7 +200,7 @@ impl WorkflowExternal {
 
 struct WorkflowFlaky;
 /// Workflow Flaky
-#[workflow(max_cost = 10000, checkpoint_bytes = 1048576)]
+#[workflow(access = "public", max_cost = 10000, checkpoint_bytes = 1048576)]
 impl WorkflowFlaky {
     #[step]
     fn call(input: &str) -> crate::FlakyCall {
@@ -215,7 +220,7 @@ struct NestedInput {
 }
 struct WorkflowNested;
 /// Workflow Nested
-#[workflow(max_cost = 2000, checkpoint_bytes = 1048576)]
+#[workflow(access = "public", max_cost = 2000, checkpoint_bytes = 1048576)]
 impl WorkflowNested {
     #[step(each, max = 2)]
     fn calls(input: &NestedInput) -> Vec<crate::InvokeCall> {
@@ -237,7 +242,7 @@ impl WorkflowNested {
 /// Workflow mail
 ///
 /// The endpoint must retain idempotency keys for at least ten seconds.
-#[tool(idempotency = "10s")]
+#[tool(access = "public", idempotency = "10s")]
 fn workflow_mail(url: String, idempotency_key: String) -> Result<String> {
     let response = berm_lang::http::fetch(
         "POST",
@@ -259,7 +264,7 @@ struct MailInput {
 
 struct WorkflowMail;
 /// Workflow Mail
-#[workflow(max_cost = 10000, checkpoint_bytes = 1048576)]
+#[workflow(access = "public", max_cost = 10000, checkpoint_bytes = 1048576)]
 impl WorkflowMail {
     #[step(each, max = 3)]
     fn messages(input: &MailInput) -> Vec<WorkflowMailCall> {
@@ -281,7 +286,7 @@ impl WorkflowMail {
 /// Read call context
 ///
 /// Can fail with the same context so the host keeps a replay tape.
-#[tool]
+#[tool(access = "public")]
 fn call_context(fail: Option<bool>) -> Result<berm_lang::serde_json::Value> {
     let service = berm_lang::service()?;
     let context = berm_lang::serde_json::json!({
@@ -299,7 +304,7 @@ fn call_context(fail: Option<bool>) -> Result<berm_lang::serde_json::Value> {
 
 struct WorkflowContext;
 /// Read the run context from a step
-#[workflow(max_cost = 10000, checkpoint_bytes = 1048576)]
+#[workflow(access = "public", max_cost = 10000, checkpoint_bytes = 1048576)]
 impl WorkflowContext {
     #[step(each, max = 2)]
     fn read(input: &u32) -> Vec<CallContextCall> {

@@ -30,14 +30,6 @@ impl<E: Env> Host<E> {
             .config
             .access
             .ok_or_else(|| deny(StatusCode::NOT_FOUND, "no such public workflow"))?;
-        if access == Access::Services {
-            return Err(deny(
-                StatusCode::FORBIDDEN,
-                "workflow takes calls from services only",
-            )
-            .explained(Run::SERVICES_ONLY)
-            .into());
-        }
         if access != Access::Anonymous && caller.is_none_or(Caller::anonymous) {
             return Err(deny(
                 StatusCode::UNAUTHORIZED,

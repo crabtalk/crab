@@ -7,6 +7,7 @@ use webpage::page::Page;
 /// Inspect returned HTML and headers for SEO and social preview findings.
 /// Does not render JavaScript, fetch linked resources or verify indexing.
 #[tool(
+    access = "public",
     catalog = "web.seo",
     prompt = "check https://example.com for technical SEO issues and list what to fix first",
     prompt = "check whether the title, description and social preview on my landing page are set",
@@ -24,6 +25,7 @@ pub fn check(
 /// Read robots.txt rules and Content Signals for AI crawlers, check llms.txt,
 /// and inspect the root page for readable HTML, discovery links and Markdown.
 #[tool(
+    access = "public",
     catalog = "web.seo",
     prompt = "check whether AI crawlers like GPTBot and ClaudeBot can read https://example.com",
     prompt = "tell me if my site publishes llms.txt and Markdown pages for AI",

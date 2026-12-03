@@ -17,7 +17,7 @@ use berm_lang::{Result, Schema, tool};
 ///
 /// Inserts `word` into `words`, writes it under `last` and emits it under
 /// the topic `put`.
-#[tool]
+#[tool(access = "public")]
 pub fn put(word: String) -> Result<()> {
     let params = berm_lang::json::to(&[&word])?;
     berm_lang::sql("INSERT INTO words (word) VALUES (?)", &params)?;
@@ -39,7 +39,7 @@ pub fn hook(word: String) -> Result<()> {
 /// Answers how many rows `words` holds
 ///
 /// Answers how many rows `words` holds.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn count() -> Result<u64> {
     let answer = berm_lang::sql("SELECT COUNT(*) FROM words", "[]")?;
     let Counted { rows } = berm_lang::json::from(&answer)?;
@@ -53,7 +53,7 @@ pub fn count() -> Result<u64> {
 /// Note
 ///
 /// Adds `text` to `berm-kit`'s table, and answers how many notes it holds.
-#[tool]
+#[tool(access = "public")]
 pub fn note(text: String) -> Result<u64> {
     berm_kit::note(&text)
 }
@@ -62,7 +62,7 @@ pub fn note(text: String) -> Result<u64> {
 ///
 /// Writes `word` under `last`, calls `put` on `inner` with it, then `count`
 /// on `inner`, and answers what `count` did.
-#[tool]
+#[tool(access = "public")]
 pub fn relay(word: String) -> Result<u64> {
     berm_lang::set_raw("last", word.as_bytes())?;
     let args = format!(r#"{{"word":{}}}"#, berm_lang::json::to(&word)?);
@@ -86,7 +86,7 @@ pub struct Forgot {
 /// Forget
 ///
 /// Removes `key`, answering whether it held a value before and after.
-#[tool]
+#[tool(access = "public")]
 pub fn forget(key: String) -> Result<Forgot> {
     let before = berm_lang::get_raw(&key)?.is_some();
     berm_lang::delete(&key)?;

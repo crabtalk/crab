@@ -7,6 +7,7 @@ use search_console::{Dimension, Inspection, Performance, Property, Search, Sitem
 /// Search for each query that showed this site, most clicked first. Search
 /// Console data lags two to three days.
 #[tool(
+    access = "public",
     query,
     catalog = "google.search-console",
     prompt = "what did people search to find my site this month",
@@ -35,6 +36,7 @@ pub fn queries(
 /// Search for each page of this site, most clicked first. Search Console data
 /// lags two to three days.
 #[tool(
+    access = "public",
     query,
     catalog = "google.search-console",
     prompt = "which of my pages get the most clicks from Google",
@@ -83,6 +85,7 @@ pub struct Inspected {
 /// once an hour, and 2,000 times a day across all URLs; between, the last
 /// answer is returned, marked cached, with when it updates next.
 #[tool(
+    access = "public",
     catalog = "google.search-console",
     prompt = "is my new blog post indexed by Google yet",
     budget(cpu = 20000, read = 8000, written = 4100, memory = 16)
@@ -152,6 +155,7 @@ pub fn inspect(
 /// The sitemaps submitted for this site, when Google last read each, the URLs
 /// it lists, and its errors and warnings.
 #[tool(
+    access = "public",
     query,
     catalog = "google.search-console",
     prompt = "has Google read my sitemap and did it find errors",

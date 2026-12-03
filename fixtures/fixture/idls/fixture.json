@@ -171,20 +171,8 @@
       "public": true
     },
     {
-      "name": "fromservices",
-      "description": "Answers `ok`; only services may call it.",
-      "parameters": {
-        "type": "object"
-      },
-      "returns": {
-        "type": "string"
-      },
-      "public": true,
-      "callers": "services"
-    },
-    {
       "name": "askguarded",
-      "description": "Calls `guarded` and `fromservices` on `fixture`, and answers what they said.",
+      "description": "Calls `guarded` on `fixture`, and answers what it said.",
       "parameters": {
         "type": "object"
       },

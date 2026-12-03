@@ -153,11 +153,8 @@ pub struct ServiceRecord {
 pub struct ToolRecord {
     #[serde(flatten)]
     pub spec: ToolSpec,
-    #[serde(default = "public_access")]
+    #[serde(default)]
     pub access: Access,
-}
-fn public_access() -> Access {
-    Access::Public
 }
 
 impl TryFrom<ToolRecord> for ToolSpec {

@@ -20,7 +20,7 @@ use url::Url;
 /// Watches `domains`, and answers how many were new
 ///
 /// Watches `domains`, and answers how many were new.
-#[tool]
+#[tool(access = "public")]
 pub fn watch(domains: Vec<String>) -> Result<u64> {
     Ok(crawl::watch(&domains)? as u64)
 }
@@ -29,7 +29,7 @@ pub fn watch(domains: Vec<String>) -> Result<u64> {
 ///
 /// Watches `domains` to be read before the other sites due, and answers
 /// how many were new.
-#[tool]
+#[tool(access = "public")]
 pub fn watch_first(domains: Vec<String>) -> Result<u64> {
     Ok(crawl::watch_first(&domains)? as u64)
 }
@@ -38,7 +38,7 @@ pub fn watch_first(domains: Vec<String>) -> Result<u64> {
 ///
 /// Lists `urls` on `domain`'s site, each read for `bytes` of HTML when
 /// given, and answers how many were new.
-#[tool]
+#[tool(access = "public")]
 pub fn list(domain: String, urls: Vec<String>, bytes: Option<u64>) -> Result<u64> {
     Ok(crawl::list::<Pages>(&domain, &urls, bytes.map(|bytes| bytes as usize))? as u64)
 }
@@ -55,7 +55,7 @@ pub fn tick() -> Result<bool> {
 /// The URLs `domain`'s sitemaps list of a kind kept
 ///
 /// The URLs `domain`'s sitemaps list of a kind kept.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn urls(domain: String) -> Result<Vec<Listed>> {
     Ok(store::urls(&domain, None)?)
 }
@@ -63,7 +63,7 @@ pub fn urls(domain: String) -> Result<Vec<Listed>> {
 /// The page at `url` as last fetched
 ///
 /// The page at `url` as last fetched.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn page(url: String) -> Result<Option<Page>> {
     Ok(store::page(&url)?)
 }
@@ -71,7 +71,7 @@ pub fn page(url: String) -> Result<Option<Page>> {
 /// What the crawler last read at `url`
 ///
 /// What the crawler last read at `url`.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn read(url: String) -> Result<Option<Read>> {
     Ok(berm_lang::get(&crate::read_key(&url))?)
 }

@@ -45,7 +45,7 @@ impl Declaration {
                 })?;
                 Value::Object(fields)
             }
-            _ => return Err(meta.error("unknown declaration; use access, price, budget, catalog, idempotency or example on a tool, or access, price, budget, max_cost, checkpoint_bytes, retain or example on a workflow")),
+            _ => return Err(meta.error("unknown declaration; use access, price, budget, catalog, idempotency or prompt on a tool, or access, price, budget, max_cost, checkpoint_bytes, retain or prompt on a workflow")),
         };
         self.insert(&key, value, &meta)
     }

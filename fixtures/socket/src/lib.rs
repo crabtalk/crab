@@ -42,7 +42,7 @@ pub fn room(event: Event) -> Result<()> {
 /// Sends `poke` to a connection
 ///
 /// Sends `poke` to `connection`, which may be another service's.
-#[tool]
+#[tool(access = "public")]
 pub fn poke(connection: String) -> Result<()> {
     Ok(socket::send(&connection, "poke")?)
 }

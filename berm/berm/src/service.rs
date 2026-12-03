@@ -202,7 +202,7 @@ impl Service {
                     tool.name
                 );
             }
-            if tool.anonymous && (!tool.public || tool.callers == Some(Callers::Services)) {
+            if tool.anonymous && !tool.public {
                 bail!(
                     "tool {:?} takes anonymous calls, and must be public to callers from outside",
                     tool.name
@@ -336,15 +336,6 @@ impl Service {
             .tools
             .iter()
             .any(|spec| spec.name == tool && spec.anonymous)
-    }
-
-    /// Whether `tool` takes calls from outside, as its manifest's `callers`
-    /// says.
-    pub fn reached_by_accounts(&self, tool: &str) -> bool {
-        self.manifest
-            .tools
-            .iter()
-            .any(|spec| spec.name == tool && spec.callers != Some(Callers::Services))
     }
 
     /// Whether `tool` is in its IDL; the tools that are not are its runtime's.

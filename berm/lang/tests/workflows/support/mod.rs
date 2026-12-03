@@ -18,7 +18,7 @@ pub enum Route {
     No(No),
 }
 /// Echo a value
-#[tool]
+#[tool(access = "public")]
 pub fn echo(value: u64) -> Result<u64> {
     Ok(value)
 }

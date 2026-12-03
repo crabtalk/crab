@@ -161,8 +161,6 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
     let found: Value = serde_json::from_str(found["content"][0]["text"].as_str().unwrap())?;
     let tools = found[0]["tools"].as_array().unwrap();
     assert!(tools.iter().any(|tool| tool["name"] == "whoami"));
-    assert!(!tools.iter().any(|tool| tool["name"] == "fromservices"));
-
     assert!(!tools.iter().any(|tool| tool["name"] == "tick"));
 
     let inspected = client
@@ -394,14 +392,6 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
             .await?;
         assert_eq!(found["content"][0]["text"], "[]");
     }
-    let called = client
-        .call(
-            "call",
-            json!({"service": "fixture", "tool": "fromservices"}),
-            Some(alice),
-        )
-        .await?;
-    assert_eq!(called["isError"], true);
     let called = client
         .call(
             "call",

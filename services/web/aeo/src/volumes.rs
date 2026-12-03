@@ -26,6 +26,7 @@ pub struct Volume {
 /// from this deployment's own records, refreshed once a month and the day
 /// after the list changes.
 #[tool(
+    access = "public",
     query,
     catalog = "google.keywords.volume",
     prompt = "which of the searches I listed do people type most",
