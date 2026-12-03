@@ -153,6 +153,10 @@ pub struct Deploy {
     /// its image's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedules: BTreeMap<String, String>,
+    /// A remix's services that call its owner-only tools as its owner, in
+    /// place of its image's `[access] owner`; absent, the image's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owners: Option<Vec<String>>,
 }
 
 /// The days back a deploy's breaks check counts what callers used.

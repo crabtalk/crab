@@ -366,6 +366,7 @@ impl<E: Env> Host<E> {
         if let Some(text) = row.text {
             let _ = restored.text.set(text);
         }
+        trust(&restored, &row.scope, row.owners.as_deref());
         if row.code_bytes.is_none() {
             service::footprint(&self.store, &row.scope, &row.name, restored.bytes).await?;
         }
@@ -581,6 +582,16 @@ pub(crate) fn join(scope: &str, name: &str) -> String {
         "" => name.to_owned(),
         scope => format!("{scope}/{name}"),
     }
+}
+
+/// Let `service`, deployed in `scope`, take calls of its owner-only tools from
+/// the services of `scope` that `owners`, a remix's list, names, or absent,
+/// its image's `[access] owner`.
+pub(crate) fn trust(service: &Service, scope: &str, owners: Option<&[String]>) {
+    let owners = owners.unwrap_or(&service.manifest.owners);
+    let _ = service
+        .owners
+        .set(owners.iter().map(|name| join(scope, name)).collect());
 }
 
 /// The scope `service` is in, and its name within it: `a/b` is `b` in `a`,

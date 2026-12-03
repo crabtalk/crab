@@ -24,7 +24,7 @@ use berm_api::{
     },
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     error, fmt,
     sync::{
         Arc,
@@ -54,6 +54,9 @@ pub struct Service {
     /// A remix's text in place of its image's, set once it is deployed or
     /// restored as one.
     pub text: std::sync::OnceLock<berm_api::remix::Text>,
+    /// The services, by deployed name, that call its owner-only tools as its
+    /// owner, set once it is deployed or restored; unset, none do.
+    pub owners: std::sync::OnceLock<BTreeSet<String>>,
     /// The manifest's deps, as every invocation's [`Callsite`] carries them.
     deps: Arc<Deps>,
     /// Tool metadata, independent of executable residency.
@@ -223,6 +226,7 @@ impl Service {
             digest: digest::hex(image),
             storage_id: Default::default(),
             text: Default::default(),
+            owners: Default::default(),
             image: source,
             skills,
             reserve: engine.reserve.clone(),
@@ -278,7 +282,7 @@ impl Service {
             .context("workflow target has no declared tool")?;
         if matches!(target, Target::Service { .. }) {
             anyhow::ensure!(
-                tool.public && self.reached_by_services(&tool.name),
+                tool.public && tool.callers != Some(Callers::Accounts),
                 "workflow target does not take service calls"
             );
         }
@@ -308,11 +312,21 @@ impl Service {
             .any(|spec| spec.name == tool && spec.public)
     }
 
-    /// Whether `tool` takes calls from other services, as its manifest's
-    /// `callers` says.
-    pub fn reached_by_services(&self, tool: &str) -> bool {
+    /// Whether the service deployed as `caller` may call `tool`, as its
+    /// manifest's `callers` says: an owner-only tool takes one its
+    /// [`Self::owners`] names, and never a caller of another host, `None`.
+    pub fn reached_by_service(&self, tool: &str, caller: Option<&str>) -> bool {
         self.manifest.tools.iter().any(|spec| {
-            spec.name == tool && !matches!(spec.callers, Some(Callers::Accounts | Callers::Owner))
+            spec.name == tool
+                && match spec.callers {
+                    Some(Callers::Accounts) => false,
+                    Some(Callers::Owner) => caller.is_some_and(|caller| {
+                        self.owners
+                            .get()
+                            .is_some_and(|owners| owners.contains(caller))
+                    }),
+                    _ => true,
+                }
         })
     }
 
@@ -345,6 +359,7 @@ impl Service {
             public: _,
             remix: _,
             crons: _,
+            owners: _,
             name: _,
             lang: _,
             imports: _,

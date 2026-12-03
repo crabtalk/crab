@@ -51,6 +51,7 @@ fn service_record() -> Vec<u8> {
         database_size: host::DATABASE_SIZE,
         workflows: BTreeMap::new(),
         crons: BTreeMap::new(),
+        owners: Vec::new(),
     })
     .unwrap()
 }

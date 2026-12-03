@@ -7,6 +7,23 @@ pub struct Address {
     pub name: String,
 }
 
+impl Address {
+    /// Refused unless `name` is a service's name within its account.
+    pub fn check_name(name: &str) -> Result<()> {
+        if !Self::part(name) {
+            bail!("a service name uses lowercase letters, digits, `-` and `_`, got {name:?}");
+        }
+        Ok(())
+    }
+
+    fn part(part: &str) -> bool {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    }
+}
+
 impl FromStr for Address {
     type Err = anyhow::Error;
 
@@ -14,12 +31,7 @@ impl FromStr for Address {
         let (owner, name) = text
             .split_once('/')
             .context("a service address is owner/service")?;
-        if [owner, name].iter().any(|part| {
-            part.is_empty()
-                || !part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
-        }) {
+        if !Self::part(owner) || !Self::part(name) {
             bail!(
                 "a service address is owner/service, using lowercase letters, digits, `-` and `_`"
             );

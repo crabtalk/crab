@@ -2,7 +2,7 @@
 //! writes it from an image.
 
 use crate::services::service::Image;
-use berm_api::ToolSpec;
+use berm_api::{Access, ToolSpec};
 use bytesize::ByteSize;
 use std::{collections::BTreeMap, fmt::Write as _};
 
@@ -61,6 +61,15 @@ impl Image {
             for (tool, cron) in &base.crons {
                 let _ = writeln!(out, "# {tool} = {}", quote(cron));
             }
+        }
+        if base
+            .tools
+            .iter()
+            .any(|tool| tool.access() == Some(Access::Owner))
+        {
+            let owners: Vec<String> = base.owners.iter().map(|owner| quote(owner)).collect();
+            let _ = writeln!(out, "\n# [access]");
+            let _ = writeln!(out, "# owner = [{}]", owners.join(", "));
         }
         for tool in base.tools.iter().filter(|tool| tool.public) {
             commented_tool(&mut out, tool, &quote);

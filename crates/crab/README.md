@@ -40,6 +40,11 @@ size = "2GiB"
 # A SQLite database, relative to this file, a service on Cloud starts from on its first deploy.
 seed = "seed.sqlite"
 
+# Services of this deployment's own account that call its `access = "owner"`
+# tools as its owner: in alice/example, "aeo" is alice/aeo.
+[access]
+owner = ["aeo"]
+
 [image]
 name = "alice/example"
 public = true
@@ -51,7 +56,7 @@ logo = "https://example.com/logo.svg"
 
 A service carries the [Agent Skills](https://agentskills.io/specification) in `skills/` beside its `crab.toml`, or in the directory `[image] skills` names. Each subdirectory is one skill: a `SKILL.md` whose YAML frontmatter has `name`, equal to the directory's name, and `description`, plus any other files. Entries whose names start with `.` are left out. The build embeds every file in the image and refuses a skill of more than 512 files or 16 MiB. Linked libraries do not contribute skills. `crab inspect` lists a service's skills; the local host's MCP names each in `inspect` and serves its files at `crab://NAME/skills/SKILL/PATH`.
 
-Tools declare access, price, catalog and `budget(...)` on `#[tool]`. Access defaults to `"public"`; `"anonymous"`, `"accounts"`, `"services"`, `"owner"` and `"internal"` select other callers. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
+Tools declare access, price, catalog and `budget(...)` on `#[tool]`. Access defaults to `"public"`; `"anonymous"`, `"accounts"`, `"services"`, `"owner"` and `"internal"` select other callers. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`. An `"owner"` tool takes the account owning the deployment, calling as itself, and the services of that account `[access] owner` names; any other caller, a service of another account with a listed name included, is refused with E0117. A remix sets its own list in `crab.remix.toml`, `[]` for none; left out, it keeps the image's.
 
 The build embeds `[storage] size` as the image's default reservation. New deployments use it when no size is supplied; redeployments keep their existing reservation unless explicitly resized. The default is 1 GiB for shared storage and zero for a service using caller storage alone.
 

@@ -53,6 +53,14 @@ struct File {
     schedules: BTreeMap<String, String>,
     #[serde(default)]
     tools: BTreeMap<String, ToolText>,
+    /// Left out, the image's `[access]` stands.
+    access: Option<Access>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Access {
+    owner: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -194,6 +202,7 @@ fn deploy(client: &Client, cloud: &Client, dir: &Path, yes: bool) -> Result<()> 
             text: Some(text),
             schedules: Some(file.schedules),
             vars: Some(vars),
+            owners: file.access.map(|access| access.owner),
         },
         ..Default::default()
     };

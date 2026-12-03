@@ -300,7 +300,7 @@ async fn host_enforces_each_bounds_on_untrusted_control_outputs() -> Result<()> 
     let host = TestHost::open(100).await?;
     let fixture = fixture::image("berm-fixture")?;
     host.deploy("owner/fixture", &fixture).await?;
-    let binding = host.host.workflow_binding("owner/fixture", "echo")?;
+    let binding = host.host.workflow_binding("owner/fixture", "echo", None)?;
     let bytes = ledger_fixture::image(&[json!(0), json!(1), json!(2), json!(3)]);
     let mut record: Value =
         serde_json::from_slice(Image(&bytes).section(berm::abi::ABI_SECTION)?.unwrap())?;

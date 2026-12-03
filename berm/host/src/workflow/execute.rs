@@ -79,18 +79,25 @@ impl<E: Env> Host<E> {
         })
     }
 
-    pub fn workflow_binding(&self, service: &str, tool: &str) -> Result<Binding> {
+    /// The binding of a workflow step of the service deployed as `from`, or of
+    /// a workflow on another host, `None`, to `service`'s `tool`.
+    pub fn workflow_binding(
+        &self,
+        service: &str,
+        tool: &str,
+        from: Option<&str>,
+    ) -> Result<Binding> {
         self.workflow_available(service)?;
         let deployed = self.deployed(service)?;
         if !deployed.public(tool) {
             return Err(deny(StatusCode::NOT_FOUND, "no such public tool").into());
         }
-        if !deployed.reached_by_services(tool) {
-            return Err(deny(
-                StatusCode::FORBIDDEN,
-                "workflow target takes no calls from services",
+        if !deployed.reached_by_service(tool, from) {
+            return Err(Denied::service_call(
+                &deployed,
+                tool,
+                "workflow target takes no calls from this service",
             )
-            .explained(Denied::SERVICE_CALLERS)
             .into());
         }
         deployed.binding(Target::Service {
@@ -129,13 +136,13 @@ impl<E: Env> Host<E> {
             let target = self.deployed(&name)?;
             if matches!(call.target, Target::Service { .. })
                 && target.public(call.target.tool())
-                && !target.reached_by_services(call.target.tool())
+                && !target.reached_by_service(call.target.tool(), Some(service))
             {
-                return Err(deny(
-                    StatusCode::FORBIDDEN,
-                    "workflow target takes no calls from services",
+                return Err(Denied::service_call(
+                    &target,
+                    call.target.tool(),
+                    "workflow target takes no calls from this service",
                 )
-                .explained(Denied::SERVICE_CALLERS)
                 .into());
             }
             let binding = target.binding(call.target.clone())?;
@@ -302,7 +309,11 @@ impl<E: Env> Host<E> {
                 Target::Service { .. }
                     if host::split(&binding.service).0 == host::split(&run.service).0 =>
                 {
-                    self.workflow_binding(&binding.service, binding.target.tool())?
+                    self.workflow_binding(
+                        &binding.service,
+                        binding.target.tool(),
+                        Some(&run.service),
+                    )?
                 }
                 Target::Service { .. } => {
                     self.peers
@@ -738,6 +749,16 @@ impl<E: Env> Host<E> {
             // The captured target remains fixed across deployment changes.
             if let Some(target) = &target {
                 self.workflow_available(&binding.service)?;
+                if matches!(call.target, Target::Service { .. })
+                    && !target.reached_by_service(call.target.tool(), Some(&run.service))
+                {
+                    return Err(Denied::service_call(
+                        target,
+                        call.target.tool(),
+                        "workflow target takes no calls from this service",
+                    )
+                    .into());
+                }
                 if target.binding(call.target.clone()).map_err(|error| {
                     deny(StatusCode::CONFLICT, format!("{error:#}")).explained(Binding::CHANGED)
                 })? != *binding
