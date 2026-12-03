@@ -16,7 +16,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use berm_api::{
-    Budget, Callers, Manifest, Output, Runtime, digest, host,
+    Budget, Manifest, Output, Runtime, ToolSpec, digest, host,
     workflow::{
         graph::Target,
         run::{Binding, Failure},
@@ -199,7 +199,7 @@ impl Service {
                     tool.name
                 );
             }
-            if tool.anonymous && (!tool.public || tool.callers == Some(Callers::Services)) {
+            if tool.anonymous && !tool.public {
                 bail!(
                     "tool {:?} takes anonymous calls, and must be public to callers from outside",
                     tool.name
@@ -277,10 +277,7 @@ impl Service {
             .find(|tool| tool.name == target.tool())
             .context("workflow target has no declared tool")?;
         if matches!(target, Target::Service { .. }) {
-            anyhow::ensure!(
-                tool.public && self.reached_by_services(&tool.name),
-                "workflow target does not take service calls"
-            );
+            anyhow::ensure!(tool.public, "workflow target does not take service calls");
         }
         Ok(Binding {
             service: self.name.to_string(),
@@ -295,7 +292,7 @@ impl Service {
                 .context("workflow target has no budget")?,
             query: tool.query,
             idempotency_ms: tool.idempotency_ms,
-            authorization: digest::of(&serde_json::to_vec(&(tool.public, tool.callers))?),
+            authorization: digest::of(&serde_json::to_vec(&tool.public)?),
             target,
         })
     }
@@ -308,15 +305,6 @@ impl Service {
             .any(|spec| spec.name == tool && spec.public)
     }
 
-    /// Whether `tool` takes calls from other services, as its manifest's
-    /// `callers` says.
-    pub fn reached_by_services(&self, tool: &str) -> bool {
-        self.manifest
-            .tools
-            .iter()
-            .any(|spec| spec.name == tool && spec.callers != Some(Callers::Accounts))
-    }
-
     /// Whether `tool` takes a call from outside with no caller.
     pub fn reached_anonymously(&self, tool: &str) -> bool {
         self.manifest
@@ -325,13 +313,9 @@ impl Service {
             .any(|spec| spec.name == tool && spec.anonymous)
     }
 
-    /// Whether `tool` takes calls from outside, as its manifest's `callers`
-    /// says.
-    pub fn reached_by_accounts(&self, tool: &str) -> bool {
-        self.manifest
-            .tools
-            .iter()
-            .any(|spec| spec.name == tool && spec.callers != Some(Callers::Services))
+    /// Whether `tool` is in its IDL; the tools that are not are its runtime's.
+    fn listed(&self, tool: &ToolSpec) -> bool {
+        tool.public || self.manifest.remix
     }
 
     /// Its IDL, deployed as `name`: the JSON a host serves for it.
@@ -373,7 +357,7 @@ impl Service {
             digest: self.digest.clone(),
             tools: tools
                 .iter()
-                .filter(|tool| tool.public || self.manifest.remix)
+                .filter(|tool| self.listed(tool))
                 .cloned()
                 .collect(),
             workflows: workflows.iter().filter_map(|spec| spec.public()).collect(),
@@ -393,7 +377,7 @@ impl Service {
                 .manifest
                 .tools
                 .iter()
-                .filter(|tool| !tool.public)
+                .filter(|tool| !self.listed(tool))
                 .cloned()
                 .collect(),
             workflows: self.manifest.workflows.clone(),
@@ -448,12 +432,13 @@ impl Service {
     /// `Err` is the host's — a missing tool, a trap, a broken image. The
     /// service's own reported failure is [`Outcome::result`].
     ///
-    /// `caller` is who is calling, as the embedder names them; a syscall reads
-    /// it off its [`Callsite`] as [`Caller::Outside`]. Any tool may be called
-    /// this way; the embedder decides which tools an outside caller reaches.
+    /// `caller` is who is calling, as the embedder names them, `None` for the
+    /// service itself; a syscall reads it off its [`Callsite`]. Any tool may
+    /// be called this way; the embedder decides which tools an outside caller
+    /// reaches.
     pub async fn call(
         &self,
-        caller: Option<Arc<str>>,
+        caller: Option<Caller>,
         tool: &str,
         args: impl Into<Vec<u8>>,
     ) -> Result<Outcome> {
@@ -480,7 +465,7 @@ impl Service {
     #[allow(clippy::too_many_arguments)]
     pub async fn call_as(
         &self,
-        caller: Option<Arc<str>>,
+        caller: Option<Caller>,
         key: Option<Arc<str>>,
         user: Option<User>,
         client: Client,
@@ -496,7 +481,7 @@ impl Service {
             .invoke(
                 Entry::Tool(tool),
                 args.into(),
-                caller.map(Caller::Outside),
+                caller,
                 key,
                 user,
                 client,

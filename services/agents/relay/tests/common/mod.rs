@@ -48,6 +48,7 @@ impl Relay {
             user: None,
             client: None,
             agent: None,
+            member: false,
             key: key.map(Into::into),
         };
         let (_, output) = self

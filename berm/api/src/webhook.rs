@@ -49,6 +49,7 @@ impl Scheme {
                 masked: true,
                 pattern: None,
             }],
+            google: Vec::new(),
         }
     }
 }

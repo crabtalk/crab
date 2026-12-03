@@ -1,0 +1,17 @@
+[package]
+name = "crabkit-search-console"
+version.workspace = true
+description = "A Google Search Console property's search performance, index status and sitemaps for a service's own tools."
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["google", "search-console", "berm", "wasm", "crabtalk"]
+categories = ["wasm", "web-programming"]
+
+[lib]
+name = "search_console"
+
+[dependencies]
+berm-lang.workspace = true

@@ -36,6 +36,7 @@ impl Artifacts {
             user: None,
             client: None,
             agent: None,
+            member: false,
         };
         let (_, output) = self
             .0

@@ -1,0 +1,8 @@
+[storage]
+migrations = "migrations"
+size = "64MiB"
+
+[image]
+name = "crabtalk/feedback"
+public = true
+remix = true

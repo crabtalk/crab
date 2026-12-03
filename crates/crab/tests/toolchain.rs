@@ -203,7 +203,7 @@ fn an_existing_compiler_without_rustup_gets_the_target_automatically() {
 }
 
 #[test]
-fn build_explicitly_selects_local_source() {
+fn deploy_builds_local_source_when_an_image_is_declared() {
     let fixture = Fixture::new();
     fs::write(
         fixture.root.path().join("project/crab.toml"),
@@ -212,7 +212,7 @@ fn build_explicitly_selects_local_source() {
     .unwrap();
     let output = fixture
         .command("deploy")
-        .args(["--build", "--context", "default"])
+        .args(["--context", "default"])
         .output()
         .unwrap();
     assert!(!output.status.success());

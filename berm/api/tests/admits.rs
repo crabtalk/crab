@@ -16,6 +16,7 @@ fn deps(pattern: Option<&str>) -> Deps {
             masked: true,
             pattern: pattern.map(str::to_owned),
         }],
+        google: Vec::new(),
     };
     Deps {
         secrets: vec!["STRIPE_KEY".to_owned(), "LOOSE".to_owned()],

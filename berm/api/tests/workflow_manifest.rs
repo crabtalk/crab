@@ -24,6 +24,13 @@ fn workflow_configuration_round_trips_and_defaults_retention() {
         Manifest::from_str(&encoded).unwrap().workflows,
         manifest.workflows
     );
+    assert!(
+        serde_json::from_value::<Config>(
+            json!({"access":"owner","max_cost":1000,"checkpoint_bytes":4096})
+        )
+        .is_err(),
+        "a workflow takes no owner access"
+    );
 }
 
 #[test]
@@ -97,7 +104,7 @@ fn workflow_error_context_is_not_duplicated() {
 #[test]
 fn workflow_defaults_match_the_host_contract() {
     let config: Config = serde_json::from_value(json!({})).unwrap();
-    assert_eq!(config.access, Some(berm_api::Access::Public));
+    assert_eq!(config.access, None);
     assert_eq!(config.max_cost, berm_api::DEFAULT_WORKFLOW_MAX_COST);
     assert_eq!(
         config.checkpoint_bytes,

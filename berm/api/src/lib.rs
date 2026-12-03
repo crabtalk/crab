@@ -345,13 +345,10 @@ pub struct ToolSpec {
     /// and webhooks.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub public: bool,
-    /// Callable from outside with no caller: no account, or an app's call with
-    /// no user. A public tool that is not is refused such a call.
+    /// Callable from outside with no sign-in. A public tool that is not is
+    /// refused such a call.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub anonymous: bool,
-    /// Which callers a public tool takes. `None` takes both.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub callers: Option<Callers>,
     /// Its short display name, at most [`ToolSpec::TITLE`] characters on one
     /// line: MCP's tool `title`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -444,87 +441,55 @@ impl ToolSpec {
     /// Who may call it, as `access` in its declaration says it; `None` is
     /// internal.
     pub fn access(&self) -> Option<Access> {
-        match (self.public, self.anonymous, self.callers) {
-            (false, ..) => None,
-            (true, true, _) => Some(Access::Anonymous),
-            (true, false, None) => Some(Access::Public),
-            (true, false, Some(Callers::Accounts)) => Some(Access::Accounts),
-            (true, false, Some(Callers::Services)) => Some(Access::Services),
+        match (self.public, self.anonymous) {
+            (false, _) => None,
+            (true, true) => Some(Access::Anonymous),
+            (true, false) => Some(Access::Public),
         }
     }
 
-    /// Access for an outside caller; excludes service-to-service calls. A
-    /// socket tool takes no calls.
-    pub fn callable_by(&self, caller: Option<&host::Caller>) -> bool {
-        if self.socket {
-            return false;
-        }
-        match self.access() {
-            Some(Access::Anonymous) => true,
-            Some(Access::Public | Access::Accounts) => !caller.is_none_or(host::Caller::anonymous),
-            _ => false,
-        }
+    /// Whether an outside call reaches it: `signed_in` when an account stands
+    /// behind the call. A socket tool takes no calls.
+    pub fn callable_by(&self, signed_in: bool) -> bool {
+        !self.socket && self.public && (signed_in || self.anonymous)
     }
 
     /// Set who may call it to `access`; `None` makes it internal.
     pub fn set_access(&mut self, access: Option<Access>) {
         self.public = access.is_some_and(|access| access != Access::Internal);
         self.anonymous = access == Some(Access::Anonymous);
-        self.callers = match access {
-            Some(Access::Accounts) => Some(Callers::Accounts),
-            Some(Access::Services) => Some(Callers::Services),
-            _ => None,
-        };
     }
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 /// Which callers the compiled tool declaration permits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Access {
+    #[default]
     Internal,
-    /// Accounts and other services.
+    /// Every caller an account stands behind: a session, a key, an app, or
+    /// another service.
     Public,
-    /// Accounts and other services, and a call from outside with no caller:
-    /// no account, or an app's call with no user.
+    /// Every caller, and a call from outside with no sign-in.
     Anonymous,
-    /// Callers from outside alone.
-    Accounts,
-    /// Services reaching it through `berm.call` alone.
-    Services,
 }
 
 impl Access {
     pub fn covers(self, previous: Self) -> bool {
-        self == previous
-            || self == Self::Anonymous
-            || (self == Self::Public
-                && matches!(previous, Self::Public | Self::Accounts | Self::Services))
+        self == previous || self == Self::Anonymous
     }
 }
 
-/// `public`, `anonymous`, `accounts` or `services`, as `crab.toml` spells it.
+/// `internal`, `public` or `anonymous`, as `#[tool]` spells it.
 impl std::fmt::Display for Access {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Internal => "internal",
             Self::Public => "public",
             Self::Anonymous => "anonymous",
-            Self::Accounts => "accounts",
-            Self::Services => "services",
         })
     }
-}
-
-/// One kind of caller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Callers {
-    /// Services reaching it through `berm.call`.
-    Services,
-    /// Callers from outside, as the host authenticates them.
-    Accounts,
 }
 
 /// What running a tool produced.

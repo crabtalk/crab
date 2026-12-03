@@ -76,14 +76,6 @@ impl Client {
         Ok(())
     }
 
-    pub async fn image_upload(&self, name: &str, upload: &UploadRequest) -> Result<Upload, Error> {
-        self.json(
-            self.at(Method::POST, &format!("/images/{name}/upload"))
-                .json(upload),
-        )
-        .await
-    }
-
     pub async fn upgrade_policy(&self, name: &str) -> Result<UpgradePolicy, Error> {
         let path = format!("{}/upgrades", self.service(name)?);
         self.json(self.at(Method::GET, &path)).await
@@ -122,15 +114,6 @@ impl Client {
         set: &DeploySetRequest,
     ) -> Result<BTreeMap<String, DeployResult>, Error> {
         let path = format!("{}/deploys", self.addressed().services());
-        self.json(self.at(Method::POST, &path).json(set)).await
-    }
-
-    pub async fn publish_set(
-        &self,
-        owner: &str,
-        set: &DeploySetRequest,
-    ) -> Result<BTreeMap<String, DeployResult>, Error> {
-        let path = format!("/services/{owner}");
         self.json(self.at(Method::POST, &path).json(set)).await
     }
 

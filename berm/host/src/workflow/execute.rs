@@ -85,14 +85,6 @@ impl<E: Env> Host<E> {
         if !deployed.public(tool) {
             return Err(deny(StatusCode::NOT_FOUND, "no such public tool").into());
         }
-        if !deployed.reached_by_services(tool) {
-            return Err(deny(
-                StatusCode::FORBIDDEN,
-                "workflow target takes no calls from services",
-            )
-            .explained(Denied::SERVICE_CALLERS)
-            .into());
-        }
         deployed.binding(Target::Service {
             service: service.into(),
             tool: tool.into(),
@@ -127,17 +119,6 @@ impl<E: Env> Host<E> {
                 }
             };
             let target = self.deployed(&name)?;
-            if matches!(call.target, Target::Service { .. })
-                && target.public(call.target.tool())
-                && !target.reached_by_services(call.target.tool())
-            {
-                return Err(deny(
-                    StatusCode::FORBIDDEN,
-                    "workflow target takes no calls from services",
-                )
-                .explained(Denied::SERVICE_CALLERS)
-                .into());
-            }
             let binding = target.binding(call.target.clone())?;
             call.check_binding(&binding)?;
             bindings.insert(node.id.clone(), binding);
@@ -823,9 +804,7 @@ impl<E: Env> Host<E> {
                     context,
                     target.link(link, call.target.tool(), args, meters.clone()),
                 );
-                let account = identity
-                    .filter(|caller| !caller.anonymous())
-                    .map(|caller| caller.account().to_owned());
+                let account = identity.map(|caller| caller.account().to_owned());
                 let outcome = crate::state::caller::ACCOUNT
                     .scope(
                         account,
@@ -841,9 +820,7 @@ impl<E: Env> Host<E> {
                 }
             } else {
                 let link = Link {
-                    account: identity
-                        .filter(|caller| !caller.anonymous())
-                        .map(|caller| caller.account().to_owned()),
+                    account: identity.map(|caller| caller.account().to_owned()),
                     scheduled: matches!(run.trigger, Trigger::Schedule { .. }),
                     retained_until: Some(run.expires_at),
                     replay: replay.clone(),

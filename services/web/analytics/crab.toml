@@ -14,4 +14,3 @@ fetch = ["*"]
 [image]
 name = "crabtalk/analytics"
 public = true
-publish = true

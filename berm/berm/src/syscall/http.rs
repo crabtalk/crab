@@ -1,7 +1,9 @@
 //! Outbound HTTP requests to hosts the service declares under `[http] fetch`.
 //!
-//! berm checks the request against the asking service's [`crate::Deps`] and
-//! substitutes every `{secret:NAME}` in a header value and in the body.
+//! berm checks the request against the asking service's [`crate::Deps`],
+//! gives a request to a Google credential's host that carries no
+//! `Authorization` that credential's access token, and substitutes every
+//! `{secret:NAME}` in a header value and in the body.
 //! Resolving a secret and sending the request are the host's, and arrive as
 //! the two closures below.
 
@@ -207,6 +209,16 @@ where
     Found: Future<Output = Result<Option<String>>>,
 {
     let mut request = read(at, request, rotating)?;
+    if let Some(secret) = at.deps.google_secret(&request.host)
+        && !request
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+    {
+        request
+            .headers
+            .push(("Authorization".into(), format!("Bearer {SECRET}{secret}}}")));
+    }
     let mut headers = Vec::with_capacity(request.headers.len());
     for (name, value) in request.headers {
         match substitute(at, secret, &request.host, value.as_bytes()).await? {

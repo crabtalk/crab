@@ -55,9 +55,10 @@ pub(crate) fn scheduled(at: &Callsite) -> bool {
 
 pub(crate) fn account(at: &Callsite) -> Option<String> {
     let account = match &at.caller {
-        Some(Caller::Outside(account)) => ACCOUNT
+        Some(Caller::Account { id: account, .. } | Caller::App { account, .. }) => ACCOUNT
             .try_with(Clone::clone)
             .unwrap_or_else(|_| Some(account.to_string())),
+        Some(Caller::Anonymous) => None,
         Some(Caller::Service(service)) => {
             let owner = host::split(service).0;
             if owner.is_empty() {

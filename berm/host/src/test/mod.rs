@@ -519,7 +519,18 @@ impl TestHost {
     ) -> Result<Ran> {
         let invoked = self
             .host
-            .execute(service, tool, args.to_vec(), None, user, client)
+            .execute(
+                service,
+                tool,
+                args.to_vec(),
+                user.as_ref().map(|_| berm::Caller::App {
+                    id: "app".into(),
+                    account: "local".into(),
+                    owner: true,
+                }),
+                user,
+                client,
+            )
             .await?;
         Ok(Ran {
             result: invoked.result,

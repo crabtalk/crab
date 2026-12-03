@@ -1,5 +1,5 @@
 use alloc::string::String;
-use berm_lang::{Caller, Result, caller, caller_storage, deny, random, user};
+use berm_lang::{Caller, Result, caller, caller_storage, deny, random};
 
 const CLAIM_ACCOUNT: &str = "claim_account";
 
@@ -10,12 +10,9 @@ pub(crate) struct Account {
 
 impl Account {
     pub fn calling() -> Result<Self> {
-        let Some(Caller::Outside(member)) = caller()? else {
+        let Caller::Account { id: member, .. } = caller()? else {
             return Err(deny("Use an account session or API key"));
         };
-        if user()?.is_some() {
-            return Err(deny("Use an account session or API key"));
-        }
         Ok(Self {
             member,
             claim_id: caller_storage::get(CLAIM_ACCOUNT)?,

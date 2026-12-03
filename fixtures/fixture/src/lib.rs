@@ -22,7 +22,10 @@ berm_lang::declare_service!(fixture);
 /// Answers its arguments back
 ///
 /// Answers its arguments back.
-#[tool(budget(cpu = 10000, read = 10, written = 10, memory = 16))]
+#[tool(
+    access = "public",
+    budget(cpu = 10000, read = 10, written = 10, memory = 16)
+)]
 pub fn echo(
     /// The text to echo back.
     query: String,
@@ -36,7 +39,7 @@ pub fn echo(
 ///
 /// Takes its arguments without reading them, to price the parse `echo`
 /// makes of the same payload.
-#[tool]
+#[tool(access = "public")]
 pub fn carry() -> Result<()> {
     Ok(())
 }
@@ -44,7 +47,7 @@ pub fn carry() -> Result<()> {
 /// Spin
 ///
 /// Loops `rounds` times, to run a call past the CPU time it includes.
-#[tool]
+#[tool(access = "public")]
 pub fn spin(rounds: u64) -> Result<u64> {
     let mut acc = 0u64;
     for round in 0..rounds {
@@ -57,7 +60,7 @@ pub fn spin(rounds: u64) -> Result<u64> {
 ///
 /// Lowers this call's memory budget to `memory` bytes, `0` keeping it, then
 /// loops `rounds` times, answering whether lowering it again was refused.
-#[tool]
+#[tool(access = "public")]
 pub fn lowered(memory: u64, rounds: u64) -> Result<bool> {
     berm_lang::limit(0, 0, 0, memory)?;
     let refused = berm_lang::limit(0, 0, 0, memory).is_err();
@@ -68,7 +71,7 @@ pub fn lowered(memory: u64, rounds: u64) -> Result<bool> {
 /// Makes 100 host calls, to price one
 ///
 /// Makes 100 host calls, to price one.
-#[tool]
+#[tool(access = "public")]
 pub fn chatty() -> Result<()> {
     let mut total = 0;
     for _ in 0..100 {
@@ -83,7 +86,7 @@ pub fn chatty() -> Result<()> {
 /// Allocates, to prove the heap arrives without a second entry
 ///
 /// Allocates, to prove the heap arrives without a second entry.
-#[tool]
+#[tool(access = "public")]
 pub fn probe() -> Result<Vec<u8>> {
     let v = alloc::vec![7u8; 4096];
     Ok(v[..2].to_vec())
@@ -94,7 +97,7 @@ pub fn probe() -> Result<Vec<u8>> {
 /// Reads one stored key and answers whether it was set. Under
 /// `examples/load.rs` the read stands in for a host call that waits on
 /// I/O.
-#[tool]
+#[tool(access = "public")]
 pub fn wait() -> Result<Wait> {
     Ok(match berm_lang::get_raw("wait")? {
         Some(_) => Wait::Set,
@@ -106,7 +109,7 @@ pub fn wait() -> Result<Wait> {
 ///
 /// Fetches `url`, posting `body` when there is one, and answers the status
 /// and the body's length.
-#[tool]
+#[tool(access = "public")]
 pub fn fetch(
     url: String,
     /// One `Name: Value` header, which may name `{secret:fixture}` or
@@ -133,7 +136,7 @@ pub fn fetch(
 /// Answers 32 bytes from the host's random source, as hex
 ///
 /// Answers 32 bytes from the host's random source, as hex.
-#[tool]
+#[tool(access = "public")]
 pub fn random() -> Result<String> {
     let mut bytes = [0; 32];
     berm_lang::random(&mut bytes);
@@ -143,7 +146,7 @@ pub fn random() -> Result<String> {
 /// Answers its copy's `greeting` var
 ///
 /// Answers its copy's `greeting` var.
-#[tool]
+#[tool(access = "public")]
 pub fn greet() -> Result<String> {
     Ok(berm_lang::var("greeting")?)
 }
@@ -151,23 +154,39 @@ pub fn greet() -> Result<String> {
 /// Reads a var `[vars]` does not declare
 ///
 /// Reads a var `[vars]` does not declare.
-#[tool]
+#[tool(access = "public")]
 pub fn undeclared() -> Result<String> {
     Ok(berm_lang::var("missing")?)
 }
 
 /// Whoami
 ///
-/// Says who called: `outside NAME`, `service NAME`, or `none`, then
-/// ` user ISSUER SUBJECT` when the chain runs for a user.
-#[tool]
+/// Says who called: `account ID`, `app ID ACCOUNT`, `service ADDRESS`,
+/// `anonymous` or `itself`, then ` owner` when the caller stands in the
+/// deployment's own account, and ` user ISSUER SUBJECT` when the chain runs
+/// for a user.
+#[tool(access = "public")]
 pub fn whoami() -> Result<String> {
-    let mut said = match berm_lang::caller()? {
-        Some(Caller::Outside(name)) => format!("outside {name}"),
-        Some(Caller::Service(name)) => format!("service {name}"),
-        None => String::from("none"),
+    let (mut said, owner, user) = match berm_lang::caller()? {
+        Caller::Itself => (String::from("itself"), false, None),
+        Caller::Anonymous => (String::from("anonymous"), false, None),
+        Caller::Account { id, owner } => (format!("account {id}"), owner, None),
+        Caller::App {
+            id,
+            account,
+            owner,
+            user,
+        } => (format!("app {id} {account}"), owner, user),
+        Caller::Service {
+            address,
+            owner,
+            user,
+        } => (format!("service {address}"), owner, user),
     };
-    if let Some(user) = berm_lang::user()? {
+    if owner {
+        said.push_str(" owner");
+    }
+    if let Some(user) = user {
         said.push_str(&format!(" user {} {}", user.issuer, user.subject));
     }
     if let Some(key) = key::id()? {
@@ -179,37 +198,26 @@ pub fn whoami() -> Result<String> {
 /// Answers `ok` to a service, and denies any other caller
 ///
 /// Answers `ok` to a service, and denies any other caller.
-#[tool]
+#[tool(access = "public")]
 pub fn guarded() -> Result<String> {
     match berm_lang::caller()? {
-        Some(Caller::Service(_)) => Ok("ok".into()),
+        Caller::Service { .. } => Ok("ok".into()),
         _ => Err(berm_lang::deny("services only")),
     }
 }
 
-/// Answers `ok`; only services may call it
-///
-/// Answers `ok`; only services may call it.
-#[tool(access = "services")]
-pub fn fromservices() -> Result<String> {
-    Ok("ok".into())
-}
-
 /// Askguarded
 ///
-/// Calls `guarded` and `fromservices` on `fixture`, and answers what they
-/// said.
-#[tool]
+/// Calls `guarded` on `fixture`, and answers what it said.
+#[tool(access = "public")]
 pub fn askguarded() -> Result<String> {
-    use crate::fixture::calls;
-
-    Ok(format!("{} {}", calls::guarded()?, calls::fromservices()?))
+    Ok(crate::fixture::calls::guarded()?)
 }
 
 /// Calls `whoami` on `fixture`, and answers what it said
 ///
 /// Calls `whoami` on `fixture`, and answers what it said.
-#[tool]
+#[tool(access = "public")]
 pub fn askwho() -> Result<String> {
     Ok(crate::fixture::calls::whoami()?)
 }
@@ -218,7 +226,7 @@ pub fn askwho() -> Result<String> {
 ///
 /// Vouches for `subject`, then calls `whoami` on `fixture`, and answers
 /// what it said.
-#[tool]
+#[tool(access = "public")]
 pub fn vouched(
     /// Who the chain runs for from here on.
     subject: String,
@@ -230,7 +238,7 @@ pub fn vouched(
 /// HTTP batch probe
 ///
 /// Sends requests to `urls`, with a header on the first request.
-#[tool]
+#[tool(access = "public")]
 pub fn http_batch_probe(
     urls: Vec<String>,
     header: Option<String>,
@@ -269,7 +277,7 @@ pub fn http_batch_probe(
 }
 
 /// Inspect HTTP replies
-#[tool]
+#[tool(access = "public")]
 pub fn http_reply_probe(urls: Vec<String>) -> Result<Vec<HttpReply>> {
     let requests: Vec<_> = urls
         .iter()
@@ -316,19 +324,19 @@ pub enum HttpReply {
 }
 
 /// Runtime secret owner
-#[tool]
+#[tool(access = "public")]
 pub fn secret_owner(id: String, host: String) -> Result<Option<String>> {
     Ok(berm_lang::secret::owner(&id, &host)?)
 }
 
 /// Bind a runtime secret
-#[tool]
+#[tool(access = "public")]
 pub fn bind_secret(id: String, host: String) -> Result<bool> {
     Ok(berm_lang::secret::bind(&id, &host)?)
 }
 
 /// Call a peer's note tool
-#[tool]
+#[tool(access = "public")]
 pub fn ask_note(target: String, word: String) -> Result<String> {
     let args = format!(r#"{{"word":{}}}"#, berm_lang::json::to(&word)?);
     Ok(berm_lang::call(&target, "note", &args)?)
@@ -338,7 +346,7 @@ pub fn ask_note(target: String, word: String) -> Result<String> {
 ///
 /// Makes the host calls no other tool here makes, whatever each answers, so
 /// this image imports them. Answers `url`'s fetch status, when it had one.
-#[tool]
+#[tool(access = "public")]
 pub fn reach(url: String) -> Result<Option<u16>> {
     let request = berm_lang::http::Request {
         method: "GET",
@@ -360,7 +368,7 @@ pub fn reach(url: String) -> Result<Option<u16>> {
 /// Client context
 ///
 /// Read the chain's daily client key and IP, optionally through another service.
-#[tool]
+#[tool(access = "public")]
 pub fn client_context(target: Option<String>) -> Result<Vec<Option<String>>> {
     if let Some(target) = target {
         return Ok(berm_lang::json::from(&berm_lang::call(
@@ -378,7 +386,7 @@ pub fn client_context(target: Option<String>) -> Result<Vec<Option<String>>> {
 /// Always fails, to exercise the error path
 ///
 /// Always fails, to exercise the error path.
-#[tool]
+#[tool(access = "public")]
 pub fn boom() -> Result<()> {
     Err("boom, as requested".into())
 }
@@ -387,7 +395,7 @@ pub fn boom() -> Result<()> {
 ///
 /// Fetches `url`, draws 4 random bytes, then fails with the body it got and
 /// the bytes, to exercise a tape. Its budget holds a 3 MiB body.
-#[tool(budget(memory = 32))]
+#[tool(access = "public", budget(memory = 32))]
 pub fn flaky(url: String) -> Result<()> {
     let response = berm_lang::http::fetch("GET", &url, &[], b"")?;
     let mut bytes = [0; 4];
@@ -404,7 +412,7 @@ pub fn flaky(url: String) -> Result<()> {
 ///
 /// Calls `echo` on whatever is deployed as `inner`, and says which kind of
 /// failure came back.
-#[tool]
+#[tool(access = "public")]
 pub fn nest(query: String, page: Option<u32>) -> Result<Echo> {
     let args = berm_lang::json::to(&Echo { query, page })?;
     match berm_lang::call("inner", "echo", &args) {
@@ -439,7 +447,7 @@ pub fn tick(delay: u64) -> Result<Round> {
 ///
 /// Writes `word` under `note`, emits it as a `Noted` event, answers what it
 /// reads back, and fails when `word` is `fail`.
-#[tool]
+#[tool(access = "public")]
 pub fn note(word: String) -> Result<String> {
     berm_lang::set_raw("note", word.as_bytes())?;
     berm_lang::emit!(Noted {
@@ -458,7 +466,7 @@ pub fn note(word: String) -> Result<String> {
 /// Calls `note` on `inner` with `word`, carries on whether or not that
 /// failed, emits `word` under the topic `relay`, and answers what this
 /// service reads back under `note`.
-#[tool]
+#[tool(access = "public")]
 pub fn relay(word: String) -> Result<String> {
     let args = format!(r#"{{"word":{}}}"#, berm_lang::json::to(&word)?);
     let _ = berm_lang::call("inner", "note", &args);
@@ -473,7 +481,7 @@ pub fn relay(word: String) -> Result<String> {
 ///
 /// Calls `peek` on `fixture`, then `echo` on `fixture` with the note it
 /// read, and answers the query `echo` answered.
-#[tool]
+#[tool(access = "public")]
 pub fn ask() -> Result<String> {
     use crate::fixture::calls;
 
@@ -487,7 +495,7 @@ pub fn ask() -> Result<String> {
 /// Reads `note`, then tries to write it, emit under `note`, arm `tick` and
 /// call `note` on `inner`, and answers what it read and what each attempt
 /// was told.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn peek() -> Result<Peek> {
     let told = |attempt: core::result::Result<(), berm_lang::CallError>| match attempt {
         Ok(()) => String::from("allowed"),
@@ -513,7 +521,7 @@ pub fn peek() -> Result<Peek> {
 /// Calls itself on `inner` one level deeper, which is this same service
 /// when deployed under that name — the runaway a depth limit exists to
 /// stop. Answers how many levels got through before the host refused.
-#[tool]
+#[tool(access = "public")]
 pub fn recurse(depth: u32) -> Result<u32> {
     let deeper = depth + 1;
     match berm_lang::call("inner", "recurse", &format!(r#"{{"depth":{deeper}}}"#)) {
@@ -584,21 +592,13 @@ pub struct Attempts {
 /// Calls or schedules a tool at a deployment address
 ///
 /// Calls or schedules a tool at a deployment address.
-#[tool]
+#[tool(access = "public")]
 pub fn invoke(service: String, tool: String, args: String, delay: Option<u64>) -> Result<String> {
     if let Some(delay) = delay {
         berm_lang::after(delay, &service, &tool, &args)?;
         return Ok(String::new());
     }
     Ok(berm_lang::call(&service, &tool, &args)?)
-}
-
-/// Answers `ok`; only accounts may call it
-///
-/// Answers `ok`; only accounts may call it.
-#[tool(access = "accounts")]
-pub fn fromaccounts() -> Result<String> {
-    Ok("ok".into())
 }
 
 mod workflows;
@@ -610,7 +610,7 @@ pub struct StoredText {
 }
 
 /// Stored text
-#[tool]
+#[tool(access = "public")]
 pub fn stored_text(
     key: String,
     text: Option<String>,
@@ -641,7 +641,7 @@ pub struct Forgot {
 /// Forget
 ///
 /// Removes `key`, answering whether it held a value before and after.
-#[tool]
+#[tool(access = "public")]
 pub fn forget(key: String) -> Result<Forgot> {
     let before = berm_lang::get_raw(&key)?.is_some();
     berm_lang::delete(&key)?;

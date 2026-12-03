@@ -9,7 +9,7 @@ Read the relevant source before writing code; [Where the truth is](references/so
 
 ## Choose how to use a capability
 
-Browse agent services in `services/agents/` and website tools in `services/web/`. Library-only packages live under `services/kits/`. Check [services](https://github.com/crabtalk/crab/blob/main/services/README.md) and [crabkit](https://github.com/crabtalk/crab/blob/main/crates/crabkit/README.md) before writing an integration. Call an existing deployment, deploy a published image, or link its library when those fit the task. Write a product service for its own behavior. Its tools, its database, its secrets and its public surface are the product's.
+Browse agent services in `services/agents/` and website tools in `services/web/`. Library-only packages live under `services/kits/`. Check [services](https://github.com/crabtalk/crab/blob/main/services/README.md) and [crabkit](https://github.com/crabtalk/crab/blob/main/crates/crabkit/README.md) before writing an integration. Call an existing deployment, remix a remixable one, or link its library when those fit the task. Write a product service for its own behavior. Its tools, its database, its secrets and its public surface are the product's.
 
 ## A service
 
@@ -25,7 +25,7 @@ Browse agent services in `services/agents/` and website tools in `services/web/`
 
 ## Tool declarations and titles
 
-Declare metadata beside the function: `#[tool(query, catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. Access defaults to `public`; use `access = "internal"` for internal calls, or `anonymous`, `accounts` or `services`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Give every tool agents call one to three prompts, each what a person asks their agent in their own words, `prompt = "find recent Rust releases"`, at most 120 characters. A prompt names neither the tool, the service nor CrabTalk: the service page copies it with the tool's address, the service's page and CrabTalk's setup link after it. `crab inspect` lists them. See [Prompts](https://crabtalk.ai/docs/development/macros#prompts).
+Declare metadata beside the function: `#[tool(query, access = "public", catalog = "web.search", budget(cpu = 50_000, memory = 32))]`. A tool without `access` is internal; `access = "public"` takes every signed-in caller, services included, and `anonymous` also takes calls with no sign-in. Who else a tool admits is its own check on `berm_lang::caller()`. Price defaults to free; `price = 2_000` charges $0.002 per call from the built image. Catalog and idempotency default to absent; `idempotency = "24h"` declares a target-owned deduplication window. Give every tool agents call one to three prompts, each what a person asks their agent in their own words, `prompt = "find recent Rust releases"`, at most 120 characters. A prompt names neither the tool, the service nor CrabTalk: the service page copies it with the tool's address, the service's page and CrabTalk's setup link after it. `crab inspect` lists them. See [Prompts](https://crabtalk.ai/docs/development/macros#prompts).
 
 The first doc-comment line is the title: at most 60 characters, no final period. Name the action verb first, such as "Send email" or "Count daily site views". Omit the service name and filler such as "This tool" or "Allows you to". After a blank comment line, describe inputs, side effects and limits.
 
@@ -39,7 +39,7 @@ Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/d
 
 ## Workflows
 
-A `#[workflow]` impl compiles typed step, branch and output signatures into a graph. Its attributes declare access, task price, `max_cost`, `budget(...)`, `checkpoint_bytes`, `retain` and optional `prompt`. Defaults are public access, free calls, host control budgets, 100,000 USD micros ($0.10) cumulative owner cost, 8 MiB checkpoints and seven-day retention. Only `[schedules]` stays in `crab.toml`. `crab build` validates the image without executing builders; `crab inspect .` builds and reads its complete declarations.
+A `#[workflow]` impl compiles typed step, branch and output signatures into a graph. Its attributes declare access, task price, `max_cost`, `budget(...)`, `checkpoint_bytes`, `retain` and optional `prompt`. Defaults are internal access, free calls, host control budgets, 100,000 USD micros ($0.10) cumulative owner cost, 8 MiB checkpoints and seven-day retention. Only `[schedules]` stays in `crab.toml`. `crab build` validates the image without executing builders; `crab inspect .` builds and reads its complete declarations.
 
 ## Calling other services
 
@@ -68,7 +68,7 @@ Service code calls running deployments with `berm_lang::call("owner/service", to
 
 ## Tool budgets
 
-Size each tool's `#[tool(budget(...))]` from its built WebAssembly execution before Cloud deployment or image publication. Native tests and image builds do not establish valid runtime budgets. Follow [Sizing tool budgets](references/budgets.md).
+Size each tool's `#[tool(budget(...))]` from its built WebAssembly execution before Cloud deployment. Native tests and image builds do not establish valid runtime budgets. Follow [Sizing tool budgets](references/budgets.md).
 
 ## A local crab checkout
 

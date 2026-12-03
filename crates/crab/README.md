@@ -22,7 +22,7 @@ crab rm example
 
 Host calls are discovered from the linked Wasm imports. Set allowed outbound destinations under `[http]` with `fetch = ["api.example.com"]`. Credential hosts join `fetch`; list only other direct destinations under `[http] fetch`. Missing or empty lists add no hosts; linked libraries contribute their destinations.
 
-`crab build` builds source and prints its image path. `crab deploy [dir]` builds and deploys your source, selecting workspace services with `-p`. `crab push [dir]` publishes images to Cloud without deploying them. `crab remix owner/name [dir]` writes a remix's folder and `crab remix` in it deploys the remix. On the local host, `crab remix` stores the image it runs, downloading it when needed.
+`crab build` builds source and prints its image path. `crab deploy [dir]` builds and deploys your source, selecting workspace services with `-p`. A service whose `crab.toml` sets `deploy = false` is left out unless its own directory or `-p` names it. `crab remix owner/name [dir]` writes a remix's folder and `crab remix` in it deploys the remix. On the local host, `crab remix` stores the image it runs, downloading it when needed.
 
 ```toml
 # When the host calls each `#[tool(cron)]` tool: five fields, minute to day of
@@ -42,15 +42,16 @@ seed = "seed.sqlite"
 
 [image]
 name = "alice/example"
+public = true
 remix = true
 logo = "https://example.com/logo.svg"
 ```
 
-`logo` is optional and must be an absolute HTTPS URL. Builds, deployments and publication reject invalid values without fetching the image. The URL belongs to the service image and is retained by deployments; linked libraries do not contribute a logo.
+`logo` is optional and must be an absolute HTTPS URL. Builds and deployments reject invalid values without fetching the image. The URL belongs to the service image and is retained by deployments; linked libraries do not contribute a logo.
 
 A service carries the [Agent Skills](https://agentskills.io/specification) in `skills/` beside its `crab.toml`, or in the directory `[image] skills` names. Each subdirectory is one skill: a `SKILL.md` whose YAML frontmatter has `name`, equal to the directory's name, and `description`, plus any other files. Entries whose names start with `.` are left out. The build embeds every file in the image and refuses a skill of more than 512 files or 16 MiB. Linked libraries do not contribute skills. `crab inspect` lists a service's skills; the local host's MCP names each in `inspect` and serves its files at `crab://NAME/skills/SKILL/PATH`.
 
-Tools declare access, price, catalog and `budget(...)` on `#[tool]`. Access defaults to `"public"`; `"anonymous"`, `"accounts"`, `"services"` and `"internal"` select other callers. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
+Tools declare access, price, catalog and `budget(...)` on `#[tool]`. A tool without `access` is internal; `"public"` takes every signed-in caller, services included, and `"anonymous"` also takes calls with no sign-in. Who else a tool admits is its own check on `berm_lang::caller()`. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
 
 The build embeds `[storage] size` as the image's default reservation. New deployments use it when no size is supplied; redeployments keep their existing reservation unless explicitly resized. The default is 1 GiB for shared storage and zero for a service using caller storage alone.
 
@@ -81,7 +82,7 @@ A service's manifest declares its secrets and their destinations. `crab secret l
 
 Runtime secret resources belong to the account and have stable opaque IDs. A service using them declares `secret_resources = true` and its HTTP permissions. On Cloud, `crab secret resource request SERVICE "Research Bot" --host api.example.com` prints a secure provisioning link and the future secret ID. A signed-in owner of the secret’s account supplies the value and approves the grant there. The target can be a service in that account or a public service it can call in another account. Use `--id ID` to rotate an existing resource through the same flow. At a person's terminal, `crab secret resource create NAME` and `rotate ID` read the value from stdin. `resource ls` shows metadata, `resource grant ID SERVICE --host HOST` grants a service access, `resource revoke ID SERVICE` removes that grant, and `resource rm ID` deletes the secret and all grants. Cloud writes require a signed-in session; API keys can propose secure requests. Use `{secret:ID}` in outgoing headers or bodies. An authenticated call can use runtime secrets owned by its account. Scheduled calls require the service to bind the resource during an authenticated write call and hold a current grant for the destination. Use declared named secrets for credentials used on behalf of other callers. Grants never expand HTTP permissions, and secret values are never returned. Resource creation, rotation and grants do not redeploy the service.
 
-A context with a token and `--org` or `--user` is Cloud. `crab deploy` sends built images to the selected host; `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. `crab push` requires publication permission for the image’s account. The local host requires no account.
+A context with a token and `--org` or `--user` is Cloud. `crab deploy` sends built images to the selected host; `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. The local host requires no account.
 
 `crab usage NAME` reports sampled database allocation in its Database column. WAL, logs and runtime caches are excluded; older hosts without database samples show `—`.
 
@@ -116,6 +117,7 @@ crab billing verify
 crab billing plan go --for "Go, to run the crawler past Free"
 crab request WDJB-MJHT --wait
 crab explain E0001             # what an error's code means and what to do about it
+crab feedback "the guide skips setting the var"   # tell CrabTalk, with no sign-in and nothing about you sent
 crab billing portal            # opens Stripe's portal in the browser
 crab key create ci --days 90
 crab app ls
@@ -158,7 +160,7 @@ steps:
   - run: crab context add cloud https://api.crabtalk.ai --token "$KEY" --org acme
     env:
       KEY: ${{ secrets.CRABTALK_KEY }}
-  - run: crab deploy --build --context cloud
+  - run: crab deploy --context cloud
 ```
 
 
@@ -168,11 +170,11 @@ steps:
 
 `inspect` prints a service's README, a table of its tools with each one's access, title, catalog job, price, marks and description, and each tool's JSON Schema as the argument list it describes. On Cloud, `inspect owner/name` shows another account's public service: its README and public tools, without what only its owners see.
 
-`inspect` shows the most one call of each tool may use, which `budget(...)` on `#[tool]` sets; `budget NAME TOOL` prints what its runs used and a suggested `budget`, without checking host ceilings. `call` calls one public tool and prints what the call used on stderr; `usage` prints a service's meters over the last 30 days, a day each. Agents reach tools over MCP. On the local host, `call` defaults to the unchecked caller `local`; `--anonymous` calls without a caller and reaches only anonymous tools. `--caller alice --issuer https://id.example --user 42` makes the call as that caller and user, unchecked, so a service reading `berm_lang::caller()` and `user()` runs as it would for them on Cloud. These identity flags are local-only; Cloud uses the credential.
+`inspect` shows the most one call of each tool may use, which `budget(...)` on `#[tool]` sets; `budget NAME TOOL` prints what its runs used and a suggested `budget`, without checking host ceilings. `call` calls one public tool and prints what the call used on stderr; `usage` prints a service's meters over the last 30 days, a day each. Agents reach tools over MCP. On the local host, `call` defaults to the unchecked caller `local`; `--anonymous` calls without a caller and reaches only anonymous tools. `--caller alice --issuer https://id.example --user 42` makes the call as that caller and user, unchecked, so a service reading `berm_lang::caller()` runs as it would for them on Cloud. These identity flags are local-only; Cloud uses the credential.
 
 Service code calls a running deployment with `berm_lang::call("owner/service", tool, args)` without a `calls` declaration. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect owner/service --idl` writes `idls/service.json`, retaining its owner for generated calls.
 
-Before deployment or image publication, measure the built WebAssembly tool on the local host with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 100,000 µs CPU (100 ms), 1,000,000 rows read, 1,000,000 written and 128 MiB memory. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
+Before deployment, measure the built WebAssembly tool on the local host with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 100,000 µs CPU (100 ms), 1,000,000 rows read, 1,000,000 written and 128 MiB memory. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
 
 `status({})` reads the current credential and access on Cloud without `keys:read`; on the local MCP endpoint it reports the unverified caller, or no caller.
 
@@ -187,7 +189,7 @@ A call that failed, trapped included, keeps its tool, arguments, caller and the 
 ## Benchmarking
 
 ```sh
-crab budget bench services/web/seo check --cases cases.jsonl --runs 10
+crab budget bench services/web/aeo check --cases cases.jsonl --runs 10
 ```
 
 `bench DIRECTORY TOOL` builds and runs JSON Lines workloads on a temporary local host. Cases supply argument objects and HTTP responses, including headers, body files and optional response delays. Each case starts with a fresh migrated database; repetitions share its state. `--live-http` sends real requests instead of fixtures. The command uploads nothing.
@@ -200,18 +202,10 @@ The report measures the tool's own CPU, rows and peak memory and suggests a budg
 
 Deploy history retains the current image and two previous successful images; older records remain without their uploaded image. Existing deployments retain their own images, independently of the publisher’s releases.
 
-`[image] public` sets a deployment’s visibility; `[image] remix` lets others download the image and remix it. Both default to `false` and may be enabled together. `crab push` builds and publishes images through Cloud without running an instance. It uses the same directory and `-p` selection as `crab deploy`. A remix sets its own visibility, var values, storage size, schedules, README and tool text; these are kept on upgrade unless replaced.
+`[image] public` sets a deployment’s visibility; `[image] remix` lets others download the image and remix it while the service is deployed and public, and needs `public = true`. Both default to `false`. On Cloud, each deploy of a remixable service records its build as a version. A remix sets its own visibility, var values, storage size, schedules, README and tool text; these are kept on upgrade unless replaced.
 
-
-`[image] name = "acme/weather"` is the publication and pull address; the old `name` key is unsupported. `crab push` requires an image, builds local source and targets its account. The server requires account ownership; an API key must be bound to that account and grant `deployments:write`. The selected context account never replaces the publication address. Mixed-account publication groups are handled separately.
-
-`crab deploy` resolves the image at the Cargo package version, including workspace-inherited versions, without invoking Cargo or installing Rust for a directly selected image. `--version` selects another release. A standalone manifest declares an exact suffix, such as `[image] name = "acme/weather:1.2.3"`. A suffix on source publication must match Cargo's version. Workspace group discovery still uses Cargo.
-
-
-
+Each version of a remixable service names one build: deploying a changed build under a recorded version is refused until the package version changes. Three versions remain downloadable; existing deployments and remixes retain their own images. Own-image deployments take settings from code.
 
 ## License
 
 AGPL-3.0-only
-
-A published image version identifies immutable bytes. Three versions remain downloadable; existing deployments retain their images. `[image] remix = true` allows other accounts and anonymous callers to download the image. Own-image deployments take settings from code.

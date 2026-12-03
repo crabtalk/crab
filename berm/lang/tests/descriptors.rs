@@ -25,14 +25,14 @@ enum Route {
 }
 
 /// Compare the input
-#[tool]
+#[tool(access = "public")]
 fn compare(value: String, note: Option<String>) -> Result<Route> {
     let _ = note;
     Ok(Route::Changed(Changed { value }))
 }
 
 /// Complete without a result body
-#[tool]
+#[tool(access = "public")]
 fn complete() -> Result<()> {
     Ok(())
 }

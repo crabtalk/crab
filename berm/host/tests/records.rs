@@ -38,6 +38,7 @@ fn caller() -> Caller {
         user: None,
         client: None,
         agent: None,
+        member: false,
         key: None,
     }
 }

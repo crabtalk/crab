@@ -366,7 +366,10 @@ impl Report {
                         &manifest.name,
                         tool,
                         args.clone(),
-                        Some("local"),
+                        Some(berm::Caller::Account {
+                            id: "local".into(),
+                            owner: true,
+                        }),
                         None,
                         OutsideClient::default(),
                     )

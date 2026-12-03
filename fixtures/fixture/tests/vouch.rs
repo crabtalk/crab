@@ -23,7 +23,7 @@ async fn a_vouched_user_reaches_the_calls_made_after() -> Result<()> {
         panic!("vouched answers");
     };
     let said: String = serde_json::from_str(&answer)?;
-    assert_eq!(said, "service fixture user fixture ada");
+    assert_eq!(said, "service fixture owner user fixture ada");
     Ok(())
 }
 

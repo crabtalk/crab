@@ -19,7 +19,7 @@ const ROOM: &str = "room";
 /// Keeps a room of connections
 ///
 /// Keeps a room of connections, sending each message to all of them.
-#[tool(socket)]
+#[tool(socket, access = "public")]
 pub fn room(event: Event) -> Result<()> {
     let mut room: Vec<String> = berm_lang::get(ROOM)?.unwrap_or_default();
     match event {
@@ -42,7 +42,7 @@ pub fn room(event: Event) -> Result<()> {
 /// Sends `poke` to a connection
 ///
 /// Sends `poke` to `connection`, which may be another service's.
-#[tool]
+#[tool(access = "public")]
 pub fn poke(connection: String) -> Result<()> {
     Ok(socket::send(&connection, "poke")?)
 }

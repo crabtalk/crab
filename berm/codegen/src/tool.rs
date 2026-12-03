@@ -137,7 +137,7 @@ impl Tool {
 
     /// Read `function` as a tool, stripping the doc comments off its
     /// parameters, which the compiler does not take.
-    fn read(mut options: Options, function: &mut ItemFn) -> syn::Result<Self> {
+    fn read(options: Options, function: &mut ItemFn) -> syn::Result<Self> {
         let (title, description) = crate::declaration::docs(&function.attrs, &function.sig.ident)?;
         let deprecated = function
             .attrs
@@ -201,13 +201,6 @@ impl Tool {
             ));
         }
 
-        if options.cron || options.webhook.is_some() {
-            options
-                .declaration
-                .0
-                .entry("access".to_owned())
-                .or_insert(serde_json::json!("internal"));
-        }
         let mut validation = options.declaration.0.clone();
         validation.insert("name".into(), serde_json::json!(ident.unraw().to_string()));
         validation.insert("title".into(), serde_json::json!(title));

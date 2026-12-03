@@ -219,6 +219,7 @@ async fn paged_contacts_and_maximum_message_inputs_fit_their_budgets() -> Result
         user: None,
         client: None,
         agent: None,
+        member: false,
     };
     for (tool, args) in [
         ("contacts", json!({})),

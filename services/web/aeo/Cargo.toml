@@ -1,0 +1,31 @@
+[package]
+name = "crab-aeo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Check whether search engines and AI crawlers can read a site, and read its Google Search Console data"
+readme = "README.md"
+
+[lib]
+name = "aeo"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["tools"]
+tools = ["dep:dataforseo", "dep:search-console", "dep:sitemap"]
+
+[dependencies]
+berm-lang.workspace = true
+dataforseo = { workspace = true, optional = true }
+sitemap = { workspace = true, optional = true }
+scraper.workspace = true
+search-console = { workspace = true, optional = true }
+http-link.workspace = true
+language-tags.workspace = true
+url.workspace = true
+webpage.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

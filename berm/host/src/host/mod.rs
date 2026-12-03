@@ -585,9 +585,7 @@ pub(crate) fn join(scope: &str, name: &str) -> String {
 
 /// The scope `service` is in, and its name within it: `a/b` is `b` in `a`,
 /// and `b` is `b` in the empty scope.
-pub(crate) fn split(service: &str) -> (&str, &str) {
-    service.rsplit_once('/').unwrap_or(("", service))
-}
+pub(crate) use berm_api::host::split;
 
 /// The runtime's user for one the daemon handed in.
 pub(crate) fn user(user: &host::User) -> User {

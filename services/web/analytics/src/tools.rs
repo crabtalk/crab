@@ -17,7 +17,7 @@ use berm_lang::{Result, tool};
 ///
 /// Publish the returned token at its URL and call again to verify ownership.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-claim",
     prompt = "claim example.com for my account and tell me where to publish the token",
     budget(written = 55000, memory = 32)
@@ -65,7 +65,7 @@ pub fn track(
 ///
 /// Record a named event for a visitor on a domain your account verified.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-event",
     prompt = "record a $49 purchase event for this visitor on example.com",
     budget(written = 35000, memory = 32)
@@ -95,7 +95,7 @@ pub fn event(
 ///
 /// Count visitors who completed two to eight page or event steps in order.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-funnel",
     prompt = "how many visitors went from the pricing page to checkout last week",
     budget(cpu = 100000, read = 1000000, written = 35000, memory = 32)
@@ -117,7 +117,7 @@ pub fn funnel(
 ///
 /// Use first or last touch for the reporting window. Revenue may be behind Stripe.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-channels",
     prompt = "which channels brought the most Stripe revenue this month, first touch",
     budget(cpu = 100000, read = 1000000, written = 100000, memory = 32)
@@ -149,7 +149,7 @@ pub fn channels(
 ///
 /// Compare the current and previous periods and break down the current period by day or week.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-stats",
     prompt = "compare daily visitors this month with last month",
     prompt = "show weekly traffic and revenue since January",
@@ -173,7 +173,7 @@ pub fn stats(
 ///
 /// Show recorded visits and stored Stripe payments in time order.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-journey",
     prompt = "show what this Stripe customer visited before they paid",
     budget(cpu = 100000, read = 300000, written = 35000, memory = 32)
@@ -191,7 +191,7 @@ pub fn journey(
 ///
 /// Import a bounded part of Stripe history. Call again while has_more is true.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-sync-revenue",
     prompt = "import my Stripe payments so revenue shows up in my reports",
     budget(written = 100000, memory = 32)
@@ -206,7 +206,7 @@ pub fn sync_revenue() -> Result<Synced> {
 ///
 /// Save the ID of a granted runtime secret for api.stripe.com.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "web.analytics-connect-stripe",
     prompt = "connect my granted Stripe key to my website analytics",
     budget(written = 35000, memory = 32)

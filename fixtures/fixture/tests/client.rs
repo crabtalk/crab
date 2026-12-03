@@ -128,6 +128,7 @@ async fn outside_calls_use_the_host_supplied_address() -> Result<()> {
         user: None,
         client: Some("2001:db8::42".to_owned()),
         agent: None,
+        member: false,
         key: None,
     };
     let (_, result) = host

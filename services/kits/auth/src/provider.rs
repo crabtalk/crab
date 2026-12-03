@@ -15,16 +15,6 @@ use berm_lang::{
 };
 use github::oauth;
 
-const FORM: &str = "application/x-www-form-urlencoded";
-/// What a token endpoint answers, a grant or an error.
-#[derive(Deserialize)]
-#[serde(crate = "berm_lang::serde")]
-struct Granted {
-    access_token: Option<String>,
-    error: Option<String>,
-    error_description: Option<String>,
-}
-
 #[derive(Deserialize)]
 #[serde(crate = "berm_lang::serde")]
 struct GoogleUser {
@@ -59,7 +49,7 @@ impl Identity {
             fields.push(("code_verifier", verifier));
         }
         let form = http::form(&fields);
-        let access = exchange(
+        let access = http::token(
             "Google",
             "https://oauth2.googleapis.com/token",
             &format!(
@@ -78,33 +68,6 @@ impl Identity {
             email: user.email.filter(|_| user.email_verified == Some(true)),
             avatar: user.picture,
         })
-    }
-}
-
-/// The access token `provider`'s token endpoint at `url` grants for `form`.
-fn exchange(provider: &str, url: &str, form: &str) -> Result<String> {
-    let response = http::fetch(
-        "POST",
-        url,
-        &[("Accept", "application/json"), ("Content-Type", FORM)],
-        form.as_bytes(),
-    )?;
-    let granted: Granted = response.json().map_err(|_| {
-        format!(
-            "{provider} answered {} with what this service cannot read",
-            response.status
-        )
-    })?;
-    match granted.access_token {
-        Some(access) if response.is_success() => Ok(access),
-        _ => Err(format!(
-            "{provider} refused the code: {}",
-            granted
-                .error_description
-                .or(granted.error)
-                .unwrap_or_else(|| response.status.to_string())
-        )
-        .into()),
     }
 }
 

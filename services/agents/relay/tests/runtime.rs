@@ -222,6 +222,7 @@ async fn committed_events_are_targeted_deduplicated_and_resumable() -> Result<()
         user: None,
         client: None,
         agent: None,
+        member: false,
         key: None,
     };
     let initial = host

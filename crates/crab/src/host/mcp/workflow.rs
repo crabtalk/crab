@@ -21,6 +21,7 @@ impl Mcp {
             user: None,
             client: None,
             agent: None,
+            member: false,
         };
         let caller = caller.unwrap_or(&operator);
         let parameters = Value::Object(arguments);

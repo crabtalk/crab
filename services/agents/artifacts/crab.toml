@@ -7,4 +7,3 @@ migrations = "caller"
 [image]
 name = "crabtalk/artifacts"
 public = true
-publish = true

@@ -45,16 +45,6 @@ pub(crate) fn report_results(
     for (name, deployed) in results {
         match deployed {
             DeployResult::Live(deployed) => report(client, name, deployed)?,
-            DeployResult::Published { digest, published } => {
-                println!(
-                    "{name}: image {} ({digest})",
-                    if *published {
-                        "published"
-                    } else {
-                        "unpublished"
-                    }
-                );
-            }
             DeployResult::Failed { failure, explain } => {
                 eprintln!("{name}: {failure} {}", explain.as_deref().unwrap_or(""))
             }

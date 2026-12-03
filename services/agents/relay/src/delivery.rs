@@ -109,7 +109,7 @@ impl Delivery {
     }
 
     pub fn tick() -> Result<u64> {
-        if berm_lang::caller()?.is_some() || berm_lang::user()?.is_some() {
+        if berm_lang::caller()? != berm_lang::Caller::Itself {
             return Err(berm_lang::deny(
                 "Delivery runs only as a scheduled invocation",
             ));

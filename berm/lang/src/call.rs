@@ -46,40 +46,78 @@ pub fn after(delay: u64, service: &str, tool: &str, args: &str) -> Result<(), Ca
     Ok(())
 }
 
-/// Who made a call.
+/// Who made a call, as the platform verified it. `owner` is whether the
+/// caller stands in the account owning this deployment: the account itself, a
+/// key bound to it, a member of the org it is, an app it registered, or one of
+/// its services. On a local host every caller does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
-    /// Someone the host authenticated: an account, as the host names it.
-    Outside(String),
-    /// Another service, through [`call`], as the host names it.
-    Service(String),
+    /// This service's own cron or wake.
+    Itself,
+    /// A call from outside with no sign-in.
+    Anonymous,
+    /// A CLI session or an API key. `id` is the account billed: the org for a
+    /// key bound to one, else the person.
+    Account { id: String, owner: bool },
+    /// A browser's call through app `id`, which `account` registered and pays
+    /// for. `user` is the end user the app's identity provider verified.
+    App {
+        id: String,
+        account: String,
+        owner: bool,
+        user: Option<User>,
+    },
+    /// Another service through [`call`], as `owner/name`. `user` is the end
+    /// user carried down the chain.
+    Service {
+        address: String,
+        owner: bool,
+        user: Option<User>,
+    },
 }
 
-/// Who made this call, as the host says. `None` when the host started it on
-/// this service's own behalf: a wake.
-///
-/// Set by the host, never by the caller:
+/// Who made this call, as the host says; never what the caller claims.
 ///
 /// ```ignore
-/// if berm_lang::caller()? != Some(Caller::Service("alice/lake".into())) {
-///     return Err(berm_lang::deny("only lake calls this"));
+/// if !matches!(berm_lang::caller()?, Caller::Account { owner: true, .. }) {
+///     return Err(berm_lang::deny("only the owner reads this"));
 /// }
 /// ```
-pub fn caller() -> Result<Option<Caller>, CallError> {
+pub fn caller() -> Result<Caller, CallError> {
     let reply = host::call(sys::CALLER, &[])?;
     let unreadable =
         || CallError::Failed(String::from("host framed a reply this guest cannot read"));
+    if reply.is_empty() {
+        return Ok(Caller::Itself);
+    }
     let fields = wire::fields(&reply).map_err(|_| unreadable())?;
-    match fields.as_slice() {
+    let text = |field: &[u8]| String::from_utf8_lossy(field).into_owned();
+    let user = |rest: &[&[u8]]| match rest {
         [] => Ok(None),
-        [kind, name] => {
-            let name = String::from_utf8_lossy(name).into_owned();
-            match *kind {
-                b"outside" => Ok(Some(Caller::Outside(name))),
-                b"service" => Ok(Some(Caller::Service(name))),
-                _ => Err(unreadable()),
-            }
-        }
+        [issuer, subject] => Ok(Some(User {
+            issuer: text(issuer),
+            subject: text(subject),
+        })),
+        _ => Err(unreadable()),
+    };
+    let owner = |flag: &[u8]| flag == b"1";
+    match fields.as_slice() {
+        [kind] if *kind == b"anonymous" => Ok(Caller::Anonymous),
+        [kind, id, flag] if *kind == b"account" => Ok(Caller::Account {
+            id: text(id),
+            owner: owner(flag),
+        }),
+        [kind, id, account, flag, rest @ ..] if *kind == b"app" => Ok(Caller::App {
+            id: text(id),
+            account: text(account),
+            owner: owner(flag),
+            user: user(rest)?,
+        }),
+        [kind, address, flag, rest @ ..] if *kind == b"service" => Ok(Caller::Service {
+            address: text(address),
+            owner: owner(flag),
+            user: user(rest)?,
+        }),
         _ => Err(unreadable()),
     }
 }
@@ -119,25 +157,8 @@ pub fn call_id() -> Result<String, CallError> {
     }
 }
 
-/// The end user this chain runs for, as the host verified them, carried into
-/// every nested call. [`caller`] says who made this call, which in a nested
-/// call is the service that relayed the user.
-pub fn user() -> Result<Option<User>, CallError> {
-    let reply = host::call(sys::USER, &[])?;
-    let unreadable =
-        || CallError::Failed(String::from("host framed a reply this guest cannot read"));
-    match wire::fields(&reply).map_err(|_| unreadable())?.as_slice() {
-        [] => Ok(None),
-        [issuer, subject] => Ok(Some(User {
-            issuer: String::from_utf8_lossy(issuer).into_owned(),
-            subject: String::from_utf8_lossy(subject).into_owned(),
-        })),
-        _ => Err(unreadable()),
-    }
-}
-
 /// Run the rest of this invocation, and every call it makes after, for the end
-/// user `subject`, with this service as the issuer [`user`] answers.
+/// user `subject`, with this service as the issuer nested calls see.
 ///
 /// ```ignore
 /// let account = verified_session(&token)?;

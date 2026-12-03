@@ -1,0 +1,5 @@
+[credentials.search_console]
+title = "Google Search Console"
+optional = true
+hosts = ["searchconsole.googleapis.com"]
+google = ["https://www.googleapis.com/auth/webmasters.readonly"]

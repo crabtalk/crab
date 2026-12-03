@@ -161,8 +161,6 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
     let found: Value = serde_json::from_str(found["content"][0]["text"].as_str().unwrap())?;
     let tools = found[0]["tools"].as_array().unwrap();
     assert!(tools.iter().any(|tool| tool["name"] == "whoami"));
-    assert!(!tools.iter().any(|tool| tool["name"] == "fromservices"));
-
     assert!(!tools.iter().any(|tool| tool["name"] == "tick"));
 
     let inspected = client
@@ -329,7 +327,6 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
 
     for (service, caller) in [
         ("fixture", None),
-        ("fixture", Some(r#"{"id":"alice","app":"app"}"#)),
         ("missing", Some(alice)),
         ("owner/fixture", Some(alice)),
     ] {
@@ -381,12 +378,12 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
     );
     let input = json!({"service": "fixture", "tool": "whoami"});
     let called = client.call("call", input.clone(), Some(alice)).await?;
-    assert_eq!(called["content"][0]["text"], r#""outside alice""#);
+    assert_eq!(called["content"][0]["text"], r#""account alice owner""#);
     let called = client
         .call("call", input.clone(), Some(r#"{"id":"bob"}"#))
         .await?;
-    assert_eq!(called["content"][0]["text"], r#""outside bob""#);
-    for caller in [None, Some(r#"{"id":"alice","app":"app"}"#)] {
+    assert_eq!(called["content"][0]["text"], r#""account bob owner""#);
+    for caller in [None] {
         let called = client.call("call", input.clone(), caller).await?;
         assert_eq!(called["isError"], true);
         let found = client
@@ -394,14 +391,6 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
             .await?;
         assert_eq!(found["content"][0]["text"], "[]");
     }
-    let called = client
-        .call(
-            "call",
-            json!({"service": "fixture", "tool": "fromservices"}),
-            Some(alice),
-        )
-        .await?;
-    assert_eq!(called["isError"], true);
     let called = client
         .call(
             "call",
@@ -413,7 +402,7 @@ async fn mcp_uses_each_requests_caller_for_discovery_and_execution() -> Result<(
     let called = client.call("call", input, Some(r#"{"id":"alice","app":"app","user":{"issuer":"https://id.example","subject":"42"}}"#)).await?;
     assert_eq!(
         called["content"][0]["text"],
-        r#""outside alice user https://id.example 42""#
+        r#""app app alice owner user https://id.example 42""#
     );
     assert!(node.run("fixture", false).await?);
     let stopped = client

@@ -30,15 +30,7 @@ impl<E: Env> Host<E> {
             .config
             .access
             .ok_or_else(|| deny(StatusCode::NOT_FOUND, "no such public workflow"))?;
-        if access == Access::Services {
-            return Err(deny(
-                StatusCode::FORBIDDEN,
-                "workflow takes calls from services only",
-            )
-            .explained(Run::SERVICES_ONLY)
-            .into());
-        }
-        if access != Access::Anonymous && caller.is_none_or(Caller::anonymous) {
+        if access != Access::Anonymous && caller.is_none() {
             return Err(deny(
                 StatusCode::UNAUTHORIZED,
                 "workflow requires an authenticated caller",
@@ -152,7 +144,7 @@ impl<E: Env> Host<E> {
         request: Start,
         caller: Caller,
     ) -> Result<Record> {
-        if caller.id.is_empty() || caller.anonymous() {
+        if caller.id.is_empty() || !caller.identified() {
             return Err(deny(
                 StatusCode::UNAUTHORIZED,
                 "workflow admission requires an authenticated account or a verified app user",

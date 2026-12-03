@@ -21,12 +21,6 @@ impl Node {
                 "visibility, prices and automatic upgrades apply only on Cloud; switch to a Cloud context",
             ));
         }
-        if deploy.publish_only {
-            return Err(deny(
-                StatusCode::BAD_REQUEST,
-                "publish images through Cloud",
-            ));
-        }
         if deploy.seed.is_some() {
             return Err(deny(
                 StatusCode::BAD_REQUEST,

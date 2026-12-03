@@ -26,7 +26,7 @@ enum Route {
 }
 
 /// Return a number
-#[tool]
+#[tool(access = "public")]
 fn add(value: u64) -> Result<u64> {
     Ok(value + 1)
 }
@@ -254,7 +254,7 @@ fn union_call_results_activate_typed_arms_and_join_without_cloning_payloads() {
 }
 
 /// Return an absent number
-#[tool]
+#[tool(access = "public")]
 fn nullable() -> Result<Option<u64>> {
     Ok(None)
 }

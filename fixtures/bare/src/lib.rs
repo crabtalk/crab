@@ -9,7 +9,7 @@ use berm_lang::{Result, tool};
 /// Requests `https://example.com/`, answering its status
 ///
 /// Requests `https://example.com/`, answering its status.
-#[tool]
+#[tool(access = "public")]
 pub fn fetch() -> Result<u16> {
     Ok(berm_lang::http::fetch("GET", "https://example.com/", &[], b"")?.status)
 }
@@ -17,7 +17,7 @@ pub fn fetch() -> Result<u16> {
 /// Vouches for the user `someone`
 ///
 /// Vouches for the user `someone`.
-#[tool]
+#[tool(access = "public")]
 pub fn vouch() -> Result<()> {
     Ok(berm_lang::vouch("someone")?)
 }
@@ -25,7 +25,7 @@ pub fn vouch() -> Result<()> {
 /// Read the outside IP
 ///
 /// Read the outside IP.
-#[tool]
+#[tool(access = "public")]
 pub fn client_ip() -> Result<()> {
     berm_lang::client_ip()?;
     Ok(())

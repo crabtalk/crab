@@ -50,9 +50,7 @@ pub fn tape(from: &Client, service: &str, id: u64, build: Option<&Path>) -> Resu
     let caller = input.caller.as_ref();
     let replayed = runtime::wait(
         deployed.call_as(
-            caller
-                .filter(|caller| !caller.anonymous())
-                .map(|caller| caller.id.as_str().into()),
+            Some(berm::Caller::outside(caller, service)),
             caller
                 .and_then(|caller| caller.key.as_deref())
                 .map(Into::into),

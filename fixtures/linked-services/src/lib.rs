@@ -11,7 +11,7 @@ use upstash::api::Redis;
 /// Read provider data through linked kit APIs
 ///
 /// Read provider data through linked kit APIs.
-#[tool]
+#[tool(access = "public")]
 pub fn inspect(
     /// GitHub repository owner.
     owner: String,

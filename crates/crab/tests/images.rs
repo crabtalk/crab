@@ -4,7 +4,7 @@ use axum::{
     http::{Method, StatusCode, Uri},
 };
 use clap::Parser;
-use crab_agent::cmd::{deploy::Deploy, push::Push, remix::Remix};
+use crab_agent::cmd::{deploy::Deploy, remix::Remix};
 use crabtalk_sdk::{
     client::{Client, Owner},
     services::service::Overrides,
@@ -24,18 +24,12 @@ struct RemixCommand {
     #[command(flatten)]
     remix: Remix,
 }
-#[derive(Parser)]
-struct PushCommand {
-    #[command(flatten)]
-    push: Push,
-}
 
 #[test]
 fn source_verbs_refuse_retired_flags() {
     assert!(
         DeployCommand::try_parse_from(["deploy", ".", "--registry", "localhost:5001"]).is_err()
     );
-    assert!(PushCommand::try_parse_from(["push", "--notes", "old"]).is_err());
 }
 
 #[test]
@@ -93,38 +87,34 @@ fn a_remix_text_replaces_the_one_before_and_names_only_the_image_tools() {
 }
 
 #[test]
-fn push_skips_unpublished_services_and_refuses_naming_one() {
-    let dir = tempfile::tempdir().unwrap();
+fn a_batch_deploy_skips_a_service_that_sets_deploy_false() {
+    let root = tempfile::tempdir().unwrap();
     std::fs::write(
-        dir.path().join("Cargo.toml"),
-        "[package]\nname = \"weather\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\npath = \"lib.rs\"\n",
+        root.path().join("Cargo.toml"),
+        "[workspace]\nmembers = [\"relay\"]\nresolver = \"3\"\n",
     )
     .unwrap();
-    std::fs::write(dir.path().join("lib.rs"), "").unwrap();
+    let dir = root.path().join("relay");
+    std::fs::create_dir(&dir).unwrap();
     std::fs::write(
-        dir.path().join("crab.toml"),
-        "[image]\nname = \"alice/weather\"\npublish = false\n",
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"relay\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\npath = \"lib.rs\"\ncrate-type = [\"cdylib\"]\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("lib.rs"), "").unwrap();
+    std::fs::write(
+        dir.join("crab.toml"),
+        "deploy = false\n[image]\nname = \"alice/relay\"\n",
     )
     .unwrap();
     let client = Client::new("http://127.0.0.1:9".to_owned()).owner(Owner::User("alice".into()));
-    let push = |packages: &[&str]| {
-        let mut args = vec!["push".to_owned(), dir.path().display().to_string()];
-        for package in packages {
-            args.extend(["-p".to_owned(), (*package).to_owned()]);
-        }
-        PushCommand::try_parse_from(args)
-            .unwrap()
-            .push
-            .run(&client)
-            .unwrap_err()
-            .to_string()
-    };
-    assert!(push(&[]).contains("publishes"), "{}", push(&[]));
-    assert!(
-        push(&["weather"]).contains("image.publish = false"),
-        "{}",
-        push(&["weather"])
-    );
+    let error = DeployCommand::try_parse_from(["deploy", &root.path().display().to_string()])
+        .unwrap()
+        .deploy
+        .run(&client, true)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no service at or below"), "{error}");
 }
 
 #[tokio::test]

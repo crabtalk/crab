@@ -29,6 +29,10 @@ pub struct Project {
     /// stateful service declares one alongside its deployment name.
     #[serde(default)]
     pub id: Option<String>,
+    /// Whether `crab deploy` over a directory holding it deploys it; naming
+    /// it, by its own directory or `-p`, deploys it either way.
+    #[serde(default = "Project::deployed")]
+    pub deploy: bool,
     #[serde(default)]
     pub image: Option<Image>,
     #[serde(default)]
@@ -93,19 +97,10 @@ pub struct Image {
     /// Whether other accounts may remix it.
     #[serde(default)]
     pub remix: bool,
-    /// Whether `crab push` publishes it to `name`.
-    #[serde(default = "Image::publish")]
-    pub publish: bool,
     /// The directory of its skills, relative to `crab.toml`; [`SKILLS`] when
     /// absent.
     #[serde(default)]
     pub skills: Option<PathBuf>,
-}
-
-impl Image {
-    fn publish() -> bool {
-        true
-    }
 }
 
 /// The directory of a service's skills, beside its `crab.toml`, unless
@@ -142,6 +137,10 @@ impl Schedule {
 }
 
 impl Project {
+    fn deployed() -> bool {
+        true
+    }
+
     /// The project file at `path`.
     pub fn read(path: &Path) -> Result<Self> {
         let text = fs::read_to_string(path).with_context(|| format!("no {}", path.display()))?;
@@ -149,27 +148,17 @@ impl Project {
             toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
         if let Some(image) = &project.image
             && image.remix
-            && !image.publish
+            && !image.public
         {
-            bail!(
-                "{}: image.remix needs a published image; remove it or image.publish",
-                path.display()
-            );
+            bail!("{}: image.remix needs image.public", path.display());
         }
-        let mut seen: Vec<&str> = Vec::new();
-        for secret in project
-            .credentials
-            .values()
-            .flat_map(|c| c.secrets.iter().flatten())
+        let secrets = project.deps().secrets;
+        if let Some((_, name)) = secrets
+            .iter()
+            .enumerate()
+            .find(|(at, name)| secrets[..*at].contains(name))
         {
-            if seen.contains(&secret.name.as_str()) {
-                bail!(
-                    "{} declares the secret {} twice",
-                    path.display(),
-                    secret.name
-                );
-            }
-            seen.push(&secret.name);
+            bail!("{} declares the secret {name} twice", path.display());
         }
         if project.vars.len() > Deps::VARS {
             bail!(
@@ -208,6 +197,8 @@ impl Project {
             }
             if let Err(why) =
                 crate::Credential::check_hosts(credential.hosts.as_deref().unwrap_or_default())
+                    .and_then(|()| credential.check_google())
+                    .and_then(|()| credential.credential(id).check_google())
             {
                 bail!("{}: credentials.{id}: {why}", path.display());
             }
@@ -266,7 +257,7 @@ impl Project {
             .credentials
             .iter()
             .filter(|(_, credential)| !credential.hosts_only())
-            .map(|(id, credential)| (id.clone(), credential.to_owned().into()))
+            .map(|(id, credential)| (id.clone(), credential.credential(id)))
             .collect();
         Deps {
             http,
@@ -302,7 +293,9 @@ impl Project {
                         kit.name
                     );
                 }
-            } else if declaration.title.is_none() || declaration.secrets.is_none() {
+            } else if declaration.title.is_none()
+                || (declaration.secrets.is_none() && declaration.google.is_none())
+            {
                 bail!("credential `{id}` has no title or secrets, and no linked kit declares it.");
             }
         }

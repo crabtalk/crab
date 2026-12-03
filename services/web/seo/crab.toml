@@ -1,7 +1,0 @@
-[storage.caller]
-migrations = "caller"
-
-[image]
-name = "crabtalk/seo"
-public = true
-remix = false

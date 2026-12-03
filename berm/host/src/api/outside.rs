@@ -141,7 +141,7 @@ impl<E: Env> Host<E> {
                 format!("{tool} is not a query; POST it"),
             ));
         }
-        self.reaches(service, &deployed, spec, caller.as_ref())?;
+        self.reaches(service, spec, caller.as_ref())?;
         let call = Call {
             service: service.to_owned(),
             tool: tool.to_owned(),
@@ -163,13 +163,12 @@ impl<E: Env> Host<E> {
         }
     }
 
-    /// Whether `caller` reaches `spec`, a public tool of `deployed`: refused
-    /// when the service is stopped, the tool takes services only, or it takes
-    /// no anonymous caller and `caller` is one. A refusal is recorded.
+    /// Whether `caller` reaches `spec`, a public tool of `service`: refused
+    /// when the service is stopped, or it takes no anonymous caller and
+    /// `caller` is one. A refusal is recorded.
     pub(crate) fn reaches(
         &self,
         service: &str,
-        deployed: &berm::Service,
         spec: &berm_api::ToolSpec,
         caller: Option<&Caller>,
     ) -> Result<(), Denied> {
@@ -182,13 +181,7 @@ impl<E: Env> Host<E> {
             .explained(Denied::PAUSED));
         }
         let refused = |message: Denied| self.record_outside_refusal(service, tool, caller, message);
-        if !deployed.reached_by_accounts(tool) {
-            return Err(refused(deny(
-                StatusCode::FORBIDDEN,
-                format!("{tool} takes calls from services only"),
-            )));
-        }
-        if !spec.anonymous && caller.is_none_or(Caller::anonymous) {
+        if !spec.anonymous && caller.is_none() {
             return Err(refused(deny(
                 StatusCode::UNAUTHORIZED,
                 format!("{tool} takes no anonymous calls; call it as a caller"),
@@ -315,20 +308,14 @@ impl<E: Env> Host<E> {
             )
         };
         let (source, who) = counted(caller.as_ref());
-        let account = caller
-            .as_ref()
-            .filter(|caller| !caller.anonymous())
-            .map(|caller| caller.account().to_owned());
+        let account = caller.as_ref().map(|caller| caller.account().to_owned());
         let invoked = storage::ACCOUNT
             .scope(
                 account,
                 self.invoke(
                     &deployed,
                     started.id,
-                    caller
-                        .as_ref()
-                        .filter(|caller| !caller.anonymous())
-                        .map(|caller| caller.id.as_str()),
+                    Some(berm::Caller::outside(caller.as_ref(), &service)),
                     caller.as_ref().and_then(|caller| caller.key.as_deref()),
                     caller
                         .as_ref()

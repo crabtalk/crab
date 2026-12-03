@@ -27,7 +27,7 @@ pub fn tick() -> Result<()> {
 /// Lists the items stored after `after`, oldest first
 ///
 /// Lists the items stored after `after`, oldest first.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn posts(
     /// The `next` of the last page; 0 or absent for the first.
     after: Option<u64>,
@@ -45,7 +45,7 @@ pub fn posts(
 /// List
 ///
 /// Follows the feed of records at `url`. Answers whether it was new.
-#[tool]
+#[tool(access = "public")]
 pub fn list(url: String) -> Result<bool> {
     let mut state = State::load()?;
     let added = state.follow(&url, Kind::Records);
@@ -56,7 +56,7 @@ pub fn list(url: String) -> Result<bool> {
 /// Record
 ///
 /// The latest version of record `id` in each feed that showed it.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn record(id: String) -> Result<Records> {
     Ok(Records::from(store::record_of::<Post>(&id)?))
 }
@@ -64,7 +64,7 @@ pub fn record(id: String) -> Result<Records> {
 /// Every version of record `id`, oldest first
 ///
 /// Every version of record `id`, oldest first.
-#[tool(query)]
+#[tool(access = "public", query)]
 pub fn versions(id: String) -> Result<Records> {
     Ok(Records::from(store::versions_of::<Post>(&id, None)?))
 }

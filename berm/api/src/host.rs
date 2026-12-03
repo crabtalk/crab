@@ -84,6 +84,9 @@ pub struct Caller {
     /// For an app's call, the client's user agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// A member of the org owning the service called, as the daemon vouched.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub member: bool,
 }
 
 impl Caller {
@@ -95,10 +98,16 @@ impl Caller {
         self.client.as_deref()?.parse().ok()
     }
 
-    /// An app's call with no user: no account stands behind it.
-    pub fn anonymous(&self) -> bool {
-        self.app.is_some() && self.user.is_none()
+    /// Whether it names one party: an account, or an app's verified end user.
+    /// An app's call with no user is every visitor of its site.
+    pub fn identified(&self) -> bool {
+        self.app.is_none() || self.user.is_some()
     }
+}
+
+/// `service` as its owner and its name; a local host's service has no owner.
+pub fn split(service: &str) -> (&str, &str) {
+    service.rsplit_once('/').unwrap_or(("", service))
 }
 
 /// An end user, as an app's identity provider named them.

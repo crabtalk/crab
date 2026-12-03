@@ -80,8 +80,6 @@ impl Denied {
     pub(crate) const SEEDED: &str = "E0080";
     pub(crate) const SEED_SIZE: &str = "E0081";
 
-    pub(crate) const SERVICE_CALLERS: &'static str = "E0049";
-
     pub(crate) const PAUSED: &'static str = "E0018";
 
     /// A socket tool reached by a call, or a connection opened on a tool that
