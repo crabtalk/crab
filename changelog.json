@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.1.14",
+    "date": "2026-12-03",
+    "summary": "Tools check who called them through caller(), which says whether the caller stands in the deployment's own account, and access is internal unless a tool declares public or anonymous; a feedback service anyone sends to without signing in, and crab feedback.",
+    "new": [
+      "crab feedback \"…\" tells CrabTalk about a problem or what is missing, with no sign-in; nothing about the sender is sent",
+      "crabtalk/feedback collects feedback anyone sends with no sign-in, which the deployment's owner alone reads; remix it for your own",
+      "berm_lang::caller() answers Itself, Anonymous, Account, App or Service, each saying whether the caller stands in the deployment's own account: the account, a key bound to it, a member of the org it is, an app it registered, or one of its services",
+      "A credential declares Google scopes, and the host sends its access token to googleapis.com",
+      "aeo reads Google Search Console through a shared kit, with URL inspections cached to the daily quota, and reports monthly search volumes of listed queries through a DataForSEO kit",
+      "deploy = false keeps a service out of a batch deploy"
+    ],
+    "changed": [
+      "A tool or workflow without access is internal; access is internal, public or anonymous, and accounts, services and owner go. Who else a tool admits is its own check on caller()",
+      "A call through an app reaches its public tools with or without a signed-in user, and the app's account pays",
+      "berm_lang::user() goes: the end user is on Caller::App and Caller::Service",
+      "On the local host, crab call --user calls through an app, as a user only arrives on Cloud",
+      "Deploying a remixable service records its image: crab push, the [image] publish setting and crab deploy --build go, and image.remix needs image.public",
+      "The Search Console kit reads through a Google credential in place of a pasted OAuth client",
+      "The seo service is aeo"
+    ],
+    "fixed": [
+      "A remixable service's IDL lists each tool once"
+    ]
+  },
+  {
     "version": "0.1.13",
     "date": "2026-12-02",
     "summary": "Remix another account's service with its own README, tool text, skills, vars and schedules, set vars as plain values in crab.toml, and find crab's commands grouped under auth, call, budget, billing, org and storage.",
