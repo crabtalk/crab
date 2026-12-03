@@ -14,7 +14,7 @@ impl<E: Env> Host<E> {
         service: &str,
         tool: &str,
         args: Vec<u8>,
-        caller: Option<&str>,
+        caller: Option<berm::Caller>,
         user: Option<User>,
         client: Client,
     ) -> Result<Invoked> {
@@ -45,7 +45,7 @@ impl<E: Env> Host<E> {
         &self,
         deployed: &Service,
         call: u64,
-        caller: Option<&str>,
+        caller: Option<berm::Caller>,
         key: Option<&str>,
         user: Option<User>,
         client: Client,
@@ -57,7 +57,7 @@ impl<E: Env> Host<E> {
         let meters = Arc::new(Meters::default());
         let outcome = deployed
             .call_as(
-                caller.map(Into::into),
+                caller,
                 key.map(Into::into),
                 user,
                 client,

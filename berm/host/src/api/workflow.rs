@@ -67,6 +67,7 @@ async fn start<E: Env>(
         user: None,
         client: None,
         agent: None,
+        member: false,
     });
     Ok((
         StatusCode::ACCEPTED,

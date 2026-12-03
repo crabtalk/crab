@@ -54,17 +54,6 @@ pub struct Project {
     pub vars: BTreeMap<String, String>,
     #[serde(default, alias = "database")]
     pub storage: Storage,
-    #[serde(default)]
-    pub access: Access,
-}
-
-/// `[access]` of `crab.toml`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Access {
-    /// Services of the deployment's own account, by name, that call its
-    /// owner-only tools as its owner.
-    pub owner: Vec<String>,
 }
 
 /// `[storage]` of `crab.toml`.
@@ -328,7 +317,6 @@ impl Project {
             ("storage.size", self.storage.size.is_some()),
             ("storage.seed", self.storage.seed.is_some()),
             ("storage.caller", self.storage.caller.is_some()),
-            ("access", !self.access.owner.is_empty()),
         ];
         let declared: Vec<&str> = service_only
             .iter()

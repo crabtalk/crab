@@ -41,6 +41,7 @@ async fn admit(host: &TestHost, account: &str, input: Value) -> Result<Run> {
                 user: None,
                 client: None,
                 agent: None,
+                member: false,
             },
         },
     )?;

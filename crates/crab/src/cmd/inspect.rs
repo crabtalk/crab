@@ -248,13 +248,9 @@ fn tools<'a>(
     let rows: Vec<[String; 7]> = tools
         .iter()
         .map(|tool| {
-            let access = match tool.access() {
-                None => "internal".to_owned(),
-                Some(access @ (Access::Accounts | Access::Owner)) => {
-                    format!("restricted: {access}")
-                }
-                Some(access) => access.to_string(),
-            };
+            let access = tool
+                .access()
+                .map_or_else(|| "internal".to_owned(), |access| access.to_string());
             let mut marks: Vec<String> = [
                 (tool.query, "query"),
                 (tool.cron, "cron"),

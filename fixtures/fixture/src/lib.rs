@@ -161,16 +161,32 @@ pub fn undeclared() -> Result<String> {
 
 /// Whoami
 ///
-/// Says who called: `outside NAME`, `service NAME`, or `none`, then
-/// ` user ISSUER SUBJECT` when the chain runs for a user.
+/// Says who called: `account ID`, `app ID ACCOUNT`, `service ADDRESS`,
+/// `anonymous` or `itself`, then ` owner` when the caller stands in the
+/// deployment's own account, and ` user ISSUER SUBJECT` when the chain runs
+/// for a user.
 #[tool(access = "public")]
 pub fn whoami() -> Result<String> {
-    let mut said = match berm_lang::caller()? {
-        Some(Caller::Outside(name)) => format!("outside {name}"),
-        Some(Caller::Service(name)) => format!("service {name}"),
-        None => String::from("none"),
+    let (mut said, owner, user) = match berm_lang::caller()? {
+        Caller::Itself => (String::from("itself"), false, None),
+        Caller::Anonymous => (String::from("anonymous"), false, None),
+        Caller::Account { id, owner } => (format!("account {id}"), owner, None),
+        Caller::App {
+            id,
+            account,
+            owner,
+            user,
+        } => (format!("app {id} {account}"), owner, user),
+        Caller::Service {
+            address,
+            owner,
+            user,
+        } => (format!("service {address}"), owner, user),
     };
-    if let Some(user) = berm_lang::user()? {
+    if owner {
+        said.push_str(" owner");
+    }
+    if let Some(user) = user {
         said.push_str(&format!(" user {} {}", user.issuer, user.subject));
     }
     if let Some(key) = key::id()? {
@@ -185,7 +201,7 @@ pub fn whoami() -> Result<String> {
 #[tool(access = "public")]
 pub fn guarded() -> Result<String> {
     match berm_lang::caller()? {
-        Some(Caller::Service(_)) => Ok("ok".into()),
+        Caller::Service { .. } => Ok("ok".into()),
         _ => Err(berm_lang::deny("services only")),
     }
 }
@@ -583,14 +599,6 @@ pub fn invoke(service: String, tool: String, args: String, delay: Option<u64>) -
         return Ok(String::new());
     }
     Ok(berm_lang::call(&service, &tool, &args)?)
-}
-
-/// Answers `ok`; only accounts may call it
-///
-/// Answers `ok`; only accounts may call it.
-#[tool(access = "accounts")]
-pub fn fromaccounts() -> Result<String> {
-    Ok("ok".into())
 }
 
 mod workflows;

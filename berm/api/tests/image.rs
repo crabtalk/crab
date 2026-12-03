@@ -51,7 +51,6 @@ fn service_record() -> Vec<u8> {
         database_size: host::DATABASE_SIZE,
         workflows: BTreeMap::new(),
         crons: BTreeMap::new(),
-        owners: Vec::new(),
     })
     .unwrap()
 }
@@ -242,7 +241,7 @@ fn a_secret_in_two_credentials_is_refused() {
 #[test]
 fn abi_declarations_supply_access_price_title_catalog_and_budget() {
     let mut record: Value = serde_json::from_str(&tool("a", "demo")).unwrap();
-    record["tool"]["access"] = "accounts".into();
+    record["tool"]["access"] = "anonymous".into();
     record["tool"]["title"] = "Search the web".into();
     record["tool"]["price"] = 2000.into();
     record["tool"]["prompts"] = serde_json::json!([
@@ -255,7 +254,7 @@ fn abi_declarations_supply_access_price_title_catalog_and_budget() {
     let abi = record.to_string() + &tool("b", "demo");
     let manifest = Manifest::try_from(&*image(&abi, Some(&service()), &[])).unwrap();
     let a = &manifest.tools[0];
-    assert_eq!(a.access(), Some(Access::Accounts));
+    assert_eq!(a.access(), Some(Access::Anonymous));
     assert_eq!(a.price, Some(2000));
     assert_eq!(
         a.prompts,
@@ -269,7 +268,7 @@ fn abi_declarations_supply_access_price_title_catalog_and_budget() {
     assert_eq!(a.title.as_deref(), Some("Search the web"));
     assert_eq!(a.catalog.as_deref(), Some("web.search"));
     assert_eq!(a.budget.unwrap().written, Some(10));
-    assert_eq!(manifest.tools[1].access(), Some(Access::Public));
+    assert_eq!(manifest.tools[1].access(), None);
     assert_eq!(manifest.tools[1].budget, None);
 }
 

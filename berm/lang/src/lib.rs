@@ -50,7 +50,7 @@ pub use berm_codegen::{
 };
 pub use call::{
     CallError, Caller, Service, User, after, call, call_id, caller, client, client_ip, deny, limit,
-    service, user, vouch,
+    service, vouch,
 };
 #[doc(hidden)]
 pub use emit::event as __event;

@@ -16,7 +16,7 @@ crab call {{service}} send '{"text":"The deploy failed with E0042 after crab rem
 crab call {{service}} feedback '{"limit":20}'
 ```
 
-`feedback` answers the newest messages first, each with its `id`, `text` and `at` (Unix milliseconds). `limit` runs 1 to 100 and defaults to 50; pass the last `id` as `before` to page back. The deployment's owner alone may call it, as the owning account or org, not through an App.
+`feedback` answers the newest messages first, each with its `id`, `text` and `at` (Unix milliseconds). `limit` runs 1 to 100 and defaults to 50; pass the last `id` as `before` to page back. The deployment's owner alone may read it: the owning account, a key bound to it, or a member of the org that owns it, not through an App.
 
 Messages are kept in the deployment's own database, up to its 64 MiB of storage.
 

@@ -107,7 +107,6 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
         database_size: project.storage.size(),
         workflows: Default::default(),
         crons: Default::default(),
-        owners: project.access.owner.clone(),
         credential_hosts: project.credential_hosts(),
     };
 

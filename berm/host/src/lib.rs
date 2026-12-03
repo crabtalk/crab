@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use berm_api::{
-    Callers, Failed,
+    Failed,
     workflow::{
         config::Invalid,
         run::{Failure, Run},
@@ -80,11 +80,6 @@ impl Denied {
     pub(crate) const SEEDED: &str = "E0080";
     pub(crate) const SEED_SIZE: &str = "E0081";
 
-    pub(crate) const SERVICE_CALLERS: &'static str = "E0049";
-
-    /// An owner-only tool called by anyone but its deployment's owner.
-    pub(crate) const OWNER: &'static str = "E0117";
-
     pub(crate) const PAUSED: &'static str = "E0018";
 
     /// A socket tool reached by a call, or a connection opened on a tool that
@@ -99,25 +94,6 @@ impl Denied {
             "the account holds as much memory as it may; retry",
         )
         .explained(Self::MEMORY)
-    }
-
-    /// A service's call of `tool` that `service` refuses, explained by the
-    /// tool's access: [`Self::OWNER`] for an owner-only tool,
-    /// [`Self::SERVICE_CALLERS`] otherwise.
-    pub(crate) fn service_call(
-        service: &berm::Service,
-        tool: &str,
-        message: impl Into<String>,
-    ) -> Self {
-        let owner = service
-            .manifest
-            .tools
-            .iter()
-            .any(|spec| spec.name == tool && spec.callers == Some(Callers::Owner));
-        deny(StatusCode::FORBIDDEN, message).explained(match owner {
-            true => Self::OWNER,
-            false => Self::SERVICE_CALLERS,
-        })
     }
 
     /// It, explained by `code`.

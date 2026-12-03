@@ -99,7 +99,10 @@ fn public_workflow_prices_include_the_worst_case_step_fees() {
     let entry = serde_json::from_str(include_str!("fixtures/workflow-entry-v1.json")).unwrap();
     let mut spec = Spec {
         entry,
-        config: Config::default(),
+        config: Config {
+            access: Some(berm_api::Access::Public),
+            ..Config::default()
+        },
     };
     assert_eq!(spec.public().unwrap().price_range, Some((0, 0)));
 
@@ -214,7 +217,10 @@ fn a_priced_step_needs_caller_access_and_the_least_price() {
     *price = Some(2_000);
     let mut spec = Spec {
         entry,
-        config: Config::default(),
+        config: Config {
+            access: Some(Access::Public),
+            ..Config::default()
+        },
     };
     spec.check().unwrap();
     let round: Entry = serde_json::from_value(serde_json::to_value(&spec.entry).unwrap()).unwrap();

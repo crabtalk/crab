@@ -2,7 +2,7 @@
 //! newest first.
 
 use anyhow::Result;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use berm_api::{Output, host::Caller};
 use berm_build::fixture;
 use berm_host::test::TestHost;
@@ -84,14 +84,25 @@ async fn anyone_sends_and_the_owner_alone_reads_newest_first() -> Result<()> {
     .await?;
     assert_eq!(older.as_array().unwrap().len(), 1);
 
-    for caller in [None, Some(json!({"id": "bob"}))] {
-        let refused = call(&host, "feedback", json!({}), caller)
-            .await
-            .unwrap_err()
-            .to_string();
+    let member = call(
+        &host,
+        "feedback",
+        json!({}),
+        Some(json!({"id": "alice", "member": true})),
+    )
+    .await?;
+    assert_eq!(member, read, "a member of the owning org reads it");
+
+    for caller in [
+        None,
+        Some(json!({"id": "bob"})),
+        Some(json!({"id": "crabtalk", "app": "site"})),
+    ] {
         assert!(
-            refused.starts_with(&StatusCode::UNAUTHORIZED.to_string()) || refused.contains("E0117"),
-            "{refused}"
+            call(&host, "feedback", json!({}), caller.clone())
+                .await
+                .is_err(),
+            "{caller:?}"
         );
     }
     Ok(())

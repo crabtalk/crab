@@ -40,7 +40,6 @@ fn overrides_preserve_omitted_settings_and_reject_internal_prices() {
         text: None,
         schedules: None,
         vars: None,
-        owners: Some(vec!["aeo".into()]),
     };
     previous.extend(&Overrides {
         public: None,
@@ -48,12 +47,10 @@ fn overrides_preserve_omitted_settings_and_reject_internal_prices() {
         text: None,
         schedules: None,
         vars: None,
-        owners: None,
     });
     let mut manifest:berm_api::Manifest=serde_json::from_value(json!({"abi_version":1,"public":true,"tools":[{"name":"echo","description":"Echo","public":true,"price":2000,"parameters":{}},{"name":"hidden","description":"Hidden","public":false,"parameters":{}}]})).unwrap();
     previous.apply(&mut manifest).unwrap();
     assert!(!manifest.public);
-    assert_eq!(manifest.owners, ["aeo"]);
     assert_eq!(manifest.tools[0].price, None);
     previous.prices.insert("hidden".into(), 100);
     assert!(

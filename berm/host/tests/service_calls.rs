@@ -19,7 +19,7 @@ async fn calls_use_deployment_addresses_without_an_allowlist() -> Result<()> {
         assert_eq!(
             ran.result,
             Output::Done(serde_json::to_string(&serde_json::to_string(
-                "service alice/a"
+                "service alice/a owner"
             )?)?)
         );
     }
@@ -44,6 +44,7 @@ async fn authenticated_key_ids_survive_nested_calls_and_are_absent_for_sessions(
         user: None,
         client: None,
         agent: None,
+        member: false,
     };
     let (_, direct) = host
         .host
@@ -51,7 +52,9 @@ async fn authenticated_key_ids_survive_nested_calls_and_are_absent_for_sessions(
         .await?;
     assert_eq!(
         direct,
-        Output::Done(serde_json::to_string("outside alice key research-key")?)
+        Output::Done(serde_json::to_string(
+            "account alice owner key research-key"
+        )?)
     );
     let args = json!({"service":"b","tool":"whoami","args":"{}"});
     let (_, nested) = host
@@ -67,7 +70,7 @@ async fn authenticated_key_ids_survive_nested_calls_and_are_absent_for_sessions(
     assert_eq!(
         nested,
         Output::Done(serde_json::to_string(&serde_json::to_string(
-            "service alice/a key research-key"
+            "service alice/a owner key research-key"
         )?)?)
     );
     let link = Link {
@@ -97,7 +100,9 @@ async fn authenticated_key_ids_survive_nested_calls_and_are_absent_for_sessions(
         .await?;
     assert_eq!(
         linked.result,
-        Output::Done(serde_json::to_string("service alice/a key research-key")?)
+        Output::Done(serde_json::to_string(
+            "service alice/a owner key research-key"
+        )?)
     );
     let session = Caller {
         key: None,
@@ -109,7 +114,7 @@ async fn authenticated_key_ids_survive_nested_calls_and_are_absent_for_sessions(
         .await?;
     assert_eq!(
         output,
-        Output::Done(serde_json::to_string("outside alice")?)
+        Output::Done(serde_json::to_string("account alice owner")?)
     );
     Ok(())
 }

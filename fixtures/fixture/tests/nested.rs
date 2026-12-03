@@ -20,6 +20,7 @@ async fn a_run_keeps_the_calls_it_made() -> Result<()> {
         user: None,
         client: None,
         agent: None,
+        member: false,
         key: None,
     };
     for tool in ["nest", "echo"] {

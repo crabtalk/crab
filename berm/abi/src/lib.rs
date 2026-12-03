@@ -197,16 +197,12 @@ macro_rules! host_calls {
             /// Who made this call. `(ptr, len) -> staged length`, the pair ignored.
             ///
             /// The reply is no fields when the host started the chain on the service's
-            /// own behalf, else two: `outside` or `service`, then the name. The runtime
+            /// own behalf; else `anonymous`; `account`, its id and an owner flag (`1` or
+            /// `0`); `app`, its id, the account that registered it and an owner flag; or
+            /// `service`, its address and an owner flag. `app` and `service` end with the
+            /// end user's issuer and subject when the chain runs for one. The runtime
             /// serves this one itself.
             CALLER = "berm.caller";
-
-            /// The end user the chain runs for. `(ptr, len) -> staged length`, the pair
-            /// ignored.
-            ///
-            /// The reply is no fields when neither the embedder nor a service vouched for
-            /// one, else the issuer and the subject. The runtime serves this one itself.
-            USER = "berm.user";
 
             /// The authenticated API key ID for this chain. Empty when none was supplied;
             /// otherwise one field containing the ID, never the token.

@@ -3,7 +3,6 @@
 
 use crate::{
     Access, DEFAULT_BUFFER, Http, Image, ToolSpec,
-    address::Address,
     credential::{Credential, CredentialSecret},
     events::Source,
     host,
@@ -69,10 +68,6 @@ pub struct Manifest {
     pub workflows: Vec<Spec>,
     #[serde(default)]
     pub crons: BTreeMap<String, String>,
-    /// Services of the deployment's own account, by name, that call its
-    /// owner-only tools as its owner: `[access] owner`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub owners: Vec<String>,
     /// The most bytes a call's arguments, and a tool's result, may hold. The
     /// host refuses arguments past it and fails a result past it.
     #[serde(default = "default_buffer")]
@@ -144,8 +139,6 @@ pub struct ServiceRecord {
     pub workflows: BTreeMap<String, crate::project::Workflow>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub crons: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub owners: Vec<String>,
 }
 
 /// A tool's compiled declaration in the ABI section.
@@ -760,11 +753,7 @@ impl TryFrom<&[u8]> for Manifest {
             database_size,
             workflows: _,
             crons,
-            owners,
         } = service;
-        for owner in &owners {
-            Address::check_name(owner).context("[access] owner")?;
-        }
         let content = image.section(SKILLS_SECTION)?.map_or(0, <[u8]>::len) as u64;
         let indexed: u64 = skills
             .iter()
@@ -831,7 +820,6 @@ impl TryFrom<&[u8]> for Manifest {
             tools,
             workflows,
             crons,
-            owners,
             buffer,
             deps,
             events,

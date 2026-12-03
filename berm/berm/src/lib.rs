@@ -164,14 +164,46 @@ impl Callsite {
     }
 }
 
-/// Who made a call.
+/// Who made a call. `owner` is whether it stands in the account owning the
+/// service called; on a local host, whose services have no owner, every
+/// account does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Caller {
-    /// Named by the embedder at the chain's first call.
-    Outside(Arc<str>),
+    /// A call from outside with no sign-in.
+    Anonymous,
+    /// An account, as the embedder named it: the one billed for the call.
+    Account { id: Arc<str>, owner: bool },
+    /// A browser's call through app `id`, which `account` registered.
+    App {
+        id: Arc<str>,
+        account: Arc<str>,
+        owner: bool,
+    },
     /// The service that called through `berm.call`, as [`Calls::named`] names
     /// it.
     Service(Arc<str>),
+}
+
+impl Caller {
+    /// Who called `service` from outside, as the embedder authenticated them;
+    /// `None` signed in no one.
+    pub fn outside(caller: Option<&berm_api::host::Caller>, service: &str) -> Self {
+        let scope = berm_api::host::split(service).0;
+        match caller {
+            None => Self::Anonymous,
+            Some(caller) => match &caller.app {
+                Some(app) => Self::App {
+                    id: app.as_str().into(),
+                    account: caller.id.as_str().into(),
+                    owner: scope.is_empty() || caller.id == scope,
+                },
+                None => Self::Account {
+                    id: caller.account().into(),
+                    owner: scope.is_empty() || caller.account() == scope || caller.member,
+                },
+            },
+        }
+    }
 }
 
 /// An end user, as the embedder verified them or a service vouched for them:
@@ -335,7 +367,7 @@ impl Berm {
     /// service's own reported failure is [`Outcome::result`].
     pub async fn call(
         &self,
-        caller: Option<Arc<str>>,
+        caller: Option<Caller>,
         service: &str,
         tool: &str,
         args: impl Into<Vec<u8>>,

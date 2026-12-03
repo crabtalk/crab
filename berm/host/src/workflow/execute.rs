@@ -79,26 +79,11 @@ impl<E: Env> Host<E> {
         })
     }
 
-    /// The binding of a workflow step of the service deployed as `from`, or of
-    /// a workflow on another host, `None`, to `service`'s `tool`.
-    pub fn workflow_binding(
-        &self,
-        service: &str,
-        tool: &str,
-        from: Option<&str>,
-    ) -> Result<Binding> {
+    pub fn workflow_binding(&self, service: &str, tool: &str) -> Result<Binding> {
         self.workflow_available(service)?;
         let deployed = self.deployed(service)?;
         if !deployed.public(tool) {
             return Err(deny(StatusCode::NOT_FOUND, "no such public tool").into());
-        }
-        if !deployed.reached_by_service(tool, from) {
-            return Err(Denied::service_call(
-                &deployed,
-                tool,
-                "workflow target takes no calls from this service",
-            )
-            .into());
         }
         deployed.binding(Target::Service {
             service: service.into(),
@@ -134,17 +119,6 @@ impl<E: Env> Host<E> {
                 }
             };
             let target = self.deployed(&name)?;
-            if matches!(call.target, Target::Service { .. })
-                && target.public(call.target.tool())
-                && !target.reached_by_service(call.target.tool(), Some(service))
-            {
-                return Err(Denied::service_call(
-                    &target,
-                    call.target.tool(),
-                    "workflow target takes no calls from this service",
-                )
-                .into());
-            }
             let binding = target.binding(call.target.clone())?;
             call.check_binding(&binding)?;
             bindings.insert(node.id.clone(), binding);
@@ -309,11 +283,7 @@ impl<E: Env> Host<E> {
                 Target::Service { .. }
                     if host::split(&binding.service).0 == host::split(&run.service).0 =>
                 {
-                    self.workflow_binding(
-                        &binding.service,
-                        binding.target.tool(),
-                        Some(&run.service),
-                    )?
+                    self.workflow_binding(&binding.service, binding.target.tool())?
                 }
                 Target::Service { .. } => {
                     self.peers
@@ -749,16 +719,6 @@ impl<E: Env> Host<E> {
             // The captured target remains fixed across deployment changes.
             if let Some(target) = &target {
                 self.workflow_available(&binding.service)?;
-                if matches!(call.target, Target::Service { .. })
-                    && !target.reached_by_service(call.target.tool(), Some(&run.service))
-                {
-                    return Err(Denied::service_call(
-                        target,
-                        call.target.tool(),
-                        "workflow target takes no calls from this service",
-                    )
-                    .into());
-                }
                 if target.binding(call.target.clone()).map_err(|error| {
                     deny(StatusCode::CONFLICT, format!("{error:#}")).explained(Binding::CHANGED)
                 })? != *binding
@@ -844,9 +804,7 @@ impl<E: Env> Host<E> {
                     context,
                     target.link(link, call.target.tool(), args, meters.clone()),
                 );
-                let account = identity
-                    .filter(|caller| !caller.anonymous())
-                    .map(|caller| caller.account().to_owned());
+                let account = identity.map(|caller| caller.account().to_owned());
                 let outcome = crate::state::caller::ACCOUNT
                     .scope(
                         account,
@@ -862,9 +820,7 @@ impl<E: Env> Host<E> {
                 }
             } else {
                 let link = Link {
-                    account: identity
-                        .filter(|caller| !caller.anonymous())
-                        .map(|caller| caller.account().to_owned()),
+                    account: identity.map(|caller| caller.account().to_owned()),
                     scheduled: matches!(run.trigger, Trigger::Schedule { .. }),
                     retained_until: Some(run.expires_at),
                     replay: replay.clone(),

@@ -7,7 +7,11 @@ use berm_lang::Result;
 impl Subscriber {
     /// The end user the call carries.
     pub fn calling() -> Result<Self> {
-        let user = berm_lang::user()?.ok_or(StripeError::NoUser)?;
+        let user = match berm_lang::caller()? {
+            berm_lang::Caller::App { user, .. } | berm_lang::Caller::Service { user, .. } => user,
+            _ => None,
+        }
+        .ok_or(StripeError::NoUser)?;
         Ok(Self { user })
     }
 

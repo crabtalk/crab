@@ -11,7 +11,6 @@ use axum::http::StatusCode;
 use berm::{Service, database::Database};
 use berm_api::{
     Deps, Manifest, Surface,
-    address::Address,
     host::{
         Breaking, Broken, Checked, Deploy, Kind, LastUse, MAX_DATABASE_SIZE, MIN_DATABASE_SIZE,
         Outcome,
@@ -75,16 +74,7 @@ impl<E: Env> Host<E> {
             vars,
             text,
             schedules,
-            owners,
         } = deploy;
-        for owner in owners.iter().flatten() {
-            Address::check_name(owner).map_err(|e| {
-                deny(
-                    StatusCode::BAD_REQUEST,
-                    format!("{service}: [access] owner: {e:#}"),
-                )
-            })?;
-        }
         let (image, mut manifest) = self.image(&reference, &digest, size).await?;
         if let Some(text) = &text {
             text.apply(&mut manifest)
@@ -239,7 +229,6 @@ impl<E: Env> Host<E> {
                 &vars,
                 text.as_ref(),
                 &schedules,
-                owners.as_deref(),
                 (self.now)() as i64,
                 state_seed,
             )
@@ -248,7 +237,6 @@ impl<E: Env> Host<E> {
             if let Some(text) = text {
                 let _ = deployed.text.set(text);
             }
-            host::trust(&deployed, scope, owners.as_deref());
             self.stops.mark(&key, stopped);
             Ok(Installed {
                 service: deployed,

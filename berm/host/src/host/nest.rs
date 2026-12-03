@@ -131,8 +131,9 @@ pub(crate) fn calls<E: Env>(
                         .workflow
                         .as_ref()
                         .map(|_| uuid::Uuid::new_v4().to_string()),
-                    caller: link.caller.map(|caller| match caller {
-                        Caller::Outside(name) | Caller::Service(name) => name.to_string(),
+                    caller: link.caller.and_then(|caller| match caller {
+                        Caller::Service(name) => Some(name.to_string()),
+                        _ => None,
                     }),
                     from,
                     key: link.key.as_deref().map(str::to_owned),

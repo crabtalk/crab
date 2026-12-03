@@ -40,11 +40,6 @@ size = "2GiB"
 # A SQLite database, relative to this file, a service on Cloud starts from on its first deploy.
 seed = "seed.sqlite"
 
-# Services of this deployment's own account that call its `access = "owner"`
-# tools as its owner: in alice/example, "aeo" is alice/aeo.
-[access]
-owner = ["aeo"]
-
 [image]
 name = "alice/example"
 public = true
@@ -56,7 +51,7 @@ logo = "https://example.com/logo.svg"
 
 A service carries the [Agent Skills](https://agentskills.io/specification) in `skills/` beside its `crab.toml`, or in the directory `[image] skills` names. Each subdirectory is one skill: a `SKILL.md` whose YAML frontmatter has `name`, equal to the directory's name, and `description`, plus any other files. Entries whose names start with `.` are left out. The build embeds every file in the image and refuses a skill of more than 512 files or 16 MiB. Linked libraries do not contribute skills. `crab inspect` lists a service's skills; the local host's MCP names each in `inspect` and serves its files at `crab://NAME/skills/SKILL/PATH`.
 
-Tools declare access, price, catalog and `budget(...)` on `#[tool]`. A tool without `access` is internal; `"public"` takes accounts and services, and `"anonymous"`, `"accounts"` and `"owner"` select other callers. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`. An `"owner"` tool takes the account owning the deployment, calling as itself, and the services of that account `[access] owner` names; any other caller, a service of another account with a listed name included, is refused with E0117. A remix sets its own list in `crab.remix.toml`, `[]` for none; left out, it keeps the image's.
+Tools declare access, price, catalog and `budget(...)` on `#[tool]`. A tool without `access` is internal; `"public"` takes every signed-in caller, services included, and `"anonymous"` also takes calls with no sign-in. Who else a tool admits is its own check on `berm_lang::caller()`. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
 
 The build embeds `[storage] size` as the image's default reservation. New deployments use it when no size is supplied; redeployments keep their existing reservation unless explicitly resized. The default is 1 GiB for shared storage and zero for a service using caller storage alone.
 
@@ -175,7 +170,7 @@ steps:
 
 `inspect` prints a service's README, a table of its tools with each one's access, title, catalog job, price, marks and description, and each tool's JSON Schema as the argument list it describes. On Cloud, `inspect owner/name` shows another account's public service: its README and public tools, without what only its owners see.
 
-`inspect` shows the most one call of each tool may use, which `budget(...)` on `#[tool]` sets; `budget NAME TOOL` prints what its runs used and a suggested `budget`, without checking host ceilings. `call` calls one public tool and prints what the call used on stderr; `usage` prints a service's meters over the last 30 days, a day each. Agents reach tools over MCP. On the local host, `call` defaults to the unchecked caller `local`; `--anonymous` calls without a caller and reaches only anonymous tools. `--caller alice --issuer https://id.example --user 42` makes the call as that caller and user, unchecked, so a service reading `berm_lang::caller()` and `user()` runs as it would for them on Cloud. These identity flags are local-only; Cloud uses the credential.
+`inspect` shows the most one call of each tool may use, which `budget(...)` on `#[tool]` sets; `budget NAME TOOL` prints what its runs used and a suggested `budget`, without checking host ceilings. `call` calls one public tool and prints what the call used on stderr; `usage` prints a service's meters over the last 30 days, a day each. Agents reach tools over MCP. On the local host, `call` defaults to the unchecked caller `local`; `--anonymous` calls without a caller and reaches only anonymous tools. `--caller alice --issuer https://id.example --user 42` makes the call as that caller and user, unchecked, so a service reading `berm_lang::caller()` runs as it would for them on Cloud. These identity flags are local-only; Cloud uses the credential.
 
 Service code calls a running deployment with `berm_lang::call("owner/service", tool, args)` without a `calls` declaration. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect owner/service --idl` writes `idls/service.json`, retaining its owner for generated calls.
 

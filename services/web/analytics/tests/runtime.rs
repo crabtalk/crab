@@ -59,6 +59,7 @@ impl Analytics {
             user: None,
             client: None,
             agent: None,
+            member: false,
         };
         self.invoke(&caller, tool, input).await
     }
@@ -89,6 +90,7 @@ impl Analytics {
             user: None,
             client: Some("203.0.113.8".into()),
             agent: Some("Test browser".into()),
+            member: false,
         };
         self.invoke(&caller, "track", input).await
     }

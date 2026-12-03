@@ -250,8 +250,5 @@ fn read_access<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Access>, D::Error> {
     let access = Option::<Access>::deserialize(deserializer)?;
-    if access == Some(Access::Owner) {
-        return Err(serde::de::Error::custom("a workflow takes no owner access"));
-    }
     Ok(access.filter(|access| *access != Access::Internal))
 }

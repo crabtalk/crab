@@ -5,7 +5,7 @@
 extern crate alloc;
 
 use alloc::{format, string::String, vec::Vec};
-use berm_lang::{Result, Schema, serde_json, tool};
+use berm_lang::{Caller, Result, Schema, serde_json, tool};
 
 /// The longest message `send` takes, in characters.
 const LIMIT: usize = 4_000;
@@ -26,6 +26,7 @@ pub struct Feedback {
 /// and when it arrived.
 #[tool(
     access = "anonymous",
+    catalog = "feedback.send",
     prompt = "tell the CrabTalk team the deploy failed with E0042 and what I tried",
     budget(cpu = 10000, read = 1, written = 1, memory = 8)
 )]
@@ -54,7 +55,8 @@ pub fn send(
 /// read it.
 #[tool(
     query,
-    access = "owner",
+    access = "public",
+    catalog = "feedback.read",
     prompt = "what feedback came in this week",
     budget(cpu = 10000, read = 100, written = 1, memory = 8)
 )]
@@ -64,6 +66,11 @@ pub fn feedback(
     /// Only messages older than this id, to page back.
     before: Option<u64>,
 ) -> Result<Vec<Feedback>> {
+    if !matches!(berm_lang::caller()?, Caller::Account { owner: true, .. }) {
+        return Err(berm_lang::deny(
+            "Only the deployment's owner reads its feedback",
+        ));
+    }
     let rows = berm_lang::rows::<(u64, String, u64)>(
         "SELECT id, text, at FROM feedback WHERE id < ? ORDER BY id DESC LIMIT ?",
         &(

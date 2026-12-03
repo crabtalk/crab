@@ -198,6 +198,7 @@ async fn a_cold_module_cannot_exceed_a_lowered_scope_limit() -> Result<()> {
         user: None,
         client: None,
         agent: None,
+        member: false,
     };
     let denied = host
         .host

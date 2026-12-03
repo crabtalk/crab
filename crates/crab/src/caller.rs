@@ -71,7 +71,7 @@ impl Identity {
                 .caller
                 .clone()
                 .unwrap_or_else(|| client::LOCAL.to_owned()),
-            app: None,
+            app: self.user.as_ref().map(|_| client::LOCAL.to_owned()),
             user: self
                 .issuer
                 .clone()
@@ -80,6 +80,7 @@ impl Identity {
             client: None,
             agent: None,
             key: None,
+            member: false,
         }))
     }
 }

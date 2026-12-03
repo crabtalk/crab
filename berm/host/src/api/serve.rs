@@ -471,7 +471,7 @@ async fn workflow_binding<E: Env>(
     Extension(Named(service)): Extension<Named>,
     Path(Tool { tool }): Path<Tool>,
 ) -> Result<Json<Binding>, Denied> {
-    Ok(Json(host.workflow_binding(&service, &tool, None)?))
+    Ok(Json(host.workflow_binding(&service, &tool)?))
 }
 
 /// A workflow's name from a route nested under any service path.

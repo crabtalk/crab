@@ -4,7 +4,6 @@ use crate::{account::request::RequestStatus, error::RequestLink, services::price
 use berm_abi::secrets::Id;
 use berm_api::{
     Meter, Service,
-    address::Address,
     host::{self, Call, ServedDay},
     remix::Text,
 };
@@ -102,11 +101,6 @@ pub struct Overrides {
     /// declare, or a value past 4096 bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vars: Option<BTreeMap<String, String>>,
-    /// A remix's services of its own account that call its owner-only tools
-    /// as its owner, by name, in place of its image's `[access] owner`; sent,
-    /// it replaces the whole of the one before.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owners: Option<Vec<String>>,
 }
 
 impl Overrides {
@@ -116,7 +110,6 @@ impl Overrides {
             && self.text.is_none()
             && self.schedules.is_none()
             && self.vars.is_none()
-            && self.owners.is_none()
     }
 
     pub fn apply(&self, manifest: &mut berm_api::Manifest) -> Result<(), String> {
@@ -141,12 +134,6 @@ impl Overrides {
                 .map_err(|error| format!("{error:#}"))?;
             manifest.deps.vars.insert(var.clone(), value.clone());
         }
-        if let Some(owners) = &self.owners {
-            for owner in owners {
-                Address::check_name(owner).map_err(|error| format!("[access] owner: {error:#}"))?;
-            }
-            manifest.owners.clone_from(owners);
-        }
         Ok(())
     }
 
@@ -163,9 +150,6 @@ impl Overrides {
         }
         if other.vars.is_some() {
             self.vars = other.vars.clone();
-        }
-        if other.owners.is_some() {
-            self.owners = other.owners.clone();
         }
     }
 

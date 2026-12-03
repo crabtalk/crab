@@ -6,7 +6,10 @@ pub(crate) fn require_owner() -> Result<()> {
             "Use an owner session to manage Relay agents and conversations",
         ));
     }
-    if !matches!(berm_lang::caller()?, Some(Caller::Outside(_))) {
+    if !matches!(
+        berm_lang::caller()?,
+        Caller::Account { .. } | Caller::App { .. }
+    ) {
         return Err(berm_lang::deny("Sign in to use Relay"));
     }
     Ok(())

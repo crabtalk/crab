@@ -14,7 +14,7 @@ use berm::{
     tape::{Recorder, Taping},
 };
 use berm_api::{
-    Callers, Output,
+    Output,
     host::{self as wire, Busy, Caller, Kind, Outcome, Source},
     workflow::run::Failure,
 };
@@ -181,22 +181,11 @@ impl<E: Env> Host<E> {
             .explained(Denied::PAUSED));
         }
         let refused = |message: Denied| self.record_outside_refusal(service, tool, caller, message);
-        if !spec.anonymous && caller.is_none_or(Caller::anonymous) {
+        if !spec.anonymous && caller.is_none() {
             return Err(refused(deny(
                 StatusCode::UNAUTHORIZED,
                 format!("{tool} takes no anonymous calls; call it as a caller"),
             )));
-        }
-        if spec.callers == Some(Callers::Owner)
-            && !caller.is_some_and(|caller| caller.owns(host::split(service).0))
-        {
-            return Err(refused(
-                deny(
-                    StatusCode::FORBIDDEN,
-                    format!("{tool} answers its deployment's owner alone"),
-                )
-                .explained(Denied::OWNER),
-            ));
         }
         Ok(())
     }
@@ -319,20 +308,14 @@ impl<E: Env> Host<E> {
             )
         };
         let (source, who) = counted(caller.as_ref());
-        let account = caller
-            .as_ref()
-            .filter(|caller| !caller.anonymous())
-            .map(|caller| caller.account().to_owned());
+        let account = caller.as_ref().map(|caller| caller.account().to_owned());
         let invoked = storage::ACCOUNT
             .scope(
                 account,
                 self.invoke(
                     &deployed,
                     started.id,
-                    caller
-                        .as_ref()
-                        .filter(|caller| !caller.anonymous())
-                        .map(|caller| caller.id.as_str()),
+                    Some(berm::Caller::outside(caller.as_ref(), &service)),
                     caller.as_ref().and_then(|caller| caller.key.as_deref()),
                     caller
                         .as_ref()

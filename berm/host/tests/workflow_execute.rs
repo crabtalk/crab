@@ -31,6 +31,7 @@ fn trigger() -> Trigger {
             }),
             client: None,
             agent: None,
+            member: false,
         },
     }
 }
@@ -68,7 +69,7 @@ async fn real_typed_forks_branches_optional_calls_and_ordered_items_finish() -> 
         assert_eq!(result["values"], json!([0, 1, 2]));
         assert_eq!(
             result["identity"],
-            "service owner/flow user verified reader key key-1"
+            "service owner/flow owner user verified reader key key-1"
         );
         assert_eq!(
             result["optional"],
@@ -300,7 +301,7 @@ async fn host_enforces_each_bounds_on_untrusted_control_outputs() -> Result<()> 
     let host = TestHost::open(100).await?;
     let fixture = fixture::image("berm-fixture")?;
     host.deploy("owner/fixture", &fixture).await?;
-    let binding = host.host.workflow_binding("owner/fixture", "echo", None)?;
+    let binding = host.host.workflow_binding("owner/fixture", "echo")?;
     let bytes = ledger_fixture::image(&[json!(0), json!(1), json!(2), json!(3)]);
     let mut record: Value =
         serde_json::from_slice(Image(&bytes).section(berm::abi::ABI_SECTION)?.unwrap())?;
@@ -404,50 +405,6 @@ async fn an_in_flight_failure_keeps_its_error_and_meter_after_the_dispatch_lease
 
 #[path = "../../api/tests/support/workflow.rs"]
 mod workflow_image;
-
-#[tokio::test]
-async fn quote_reuses_the_service_callers_explanation_for_account_only_tools() -> Result<()> {
-    let host = TestHost::open(100).await?;
-    let fixture = fixture::image("berm-fixture")?;
-    host.deploy("owner/fixture", &fixture).await?;
-    let manifest = Manifest::try_from(fixture.as_slice())?;
-    let mut entry = manifest
-        .workflows
-        .iter()
-        .find(|spec| spec.entry.name == "workflow_external")
-        .unwrap()
-        .entry
-        .clone();
-    entry.name = "identity".into();
-    for node in &mut entry.graph.nodes {
-        node.export = format!("berm_workflow_identity_{}", node.id);
-    }
-    let Kind::Step { call, .. } = &mut entry.graph.nodes[0].kind else {
-        panic!("no step")
-    };
-    call.target = Target::Service {
-        service: "fixture".into(),
-        tool: "fromaccounts".into(),
-        idempotency_ms: None,
-    };
-    let wasm = wat::parse_str(
-        "(module (memory (export \"memory\") 1) (func (export \"berm_workflow_identity_ask\")) (func (export \"berm_workflow_identity_done\")))",
-    )?;
-    let image = workflow_image::with_record(
-        &wasm,
-        json!({"workflow":entry,"abi_version":berm::abi::ABI_VERSION,"crate":"workflow-only"}),
-        json!({"max_cost":1000,"checkpoint_bytes":4096}),
-    );
-    host.deploy("owner/flow", &image).await?;
-    let error = host
-        .host
-        .workflow_bindings("owner/flow", "identity")
-        .unwrap_err()
-        .downcast::<berm_host::Denied>()?;
-    assert_eq!(error.status, 403);
-    assert_eq!(error.explain, Some("E0049"));
-    Ok(())
-}
 
 #[tokio::test]
 async fn a_failed_terminal_write_exposes_neither_output_nor_success() -> Result<()> {

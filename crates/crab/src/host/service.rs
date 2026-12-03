@@ -48,7 +48,6 @@ impl Node {
             vars: deploy.overrides.vars.unwrap_or_default(),
             text: deploy.overrides.text,
             schedules: deploy.overrides.schedules.unwrap_or_default(),
-            owners: deploy.overrides.owners,
         })
     }
 

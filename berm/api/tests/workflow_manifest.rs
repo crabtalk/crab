@@ -104,7 +104,7 @@ fn workflow_error_context_is_not_duplicated() {
 #[test]
 fn workflow_defaults_match_the_host_contract() {
     let config: Config = serde_json::from_value(json!({})).unwrap();
-    assert_eq!(config.access, Some(berm_api::Access::Public));
+    assert_eq!(config.access, None);
     assert_eq!(config.max_cost, berm_api::DEFAULT_WORKFLOW_MAX_COST);
     assert_eq!(
         config.checkpoint_bytes,

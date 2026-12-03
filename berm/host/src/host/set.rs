@@ -109,7 +109,6 @@ impl<E: Env> Host<E> {
                     vars: row.vars,
                     text: row.text,
                     schedules: row.schedules,
-                    owners: row.owners,
                 });
             match self.deploy(&service, deploy, None).await {
                 Ok(one) => {

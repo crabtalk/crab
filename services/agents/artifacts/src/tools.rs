@@ -18,7 +18,7 @@ use cydonia_artifact::{
 ///
 /// Its name is unique within the calling account and is permanent.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.project-create",
     prompt = "create a project called launch for my notes and boards",
     budget(cpu = 100000, read = 1000, written = 100, memory = 16)
@@ -33,7 +33,7 @@ pub fn project_create(name: String) -> Result<ProjectName> {
 /// Return the calling account's projects in name order.
 #[tool(
     query,
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.project-list",
     prompt = "list my projects",
     budget(cpu = 100000, read = 10000, written = 1, memory = 16)
@@ -48,7 +48,7 @@ pub fn project_list() -> Result<Vec<ProjectName>> {
 /// Find up to twenty ranked article and card matches with an FTS5 query.
 #[tool(
     query,
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.search",
     prompt = "search my launch project for anything about pricing",
     budget(cpu = 100000, read = 20000, written = 1, memory = 32)
@@ -65,7 +65,7 @@ pub fn search(project: String, query: String) -> Result<Vec<Match>> {
 /// Use an entry number, an article range like 12:5-7, a heading like 12#setup, or a card handle like DEV-12.
 #[tool(
     query,
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.read",
     prompt = "read article 12 in my launch project",
     prompt = "show card DEV-4 on my launch board",
@@ -104,7 +104,7 @@ pub fn read(project: String, entry: String) -> Result<Value> {
 ///
 /// Create a numbered article from Markdown and return its reference.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.article-write",
     prompt = "write up today's meeting notes as an article in my launch project",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
@@ -120,7 +120,7 @@ pub fn article_write(project: String, title: String, markdown: String) -> Result
 ///
 /// Replace the Markdown named by the entry. A line range or heading replaces only that part. Include line breaks in the replacement where they should remain.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.article-edit",
     prompt = "update the setup section of article 12 with the new install steps",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
@@ -139,7 +139,7 @@ pub fn article_edit(project: String, entry: String, markdown: String) -> Result<
 ///
 /// Attach a note to a line range, heading or exact quote. Use a range or heading to narrow a quote that occurs more than once.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.comment",
     prompt = "comment on the pricing paragraph of article 12 that the numbers are out of date",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
@@ -163,7 +163,7 @@ pub fn comment(
 ///
 /// Add Markdown to the end of a column. The board key and column are created on first use.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.card-add",
     prompt = "add a card to the To do column of my launch board: write the release post",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
@@ -179,7 +179,7 @@ pub fn card_add(project: String, board: String, column: String, text: String) ->
 ///
 /// Move the card to the end of a column on its board. A new column is created on first use.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.card-move",
     prompt = "move card DEV-4 to Done",
     budget(cpu = 100000, read = 1000, written = 100, memory = 32)
@@ -198,7 +198,7 @@ pub fn card_move(project: String, card: String, column: String) -> Result<Value>
 ///
 /// Replace the card's blockers. Use a handle or another project within this account such as notes#DEV-12. An empty list clears them.
 #[tool(
-    access = "accounts",
+    access = "public",
     catalog = "artifacts.card-blockers",
     prompt = "mark DEV-7 as blocked by DEV-4",
     budget(cpu = 100000, read = 10000, written = 1000, memory = 32)

@@ -10,7 +10,7 @@ use crate::{
     Call, Caller as Asking, Callsite, Invocation, Refused, Syscall, User, abi, engine, tape::Answer,
 };
 use anyhow::{Result, anyhow, bail};
-use berm_api::workflow::run::Failure;
+use berm_api::{host::split, workflow::run::Failure};
 use ring::rand::{SecureRandom, SystemRandom};
 use std::{
     collections::HashMap,
@@ -129,23 +129,36 @@ fn builtins() -> Table {
     table.insert(
         abi::CALLER.to_owned(),
         handler(|guest, _, _| {
-            let reply = match &guest.data().at.caller {
-                Some(Asking::Outside(name)) => abi::wire::request(&[b"outside", name.as_bytes()]),
-                Some(Asking::Service(name)) => abi::wire::request(&[b"service", name.as_bytes()]),
+            let at = guest.data().at.clone();
+            let flag = |owner: bool| if owner { &b"1"[..] } else { &b"0"[..] };
+            let user = at
+                .user
+                .iter()
+                .flat_map(|user| [user.issuer.as_bytes(), user.subject.as_bytes()]);
+            let fields: Vec<&[u8]> = match &at.caller {
                 None => Vec::new(),
-            };
-            Ok(stage(guest, Ok(reply)))
-        }),
-    );
-
-    table.insert(
-        abi::USER.to_owned(),
-        handler(|guest, _, _| {
-            let reply = match &guest.data().at.user {
-                Some(user) => {
-                    abi::wire::request(&[user.issuer.as_bytes(), user.subject.as_bytes()])
+                Some(Asking::Anonymous) => vec![b"anonymous"],
+                Some(Asking::Account { id, owner }) => {
+                    vec![b"account", id.as_bytes(), flag(*owner)]
                 }
-                None => Vec::new(),
+                Some(Asking::App { id, account, owner }) => {
+                    [&b"app"[..], id.as_bytes(), account.as_bytes(), flag(*owner)]
+                        .into_iter()
+                        .chain(user)
+                        .collect()
+                }
+                Some(Asking::Service(address)) => {
+                    let owner = split(address).0 == split(&at.service).0;
+                    [&b"service"[..], address.as_bytes(), flag(owner)]
+                        .into_iter()
+                        .chain(user)
+                        .collect()
+                }
+            };
+            let reply = if fields.is_empty() {
+                Vec::new()
+            } else {
+                abi::wire::request(&fields)
             };
             Ok(stage(guest, Ok(reply)))
         }),

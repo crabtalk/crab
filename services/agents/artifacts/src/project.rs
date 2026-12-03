@@ -27,7 +27,10 @@ pub struct ProjectName {
 
 impl Project {
     pub fn authenticate() -> berm_lang::Result<()> {
-        if !matches!(berm_lang::caller()?, Some(Caller::Outside(_))) {
+        if !matches!(
+            berm_lang::caller()?,
+            Caller::Account { .. } | Caller::App { .. }
+        ) {
             return Err(berm_lang::deny("Sign in to use Artifacts"));
         }
         let _ = stamp::set_clock(berm_lang::now);

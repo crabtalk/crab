@@ -28,12 +28,11 @@ pub(crate) struct Row {
     pub schedules: BTreeMap<String, String>,
     /// A remix's var values in place of its image's.
     pub vars: BTreeMap<String, String>,
-    /// A remix's `[access] owner` in place of its image's.
-    pub owners: Option<Vec<String>>,
 }
 
 /// The columns [`Row::read`] reads, in its order.
-const COLUMNS: &str = "scope, name, reference, digest, size, project, code_bytes, storage_id, text, schedules, vars, owners";
+const COLUMNS: &str =
+    "scope, name, reference, digest, size, project, code_bytes, storage_id, text, schedules, vars";
 
 impl Row {
     /// The registry reference it runs, none for an uploaded image.
@@ -67,10 +66,6 @@ impl Row {
                 .transpose()?,
             schedules: json(9, row.get(9)?)?,
             vars: json(10, row.get(10)?)?,
-            owners: row
-                .get::<_, Option<String>>(11)?
-                .map(|owners| json(11, owners))
-                .transpose()?,
         })
     }
 }
@@ -153,7 +148,6 @@ pub(crate) async fn install(
     vars: &BTreeMap<String, String>,
     text: Option<&Text>,
     schedules: &BTreeMap<String, String>,
-    owners: Option<&[String]>,
     now: i64,
     seed: Option<PathBuf>,
 ) -> Result<()> {
@@ -161,7 +155,6 @@ pub(crate) async fn install(
     let text = text.map(serde_json::to_string).transpose()?;
     let schedules = serde_json::to_string(schedules)?;
     let vars = serde_json::to_string(vars)?;
-    let owners = owners.map(serde_json::to_string).transpose()?;
     let declared = declare(&cron_tools, &crons, now)?;
     store
         .run(move |conn| {
@@ -173,15 +166,15 @@ pub(crate) async fn install(
                 let tx = conn.transaction()?;
                 tx.execute(
                     "INSERT INTO services
-                         (scope, name, reference, digest, version, size, stopped, project, code_bytes, storage_id, text, schedules, vars, owners)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                         (scope, name, reference, digest, version, size, stopped, project, code_bytes, storage_id, text, schedules, vars)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
                      ON CONFLICT (scope, name) DO UPDATE
                         SET reference = excluded.reference, digest = excluded.digest,
                             version = excluded.version, size = excluded.size,
                             stopped = excluded.stopped, code_bytes = excluded.code_bytes,
                             storage_id = excluded.storage_id,
                             text = excluded.text, schedules = excluded.schedules,
-                            vars = excluded.vars, owners = excluded.owners,
+                            vars = excluded.vars,
                             project = COALESCE(excluded.project, services.project),
                             updated_at = unixepoch()",
                     params![
@@ -197,8 +190,7 @@ pub(crate) async fn install(
                         storage_id,
                         text,
                         schedules,
-                        vars,
-                        owners
+                        vars
                     ],
                 )?;
                 deprecate(&tx, &scope, &name, &deprecated, now)?;
