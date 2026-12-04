@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use berm_host::Denied;
 use clap::{Args as Arguments, Parser, Subcommand};
 use crab_agent::{cmd, context::Contexts};
@@ -568,8 +568,8 @@ enum OrgCommand {
 
 #[derive(Subcommand)]
 enum ContextCommand {
-    /// Name a host: a local host, or Cloud with a token and the account to deploy
-    /// under (`--org`, or `--user`).
+    /// Name a host: a local host, or Cloud with a token and the account it acts
+    /// for (`--org`, or `--user`).
     Add {
         name: String,
         host: String,
@@ -699,7 +699,12 @@ fn run() -> Result<ExitCode> {
         Command::Ls => cmd::ls::run(&client()?, json)?,
         Command::Storage { action } => cmd::storage::run(&client()?, action.as_ref(), json, yes)?,
         Command::Build { dir } => cmd::build::run(dir)?,
-        Command::Deploy(deploy) => deploy.run(&client()?, yes)?,
+        Command::Deploy(deploy) => {
+            if args.org.is_some() {
+                bail!("a deploy goes to the account its [image] name names; drop --org");
+            }
+            deploy.run(Contexts::load()?.get(args.context.as_deref())?, yes)?
+        }
         Command::Remix(remix) => remix.run(&client()?, &image_cloud()?, yes)?,
         Command::Start { names } => cmd::start::run(&client()?, names)?,
         Command::Stop { names } => cmd::stop::run(&client()?, names)?,

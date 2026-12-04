@@ -1,5 +1,5 @@
 //! Where `crab` sends its calls: a named host, and for Cloud, the token and
-//! the account it deploys under. Kept in `~/.crab/contexts.toml`, or given by
+//! the account it acts for. Kept in `~/.crab/contexts.toml`, or given by
 //! [`TOKEN`] and the variables beside it, as CI does.
 
 use crate::cmd::login;
@@ -38,13 +38,23 @@ pub struct Context {
     pub token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
-    /// The account a Cloud context deploys under. A context without one is a
-    /// local host.
+    /// The account a Cloud context acts for; a deploy goes to the account its
+    /// `[image] name` names. A context without one is a local host.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<Owner>,
 }
 
 impl Context {
+    /// The Cloud account `owner` names, a handle or id from an image name:
+    /// this context's own account when it is that one, else an org.
+    pub fn account(&self, owner: &str) -> Owner {
+        self.owner
+            .as_ref()
+            .filter(|own| own.name() == owner || self.account_id.as_deref() == Some(owner))
+            .cloned()
+            .unwrap_or_else(|| Owner::Org(owner.to_owned()))
+    }
+
     /// The Cloud whose rates price this context's calls: its host for a Cloud
     /// context, [`login::CLOUD`] for a local host.
     pub fn cloud(&self) -> Client {

@@ -1,5 +1,5 @@
-use crate::{cmd::dev, deployment, format, project, runtime};
-use anyhow::{Context, Result, bail};
+use crate::{cmd::dev, context::Context, deployment, format, project, runtime};
+use anyhow::{Context as _, Result, bail};
 use berm_api::Manifest;
 use clap::Args;
 use crabtalk_sdk::{
@@ -29,9 +29,11 @@ pub struct Deploy {
     pub copy: Vec<String>,
 }
 impl Deploy {
-    pub fn run(&self, client: &Client, yes: bool) -> Result<()> {
+    /// Deploy the selected services through `context`; on Cloud, to the
+    /// account their `[image] name` names.
+    pub fn run(&self, context: Context, yes: bool) -> Result<()> {
         let copy_values = self.copies()?;
-        if (yes || client.owner.is_none()) && !copy_values.is_empty() {
+        if (yes || context.owner.is_none()) && !copy_values.is_empty() {
             bail!("--copy supplies values for the Cloud deploy page; deploy without --yes");
         }
         let mut selection = project::Selection::read(&self.dir, &self.packages, true)?;
@@ -46,6 +48,32 @@ impl Deploy {
         if selection.services.is_empty() {
             bail!("no service at or below {}", self.dir.display());
         }
+        let owner = match &context.owner {
+            None => None,
+            Some(_) => {
+                let mut owners = BTreeSet::new();
+                for service in &selection.services {
+                    let Some(image) = &service.project.image else {
+                        bail!(
+                            "{}: a Cloud deploy goes to the account its [image] name names, as name = \"account/service\"",
+                            service.dir.display()
+                        );
+                    };
+                    owners.insert(image.name.owner.clone());
+                }
+                if owners.len() > 1 {
+                    bail!(
+                        "the selected services name more than one account; deploy each account's apart"
+                    );
+                }
+                owners.pop_first()
+            }
+        };
+        let client = match &owner {
+            Some(owner) => Client::from(context.clone()).owner(context.account(owner)),
+            None => Client::from(context),
+        };
+        let client = &client;
         if client.base == dev::url("") {
             dev::up()?;
         }
