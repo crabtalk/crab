@@ -1,5 +1,5 @@
-//! This service's SQLite storage, declared in `crab.toml` with
-//! `[storage] migrations = "migrations"`.
+//! This service's SQLite storage, declared by its migrations in
+//! `migrations/service`, or the directory `[storage.migrations] service` names.
 
 use crate::{
     abi::wire,

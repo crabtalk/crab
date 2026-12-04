@@ -4,7 +4,7 @@ use rusqlite::Connection;
 #[test]
 fn one_article_row_indexes_the_whole_body_and_updates_in_place() -> Result<()> {
     let db = Connection::open_in_memory()?;
-    db.execute_batch(include_str!("../caller/0001_artifacts.sql"))?;
+    db.execute_batch(include_str!("../migrations/caller/0001_artifacts.sql"))?;
     db.execute_batch(
         "INSERT INTO projects(name) VALUES ('runbooks');
          INSERT INTO articles(project, artifact, created, touched, title, markdown, properties)

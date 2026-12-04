@@ -1,5 +1,6 @@
-//! SQL and key-value storage for the verified caller, declared in
-//! `[storage.caller]` in `crab.toml`. Key-value calls encode as
+//! SQL and key-value storage for the verified caller, declared by its
+//! migrations in `migrations/caller`, or the directory `[storage.migrations]
+//! caller` names. Key-value calls encode as
 //! [`crate::store`]'s do.
 
 use crate::{host::CallError, sql as shared_sql, store::Keyspace, sys};

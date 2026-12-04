@@ -3,9 +3,6 @@ buffer = 1048576
 # Left out of a batch `crab deploy`; deploy it by its directory.
 deploy = false
 
-[storage.caller]
-migrations = "caller"
-
 [image]
 name = "crabtalk/artifacts"
 public = true

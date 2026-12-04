@@ -56,7 +56,9 @@ fn more_vars_than_the_most_are_refused() {
 #[test]
 fn a_kit_declaring_vars_is_refused() {
     let kit = read("[vars]\nkeywords = \"\"\n").unwrap();
-    let error = kit.check_kit().unwrap_err();
+    let error = kit
+        .check_kit(std::path::Path::new("/nonexistent"))
+        .unwrap_err();
     assert!(error.to_string().contains("not vars"), "{error}");
 }
 

@@ -55,7 +55,7 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
     let metadata = Metadata::read(&toolchain, dir)?;
     let service = metadata.package(dir, package)?;
     let project = Project::read(&service.manifest_path.dir().join(project::FILE))?;
-    project.check_service()?;
+    project.check_service(service.manifest_path.dir())?;
     if !service
         .targets
         .iter()
@@ -95,14 +95,14 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
         database: project
             .storage
             .migrations
-            .as_deref()
-            .map(|dir| migrations(&service.manifest_path.dir().join(dir)))
+            .service(service.manifest_path.dir())
+            .map(|dir| migrations(&dir))
             .transpose()?,
         caller_storage: project
             .storage
-            .caller
-            .as_ref()
-            .map(|caller| migrations(&service.manifest_path.dir().join(&caller.migrations)))
+            .migrations
+            .caller(service.manifest_path.dir())
+            .map(|dir| migrations(&dir))
             .transpose()?,
         database_size: project.storage.size(),
         workflows: Default::default(),
@@ -250,17 +250,17 @@ fn kits(artifacts: &[Artifact], service: &ManifestPath, guest: &Path) -> Result<
                 .iter()
                 .any(|kind| kind == "cdylib")
             {
-                project.check_dependency()
+                project.check_dependency(artifact.manifest_path.dir())
             } else {
-                project.check_kit()
+                project.check_kit(artifact.manifest_path.dir())
             }
             .with_context(|| format!("the kit {name}"))?;
             Ok(Kit {
                 database: project
                     .storage
                     .migrations
-                    .as_deref()
-                    .map(|dir| migrations(&artifact.manifest_path.dir().join(dir)))
+                    .service(artifact.manifest_path.dir())
+                    .map(|dir| migrations(&dir))
                     .transpose()?,
                 deps: project.deps(),
                 id: project.id.clone(),

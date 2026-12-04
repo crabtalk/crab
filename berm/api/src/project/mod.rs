@@ -67,16 +67,50 @@ pub struct Storage {
     /// A SQLite database, relative to `crab.toml`, a service on Cloud with no
     /// database yet starts from, such as one the local host filled.
     pub seed: Option<PathBuf>,
-    /// A directory of `*.sql` migrations, relative to `crab.toml`, applied in
-    /// name order.
-    pub migrations: Option<PathBuf>,
-    pub caller: Option<CallerStorage>,
+    pub migrations: Migrations,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CallerStorage {
-    pub migrations: PathBuf,
+/// `[storage.migrations]`: directories of `*.sql` migrations, relative to
+/// `crab.toml`, each applied in name order.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Migrations {
+    /// The service's own database; [`SERVICE_MIGRATIONS`] when absent.
+    pub service: Option<PathBuf>,
+    /// Each caller's database; [`CALLER_MIGRATIONS`] when absent.
+    pub caller: Option<PathBuf>,
+}
+
+/// Where a service's own database migrations are unless `[storage.migrations]`
+/// names another directory.
+pub const SERVICE_MIGRATIONS: &str = "migrations/service";
+
+/// Where a service's caller database migrations are unless
+/// `[storage.migrations]` names another directory.
+pub const CALLER_MIGRATIONS: &str = "migrations/caller";
+
+impl Migrations {
+    /// The directory of the service database's migrations for the `crab.toml`
+    /// in `dir`: the one named, or [`SERVICE_MIGRATIONS`] when that is a
+    /// directory. `None` means it keeps no tables.
+    pub fn service(&self, dir: &Path) -> Option<PathBuf> {
+        at(dir, self.service.as_deref(), SERVICE_MIGRATIONS)
+    }
+
+    /// The directory of each caller database's migrations for the `crab.toml`
+    /// in `dir`: the one named, or [`CALLER_MIGRATIONS`] when that is a
+    /// directory. `None` means it has no caller storage.
+    pub fn caller(&self, dir: &Path) -> Option<PathBuf> {
+        at(dir, self.caller.as_deref(), CALLER_MIGRATIONS)
+    }
+}
+
+/// `named` under `dir`, or `default` under `dir` when that is a directory.
+fn at(dir: &Path, named: Option<&Path>, default: &str) -> Option<PathBuf> {
+    match named {
+        Some(path) => Some(dir.join(path)),
+        None => Some(dir.join(default)).filter(|path| path.is_dir()),
+    }
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize, Deserialize)]
@@ -235,9 +269,10 @@ impl Project {
         }
     }
 
-    pub fn check_service(&self) -> Result<()> {
+    /// Validate a service's `crab.toml`, in `dir`.
+    pub fn check_service(&self, dir: &Path) -> Result<()> {
         if self.id.is_some() {
-            self.check_dependency()?;
+            self.check_dependency(dir)?;
         }
         Ok(())
     }
@@ -307,8 +342,8 @@ impl Project {
         self.buffer.unwrap_or(DEFAULT_BUFFER)
     }
 
-    /// Refuse what only a service declares, for a kit's `crab.toml`.
-    pub fn check_kit(&self) -> Result<()> {
+    /// Refuse what only a service declares, for a kit's `crab.toml`, in `dir`.
+    pub fn check_kit(&self, dir: &Path) -> Result<()> {
         let service_only = [
             ("image", self.image.is_some()),
             ("schedules", !self.schedules.is_empty()),
@@ -316,7 +351,10 @@ impl Project {
             ("vars", !self.vars.is_empty()),
             ("storage.size", self.storage.size.is_some()),
             ("storage.seed", self.storage.seed.is_some()),
-            ("storage.caller", self.storage.caller.is_some()),
+            (
+                "caller migrations",
+                self.storage.migrations.caller(dir).is_some(),
+            ),
         ];
         let declared: Vec<&str> = service_only
             .iter()
@@ -325,17 +363,18 @@ impl Project {
             .collect();
         if !declared.is_empty() {
             bail!(
-                "a kit declares only id, [credentials], [http] and [storage] migrations, not {}",
+                "a kit declares only id, [credentials], [http] and its service migrations, not {}",
                 declared.join(", ")
             );
         }
-        self.check_dependency()
+        self.check_dependency(dir)
     }
 
-    /// Validate a linked package's migration identity. Deployment settings stay with its own image.
-    pub fn check_dependency(&self) -> Result<()> {
+    /// Validate a linked package's migration identity, its `crab.toml` in
+    /// `dir`. Deployment settings stay with its own image.
+    pub fn check_dependency(&self, dir: &Path) -> Result<()> {
         match &self.id {
-            None if self.storage.migrations.is_some() => {
+            None if self.storage.migrations.service(dir).is_some() => {
                 bail!("a kit keeping tables declares its id")
             }
             Some(id)
