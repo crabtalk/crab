@@ -32,7 +32,7 @@ Sign in with `crab auth login --device`. The command prints a link and code, the
 - Personal CLI sessions always need browser approval. For direct deployment, the owner can grant the device key `deployments:write`. `--yes` requires an API key with `deployments:write`; use it only when the person asked you to deploy without their review. When asking through the API, the deploy request's `context` is one short sentence describing the change, at most 160 characters.
 - For pending approvals and recorded outcomes, use `crab-debug`.
 - When redeploying a remix on Cloud, the host keeps a compatible existing storage reservation. A source redeploy sends the reservation from its build. See `crab-build` for storage sizing and tool budgets.
-- `crab stop <service>` and `crab start <service>` stop and serve a service, keeping its data; `crab rm <service>` removes it and its data. A Cloud CLI session opens an owner approval request. An API key with `services:write` removes it directly. Stop only when the person asks.
+- `crab stop <service>` and `crab start <service>` stop and serve a service, keeping its data; `crab rm <service>` deletes it and its data permanently; a new service under the same name starts empty, and callers keep their own caller storage. It asks first, and refuses without a terminal unless given `--yes`: pass `--yes` only when the person asked to delete it. A Cloud CLI session opens an owner approval request. An API key with `services:write` deletes it directly. Stop only when the person asks.
 
 ## Secrets
 
