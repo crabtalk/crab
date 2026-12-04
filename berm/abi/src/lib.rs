@@ -21,18 +21,15 @@ pub mod requests;
 pub mod secrets;
 pub mod wire;
 
-/// The version of the framing a service is built against and a host speaks:
-/// `(ptr, len)` and staged replies. A host refuses a service built against
-/// another. Adding or changing a host call does not change it.
-pub const ABI_VERSION: u32 = 8;
-
-/// The module every host call is imported from.
+/// The module every host call is imported from, and the version of the
+/// framing they share: `(ptr, len)` and staged replies. A framing change ships
+/// as another module beside this one.
 pub const MODULE: &str = "berm";
 
 /// The section of what the compiler wrote of a service. A wasm custom
 /// section, which is what `#[link_section]` emits on `wasm32`. It holds JSON
 /// records back to back, in the order the linker joined them: one
-/// `{"tool": …, "abi_version": …, "crate": …}` per `#[tool]` and one
+/// `{"tool": …, "crate": …}` per `#[tool]` and one
 /// `{"event": …}` per `#[event]`.
 pub const ABI_SECTION: &str = ".berm.abi";
 

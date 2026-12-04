@@ -11,8 +11,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use berm_abi::{
-    self as abi, ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION,
-    secrets::Id,
+    self as abi, ABI_SECTION, KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION, secrets::Id,
 };
 use regex::Regex;
 use serde::{
@@ -27,7 +26,6 @@ use std::{
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
-    pub abi_version: u32,
     #[serde(default)]
     pub public: bool,
     #[serde(default)]
@@ -528,11 +526,10 @@ impl Manifest {
         kits.chain(own).collect()
     }
 
-    /// Refuse a manifest of another ABI, with no tools, naming a kit twice,
+    /// Refuse a manifest with no tools, naming a kit twice,
     /// with a kit keeping tables and declaring no id, or
     /// with an id empty or named twice.
     fn checked(self) -> Result<Self> {
-        versioned(self.abi_version)?;
         if self.tools.is_empty() {
             bail!("service declares no tools");
         }
@@ -635,17 +632,12 @@ impl Manifest {
                 record.with_context(|| format!("service's {ABI_SECTION} is not valid JSON"))?;
             let kind = |key: &str| record.get(key).is_some();
             if kind("tool") {
-                let ToolEntry {
-                    tool,
-                    abi_version,
-                    krate,
-                } = match decode(record, deploying, ABI_SECTION) {
+                let ToolEntry { tool, krate, .. } = match decode(record, deploying, ABI_SECTION) {
                     Ok(entry) => entry,
                     Err(error) if deploying => return Err(error),
                     Err(_) => continue,
                 };
                 if deploying {
-                    versioned(abi_version.context("a tool record has no abi_version")?)?;
                     tools.push((ToolSpec::try_from(*tool)?, krate));
                 } else {
                     tools.push((tool.accepted(), krate));
@@ -657,10 +649,6 @@ impl Manifest {
                     Err(_) => {}
                 }
             } else if deploying {
-                if let Some(abi_version) = record.get("abi_version").and_then(|v| v.as_u64()) {
-                    versioned(abi_version as u32)?;
-                    bail!("service's {ABI_SECTION} holds a service record");
-                }
                 bail!("service's {ABI_SECTION} holds a record this host doesn't know");
             }
         }
@@ -762,7 +750,6 @@ impl Manifest {
             signing?;
         }
         let mut manifest = Manifest {
-            abi_version: ABI_VERSION,
             public,
             remix,
             name,
@@ -807,16 +794,6 @@ impl FromStr for Manifest {
     }
 }
 
-/// Refuse `abi_version` unless it is the one this host speaks.
-fn versioned(abi_version: u32) -> Result<()> {
-    if abi_version != ABI_VERSION {
-        bail!(
-            "service was built against ABI version {abi_version}, this host speaks {ABI_VERSION}"
-        );
-    }
-    Ok(())
-}
-
 fn default_buffer() -> usize {
     DEFAULT_BUFFER
 }
@@ -826,8 +803,9 @@ fn default_buffer() -> usize {
 #[derive(Deserialize)]
 struct ToolEntry {
     tool: Box<ToolRecord>,
-    #[serde(default)]
-    abi_version: Option<u32>,
+    /// The ABI version crab 0.1.14 and earlier wrote, read and ignored.
+    #[serde(default, rename = "abi_version")]
+    _abi_version: Option<serde_json::Value>,
     #[serde(rename = "crate")]
     krate: String,
 }

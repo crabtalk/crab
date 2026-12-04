@@ -1,7 +1,7 @@
 //! What a manifest is read from: an image's `.berm.abi`, `.berm.service` and
 //! `.berm.kits` sections, and what it refuses.
 
-use berm_abi::{ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION};
+use berm_abi::{ABI_SECTION, KITS_SECTION, SERVICE_SECTION};
 use berm_api::{
     Access, Credential, CredentialSecret, Deps, Image, Kit, Manifest, ServiceRecord, host,
 };
@@ -13,13 +13,13 @@ const EMPTY: &[u8] = b"\0asm\x01\0\0\0\0\x08\x07padding";
 
 fn tool(name: &str, krate: &str) -> String {
     format!(
-        r#"{{"tool":{{"name":"{name}","description":"d","parameters":{{"type":"object"}}}},"abi_version":{ABI_VERSION},"crate":"{krate}"}}"#
+        r#"{{"tool":{{"name":"{name}","description":"d","parameters":{{"type":"object"}}}},"crate":"{krate}"}}"#
     )
 }
 
 fn cron(name: &str) -> String {
     format!(
-        r#"{{"tool":{{"name":"{name}","description":"d","parameters":{{"type":"object"}},"cron":true,"access":"internal"}},"abi_version":{ABI_VERSION},"crate":"demo"}}"#
+        r#"{{"tool":{{"name":"{name}","description":"d","parameters":{{"type":"object"}},"cron":true,"access":"internal"}},"crate":"demo"}}"#
     )
 }
 
@@ -171,10 +171,19 @@ fn a_kit_named_twice_is_refused() {
 }
 
 #[test]
-fn an_image_of_another_abi_is_refused() {
-    let old = r#"{"abi_version":4,"tools":[]}"#;
-    let error = Manifest::try_from(&*image(old, Some(&service()), &[])).unwrap_err();
-    assert!(error.to_string().contains("ABI version 4"), "{error}");
+fn an_image_with_a_record_this_host_does_not_know_is_refused_at_deploy() {
+    let old = format!(
+        r#"{}{{"abi_version":4,"tools":[]}}"#,
+        tool("search", "demo")
+    );
+    assert!(Manifest::try_from(&*image(&old, Some(&service()), &[])).is_err());
+}
+
+#[test]
+fn a_tool_record_from_an_older_crab_deploys() {
+    let old = tool("search", "demo").replace(r#""crate""#, r#""abi_version":7,"crate""#);
+    let manifest = Manifest::try_from(&*image(&old, Some(&service()), &[])).unwrap();
+    assert_eq!(manifest.tools[0].name, "search");
 }
 
 #[test]
@@ -183,12 +192,9 @@ fn an_accepted_image_loads_what_this_host_does_not_know() {
     record["workflows"] = serde_json::json!({"audit": {"max_cost": 100000}});
     let service = serde_json::to_vec(&record).unwrap();
     let abi = format!(
-        r#"{}{{"workflow":{{"name":"audit"}},"abi_version":{ABI_VERSION},"crate":"demo"}}{}"#,
+        r#"{}{{"workflow":{{"name":"audit"}},"crate":"demo"}}{}"#,
         tool("search", "demo"),
-        tool("older", "demo").replace(
-            &format!(r#""abi_version":{ABI_VERSION}"#),
-            r#""abi_version":3"#
-        ),
+        tool("older", "demo").replace(r#""crate""#, r#""abi_version":3,"crate""#),
     );
     let image = image(&abi, Some(&service), &[]);
     assert!(Manifest::try_from(image.as_slice()).is_err());
@@ -529,10 +535,9 @@ fn full_service_declarations_cannot_override_kit_metadata() {
 
 #[test]
 fn signing_credentials_follow_the_root_services_tool_marks() {
-    let abi = r#"{"tool":{"name":"receive","description":"Receives a webhook","parameters":{"type":"object"},"webhook":"standard","access":"internal"},"abi_version":ABI,"crate":"demo"}
-{"tool":{"name":"stripe","description":"Receives Stripe","parameters":{"type":"object"},"webhook":"stripe","access":"internal"},"abi_version":ABI,"crate":"demo"}"#;
-    let abi = abi.replace("ABI", &ABI_VERSION.to_string());
-    let manifest = Manifest::try_from(image(&abi, Some(&service()), &[]).as_slice()).unwrap();
+    let abi = r#"{"tool":{"name":"receive","description":"Receives a webhook","parameters":{"type":"object"},"webhook":"standard","access":"internal"},"crate":"demo"}
+{"tool":{"name":"stripe","description":"Receives Stripe","parameters":{"type":"object"},"webhook":"stripe","access":"internal"},"crate":"demo"}"#;
+    let manifest = Manifest::try_from(image(abi, Some(&service()), &[]).as_slice()).unwrap();
     for (id, secret) in [
         ("receive_webhook", "RECEIVE_WEBHOOK_SECRET"),
         ("stripe_webhook", "STRIPE_WEBHOOK_SECRET"),

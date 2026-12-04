@@ -2,7 +2,7 @@
 //! `.berm.abi` section, and the export the host calls.
 
 use crate::{record, schema};
-use berm_abi::{ABI_VERSION, TOOL_PREFIX};
+use berm_abi::TOOL_PREFIX;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{FnArg, ItemFn, Pat, ReturnType, Type, ext::IdentExt, meta::ParseNestedMeta};
@@ -271,7 +271,7 @@ impl Tool {
             out.text(&format!(r#","webhook":{}"#, serde_json::json!(scheme)));
         }
         out.text(&format!(
-            r#"}},"abi_version":{ABI_VERSION},"crate":{}}}"#,
+            r#"}},"crate":{}}}"#,
             serde_json::Value::from(krate)
         ));
         Ok(out.emit())

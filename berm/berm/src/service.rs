@@ -252,7 +252,6 @@ impl Service {
     /// Its IDL, deployed as `name`: the JSON a host serves for it.
     pub fn idl(&self, name: &str) -> berm_api::Service {
         let Manifest {
-            abi_version: _,
             public: _,
             remix: _,
             crons: _,

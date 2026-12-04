@@ -1,7 +1,6 @@
 //! Which crates the build takes for a service's kits: each it compiled for the
 //! guest in the service's own build, with a `crab.toml`.
 
-use berm_abi::ABI_VERSION;
 use berm_api::Manifest;
 use std::{fs, path::Path};
 use tempfile::TempDir;
@@ -145,7 +144,7 @@ fn tooled(root: &Path, name: &str, dependencies: &str) {
         ),
     );
     let record = format!(
-        r#"{{"tool":{{"name":"run","description":"d","parameters":{{"type":"object"}}}},"abi_version":{ABI_VERSION},"crate":"{name}"}}"#
+        r#"{{"tool":{{"name":"run","description":"d","parameters":{{"type":"object"}}}},"crate":"{name}"}}"#
     );
     write(
         root,
@@ -282,9 +281,7 @@ fn schedules_require_matching_cron_marks_and_no_tool_input() {
         let error = berm_build::build(&root.join("clock"), None).unwrap_err();
         assert!(format!("{error:#}").contains(expected), "{error:#}");
     }
-    let record = format!(
-        r#"{{"tool":{{"name":"run","description":"d","parameters":{{"type":"object"}},"cron":true,"access":"internal"}},"abi_version":{ABI_VERSION},"crate":"clock"}}"#
-    );
+    let record = r#"{"tool":{"name":"run","description":"d","parameters":{"type":"object"},"cron":true,"access":"internal"},"crate":"clock"}"#;
     write(
         root,
         "clock/src/lib.rs",

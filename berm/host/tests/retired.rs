@@ -2,7 +2,7 @@
 //! that reaches the retired one fails.
 
 use anyhow::Result;
-use berm_abi::{ABI_SECTION, ABI_VERSION, SERVICE_SECTION};
+use berm_abi::{ABI_SECTION, SERVICE_SECTION};
 use berm_api::{Image, Output};
 use berm_host::test::TestHost;
 use serde_json::json;
@@ -28,7 +28,7 @@ fn image() -> Result<Vec<u8>> {
         .map(|name| {
             json!({
                 "tool": {"name":name,"description":"Tool","parameters":{"type":"object"},"access":"anonymous"},
-                "abi_version":ABI_VERSION,"crate":"old"
+                "crate":"old"
             })
             .to_string()
         })
