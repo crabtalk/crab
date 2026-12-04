@@ -76,17 +76,29 @@ pub struct TestHost {
     layers: Layers,
 }
 
-/// A host over the state in `dir`, sized by `config`.
-async fn opened(
-    dir: &Path,
-    config: &crate::Config,
+/// A test host's edges.
+fn edges(
     fetch: &Http,
     images: &Given,
     secrets: &Granted,
     clock: &Manual,
     enter: Option<Enter>,
     layers: Layers,
-) -> Result<Host<Test>> {
+) -> Edges<Test> {
+    Edges {
+        fetch: fetch.clone(),
+        images: images.clone(),
+        peers: Alone,
+        secrets: secrets.clone(),
+        layers,
+        enter,
+        observe: (),
+        clock: clock.clone(),
+    }
+}
+
+/// A host over the state in `dir`, sized by `config`.
+async fn opened(dir: &Path, config: &crate::Config, edges: Edges<Test>) -> Result<Host<Test>> {
     let config = crate::Config {
         databases: dir.join("databases"),
         cache_dir: config
@@ -95,21 +107,7 @@ async fn opened(
             .or_else(|| Some(std::env::temp_dir().join(CACHE))),
         ..config.clone()
     };
-    Host::open(
-        &dir.join("host.db"),
-        &config,
-        Edges {
-            fetch: fetch.clone(),
-            images: images.clone(),
-            peers: Alone,
-            secrets: secrets.clone(),
-            layers,
-            enter,
-            observe: (),
-            clock: clock.clone(),
-        },
-    )
-    .await
+    Host::open(&dir.join("host.db"), &config, edges).await
 }
 
 /// How one call ended.
@@ -180,12 +178,14 @@ impl TestHost {
         let host = opened(
             &dir,
             &config,
-            &fetch,
-            &images,
-            &secrets,
-            &clock,
-            enter.clone(),
-            layers.clone(),
+            edges(
+                &fetch,
+                &images,
+                &secrets,
+                &clock,
+                enter.clone(),
+                layers.clone(),
+            ),
         )
         .await?;
         Ok(Self {
@@ -207,12 +207,14 @@ impl TestHost {
         self.host = opened(
             &self.dir,
             &self.config,
-            &self.fetch,
-            &self.images,
-            &self.secrets,
-            &self.clock,
-            self.enter.clone(),
-            self.layers.clone(),
+            edges(
+                &self.fetch,
+                &self.images,
+                &self.secrets,
+                &self.clock,
+                self.enter.clone(),
+                self.layers.clone(),
+            ),
         )
         .await?;
         self.host.reconcile().await;
@@ -363,8 +365,11 @@ impl TestHost {
             .iter()
             .map(|(var, value)| (var.to_string(), value.to_string()))
             .collect();
-        self.installing(service, image, None, DATABASE_SIZE, false, false, vars)
-            .await
+        let deploy = Deploy {
+            vars,
+            ..self.held(service, image, DATABASE_SIZE)
+        };
+        Ok(self.host.deploy(service, deploy, None).await?)
     }
 
     /// [`TestHost::deploy`], its database held to `size` bytes.
@@ -421,10 +426,11 @@ impl TestHost {
         size: u64,
         stopped: bool,
     ) -> Result<Arc<Service>> {
-        Ok(self
-            .installing(service, image, seed, size, stopped, false, BTreeMap::new())
-            .await?
-            .service)
+        let deploy = Deploy {
+            stopped,
+            ..self.held(service, image, size)
+        };
+        Ok(self.host.deploy(service, deploy, seed).await?.service)
     }
 
     /// Deploy a set independently; test images are held before checking.
@@ -459,52 +465,32 @@ impl TestHost {
 
     /// Deploy `image` as `service`, refusing missing required secrets.
     pub async fn deploy_checked(&self, service: &str, image: &[u8]) -> Result<Installed> {
-        self.installing(
-            service,
-            image,
-            None,
-            DATABASE_SIZE,
-            false,
-            true,
-            BTreeMap::new(),
-        )
-        .await
+        let deploy = Deploy {
+            check_secrets: true,
+            ..self.held(service, image, DATABASE_SIZE)
+        };
+        Ok(self.host.deploy(service, deploy, None).await?)
     }
 
-    async fn installing(
-        &self,
-        service: &str,
-        image: &[u8],
-        seed: Option<&Path>,
-        size: u64,
-        stopped: bool,
-        check_secrets: bool,
-        vars: BTreeMap<String, String>,
-    ) -> Result<Installed> {
+    /// A forced deploy of `image` as `service`, its database held to `size`
+    /// bytes, the image held for the host to pull.
+    fn held(&self, service: &str, image: &[u8], size: u64) -> Deploy {
         let digest = digest::of(image);
-        let reference = format!("test/{service}");
         self.images.0.lock().insert(digest.clone(), image.to_vec());
-        Ok(self
-            .host
-            .deploy(
-                service,
-                Deploy {
-                    storage_id: None,
-                    reference,
-                    digest,
-                    force: true,
-                    size,
-                    stopped,
-                    check_secrets,
-                    project: None,
-                    exempt: Vec::new(),
-                    vars,
-                    text: None,
-                    schedules: Default::default(),
-                },
-                seed,
-            )
-            .await?)
+        Deploy {
+            storage_id: None,
+            reference: format!("test/{service}"),
+            digest,
+            force: true,
+            size,
+            stopped: false,
+            check_secrets: false,
+            project: None,
+            exempt: Vec::new(),
+            vars: BTreeMap::new(),
+            text: None,
+            schedules: Default::default(),
+        }
     }
 
     /// Run `tool` of `service` with no caller, as a wake does, public or not,

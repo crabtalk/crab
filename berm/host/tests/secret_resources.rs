@@ -89,8 +89,7 @@ async fn a_wake_requires_a_binding_and_an_authenticated_owner_can_bind_it() -> R
     let error = host
         .call("publisher/relay", "fetch", &args)
         .await
-        .err()
-        .expect("an unscheduled invocation without a caller must be refused");
+        .expect_err("an unscheduled invocation without a caller must be refused");
     let failure = error.downcast_ref::<Failure>().unwrap();
     assert_eq!(failure.status, 403);
     assert_eq!(failure.body["explain"], "E0089");

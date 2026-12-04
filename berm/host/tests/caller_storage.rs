@@ -49,12 +49,12 @@ fn image(extra: Option<&str>) -> Result<Vec<u8>> {
     if let Some(sql) = extra {
         migrations.push(json!({"name":"002.sql","sql":sql}));
     }
-    Ok(Image(&image).with_section(
+    Image(&image).with_section(
         SERVICE_SECTION,
         &serde_json::to_vec(&json!({
             "name":"counter","buffer":16384,"caller_storage":{"migrations":migrations}
         }))?,
-    )?)
+    )
 }
 
 fn identity(account: &str) -> Caller {

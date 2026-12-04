@@ -34,10 +34,10 @@ fn image() -> Result<Vec<u8>> {
         })
         .concat();
     let image = Image(&wasm).with_section(ABI_SECTION, records.as_bytes())?;
-    Ok(Image(&image).with_section(
+    Image(&image).with_section(
         SERVICE_SECTION,
         &serde_json::to_vec(&json!({"name":"old","buffer":16384}))?,
-    )?)
+    )
 }
 
 #[tokio::test]
