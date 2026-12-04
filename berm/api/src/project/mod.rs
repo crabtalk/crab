@@ -142,8 +142,16 @@ impl Project {
     /// The project file at `path`.
     pub fn read(path: &Path) -> Result<Self> {
         let text = fs::read_to_string(path).with_context(|| format!("no {}", path.display()))?;
-        let project: Self =
-            toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
+        let parsed = || format!("cannot parse {}", path.display());
+        let mut unknown = None;
+        let toml = toml::Deserializer::parse(&text).with_context(parsed)?;
+        let project: Self = serde_ignored::deserialize(toml, |key| {
+            unknown.get_or_insert_with(|| key.to_string());
+        })
+        .with_context(parsed)?;
+        if let Some(key) = unknown {
+            bail!("cannot parse {}: unknown key `{key}`", path.display());
+        }
         if let Some(image) = &project.image
             && image.remix
             && !image.public

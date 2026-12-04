@@ -15,7 +15,10 @@ use berm_abi::{
     secrets::Id,
 };
 use regex::Regex;
-use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeOwned, Error},
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -92,7 +95,6 @@ pub struct Manifest {
 /// The [`SERVICE_SECTION`] the build appends: the service's own declarations,
 /// from its package and its `crab.toml`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServiceRecord {
     #[serde(default)]
     pub public: bool,
@@ -140,6 +142,15 @@ pub struct ToolRecord {
     pub spec: ToolSpec,
     #[serde(default)]
     pub access: Access,
+}
+
+impl ToolRecord {
+    /// The tool as an accepted image declared it, checked by its deploy.
+    fn accepted(self) -> ToolSpec {
+        let mut tool = self.spec;
+        tool.set_access(Some(self.access));
+        tool
+    }
 }
 
 impl TryFrom<ToolRecord> for ToolSpec {
@@ -599,6 +610,20 @@ impl TryFrom<&[u8]> for Manifest {
     type Error = anyhow::Error;
 
     fn try_from(image: &[u8]) -> Result<Self> {
+        Self::read(image, true)
+    }
+}
+
+impl Manifest {
+    /// An image a host already accepted, read to run it. A record kind or
+    /// field this host doesn't know is skipped, and nothing a deploy checks
+    /// is checked again.
+    pub fn accepted(image: &[u8]) -> Result<Self> {
+        Self::read(image, false)
+    }
+
+    /// `image`'s manifest, with every check a deploy makes when `deploying`.
+    fn read(image: &[u8], deploying: bool) -> Result<Self> {
         let image = Image(image);
         let abi = image.section(ABI_SECTION)?.unwrap_or_default();
         let abi =
@@ -608,30 +633,44 @@ impl TryFrom<&[u8]> for Manifest {
         for record in serde_json::Deserializer::from_str(abi).into_iter::<serde_json::Value>() {
             let record =
                 record.with_context(|| format!("service's {ABI_SECTION} is not valid JSON"))?;
-            match serde_json::from_value::<AbiRecord>(record)
-                .with_context(|| format!("service's {ABI_SECTION} is not valid"))?
-            {
-                AbiRecord::Event { event } => events.push(event),
-                AbiRecord::Tool {
+            let kind = |key: &str| record.get(key).is_some();
+            if kind("tool") {
+                let ToolEntry {
                     tool,
                     abi_version,
                     krate,
-                } => {
-                    versioned(abi_version)?;
+                } = match decode(record, deploying, ABI_SECTION) {
+                    Ok(entry) => entry,
+                    Err(error) if deploying => return Err(error),
+                    Err(_) => continue,
+                };
+                if deploying {
+                    versioned(abi_version.context("a tool record has no abi_version")?)?;
                     tools.push((ToolSpec::try_from(*tool)?, krate));
+                } else {
+                    tools.push((tool.accepted(), krate));
                 }
-                AbiRecord::Service { abi_version } => {
-                    versioned(abi_version)?;
+            } else if kind("event") {
+                match decode::<EventEntry>(record, deploying, ABI_SECTION) {
+                    Ok(EventEntry { event }) => events.push(event),
+                    Err(error) if deploying => return Err(error),
+                    Err(_) => {}
+                }
+            } else if deploying {
+                if let Some(abi_version) = record.get("abi_version").and_then(|v| v.as_u64()) {
+                    versioned(abi_version as u32)?;
                     bail!("service's {ABI_SECTION} holds a service record");
                 }
+                bail!("service's {ABI_SECTION} holds a record this host doesn't know");
             }
         }
 
         let service = image.section(SERVICE_SECTION)?.with_context(|| {
             format!("service has no {SERVICE_SECTION} section, which `crab build` appends")
         })?;
-        let service: ServiceRecord = serde_json::from_slice(service)
+        let service: serde_json::Value = serde_json::from_slice(service)
             .with_context(|| format!("service's {SERVICE_SECTION} is not valid"))?;
+        let service: ServiceRecord = decode(service, deploying, SERVICE_SECTION)?;
         let kits: Vec<Kit> = match image.section(KITS_SECTION)? {
             Some(kits) => serde_json::from_slice(kits)
                 .with_context(|| format!("service's {KITS_SECTION} is not valid"))?,
@@ -639,7 +678,7 @@ impl TryFrom<&[u8]> for Manifest {
         };
 
         let tools = tools.into_iter().map(|(tool, krate)| {
-            if krate != service.name { bail!("tool {:?} was compiled in {krate}, not in the service {}; a kit carries no tools", tool.name, service.name); }
+            if deploying && krate != service.name { bail!("tool {:?} was compiled in {krate}, not in the service {}; a kit carries no tools", tool.name, service.name); }
             Ok(tool)
         }).collect::<Result<Vec<_>>>()?;
 
@@ -669,10 +708,13 @@ impl TryFrom<&[u8]> for Manifest {
             .flat_map(|skill| &skill.files)
             .map(|file| file.size)
             .sum();
-        if content != indexed {
+        if deploying && content != indexed {
             bail!("service's {SKILLS_SECTION} holds {content} bytes; its skills list {indexed}");
         }
-        for tool in tools.iter().filter(|tool| tool.webhook.is_some()) {
+        for tool in tools
+            .iter()
+            .filter(|tool| deploying && tool.webhook.is_some())
+        {
             for name in deps
                 .credentials
                 .keys()
@@ -688,7 +730,7 @@ impl TryFrom<&[u8]> for Manifest {
         }
         let own_credentials = deps.credentials.keys().cloned().collect::<Vec<_>>();
         for kit in &kits {
-            for (id, credential) in &kit.deps.credentials {
+            for (id, credential) in kit.deps.credentials.iter().filter(|_| deploying) {
                 if own_credentials.contains(id) {
                     bail!(
                         "credential `{id}` is declared by kit `{}`; set only `hosts`.",
@@ -703,15 +745,22 @@ impl TryFrom<&[u8]> for Manifest {
                     );
                 }
             }
-            deps.merge(&kit.deps, &credential_hosts)
-                .with_context(|| format!("linking kit {}", kit.name))?;
+            let merged = deps
+                .merge(&kit.deps, &credential_hosts)
+                .with_context(|| format!("linking kit {}", kit.name));
+            if deploying {
+                merged?;
+            }
         }
-        for id in credential_hosts.keys() {
+        for id in credential_hosts.keys().filter(|_| deploying) {
             if !kits.iter().any(|kit| kit.deps.credentials.contains_key(id)) {
                 bail!("credential `{id}` has no title or secrets, and no linked kit declares it.");
             }
         }
-        deps.add_signing(&tools)?;
+        let signing = deps.add_signing(&tools);
+        if deploying {
+            signing?;
+        }
         let mut manifest = Manifest {
             abi_version: ABI_VERSION,
             public,
@@ -738,7 +787,11 @@ impl TryFrom<&[u8]> for Manifest {
         };
         manifest.tools.sort_by(|a, b| a.name.cmp(&b.name));
         manifest.events.sort_by(|a, b| a.name.cmp(&b.name));
-        manifest.checked()
+        if deploying {
+            manifest.checked()
+        } else {
+            Ok(manifest)
+        }
     }
 }
 
@@ -768,23 +821,39 @@ fn default_buffer() -> usize {
     DEFAULT_BUFFER
 }
 
-/// One record of the [`ABI_SECTION`].
+/// A tool's record in the [`ABI_SECTION`], naming the package it was
+/// compiled in.
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum AbiRecord {
-    Event {
-        event: EventSpec,
-    },
-    /// One per `#[tool]`, naming the package it was compiled in.
-    Tool {
-        tool: Box<ToolRecord>,
-        abi_version: u32,
-        #[serde(rename = "crate")]
-        krate: String,
-    },
-    /// The service record an image built against ABI version 4 or earlier
-    /// carries in its place.
-    Service {
-        abi_version: u32,
-    },
+struct ToolEntry {
+    tool: Box<ToolRecord>,
+    #[serde(default)]
+    abi_version: Option<u32>,
+    #[serde(rename = "crate")]
+    krate: String,
+}
+
+/// An event's record in the [`ABI_SECTION`].
+#[derive(Deserialize)]
+struct EventEntry {
+    event: EventSpec,
+}
+
+/// `value` read as `T`, refused when `deploying` and it holds a field `T`
+/// doesn't know, which an image built by a newer crab carries.
+fn decode<T: DeserializeOwned>(
+    value: serde_json::Value,
+    deploying: bool,
+    section: &str,
+) -> Result<T> {
+    let mut unknown = None;
+    let decoded: T = serde_ignored::deserialize(value, |path| {
+        unknown.get_or_insert_with(|| path.to_string());
+    })
+    .with_context(|| format!("service's {section} is not valid"))?;
+    if deploying && let Some(path) = unknown {
+        bail!(
+            "service's {section} declares `{path}`, which this host doesn't know; build it with this host's crab"
+        );
+    }
+    Ok(decoded)
 }

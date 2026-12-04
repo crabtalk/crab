@@ -99,7 +99,7 @@ impl Service {
             }
         };
 
-        let manifest = Manifest::try_from(image)?;
+        let manifest = Manifest::accepted(image)?;
         let mut tools = BTreeMap::new();
         let mut skills = 0;
         for payload in Parser::new(0).parse_all(image) {

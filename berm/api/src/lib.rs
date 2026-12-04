@@ -239,7 +239,6 @@ impl Budget {
 /// rows written, and memory in MiB. A key left out takes the host's.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Limits {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu: Option<u64>,

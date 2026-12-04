@@ -178,6 +178,30 @@ fn an_image_of_another_abi_is_refused() {
 }
 
 #[test]
+fn an_accepted_image_loads_what_this_host_does_not_know() {
+    let mut record: Value = serde_json::from_slice(&service()).unwrap();
+    record["workflows"] = serde_json::json!({"audit": {"max_cost": 100000}});
+    let service = serde_json::to_vec(&record).unwrap();
+    let abi = format!(
+        r#"{}{{"workflow":{{"name":"audit"}},"abi_version":{ABI_VERSION},"crate":"demo"}}{}"#,
+        tool("search", "demo"),
+        tool("older", "demo").replace(
+            &format!(r#""abi_version":{ABI_VERSION}"#),
+            r#""abi_version":3"#
+        ),
+    );
+    let image = image(&abi, Some(&service), &[]);
+    assert!(Manifest::try_from(image.as_slice()).is_err());
+    let manifest = Manifest::accepted(image.as_slice()).unwrap();
+    let tools: Vec<_> = manifest
+        .tools
+        .iter()
+        .map(|tool| tool.name.as_str())
+        .collect();
+    assert_eq!(tools, ["older", "search"]);
+}
+
+#[test]
 fn an_image_with_no_tools_is_refused() {
     let error = Manifest::try_from(&*image("", Some(&service()), &[])).unwrap_err();
     assert!(error.to_string().contains("no tools"), "{error}");

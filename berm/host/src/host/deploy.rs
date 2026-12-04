@@ -428,7 +428,7 @@ impl<E: Env> Host<E> {
                     .pull(&reference, &digest)
                     .await
                     .map_err(|e| deny(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
-                if Manifest::try_from(image.as_slice()).is_ok() {
+                if Manifest::accepted(image.as_slice()).is_ok() {
                     return Err(deny(StatusCode::BAD_GATEWAY, format!("{e:#}")));
                 }
                 tracing::warn!(service, "replacing a service this host cannot read: {e:#}");
