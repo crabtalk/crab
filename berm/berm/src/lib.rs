@@ -278,6 +278,7 @@ impl Berm {
     pub fn serves(&self, name: &str) -> bool {
         name == abi::CALL
             || syscall::is_builtin(name)
+            || abi::RETIRED.contains(&name)
             || self.syscalls.iter().any(|syscall| syscall.name == name)
     }
 
@@ -303,6 +304,7 @@ impl Berm {
                 syscalls.push(syscall::refused(name.to_string()));
             }
         }
+        syscalls.extend(abi::RETIRED.iter().map(|name| syscall::retired(name)));
         let running = {
             let mut activity = self.activity.lock();
             let entry = activity.entry(name.to_owned()).or_default();

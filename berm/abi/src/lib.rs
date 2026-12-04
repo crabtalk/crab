@@ -9,8 +9,8 @@
 //!
 //! An image built against any earlier `berm-lang` keeps running: a host call's
 //! meaning never changes, a changed one gets a new name such as
-//! `berm.http.fetch.v2`, the old name keeps being served, and manifest records
-//! only gain fields with defaults.
+//! `berm.http.fetch.v2`, a retired one stays in [`RETIRED`], and manifest
+//! records only gain fields with defaults.
 
 #![no_std]
 
@@ -269,6 +269,16 @@ macro_rules! names {
 }
 
 host_calls!(names);
+
+/// Host calls an earlier `berm-lang` imported that this ABI no longer serves.
+/// An image importing one still loads, and a call of it is refused. A name
+/// leaves [`ALL`] for this list, and never leaves this list.
+pub const RETIRED: &[&str] = &[
+    "berm.http.proxy",
+    "berm.http.proxy_all",
+    "berm.user",
+    "berm.workflow.run",
+];
 
 /// Prefix on every tool's exported symbol; a tool called `init` does not
 /// collide with the exports the ABI reserves. A tool takes nothing and returns

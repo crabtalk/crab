@@ -64,6 +64,15 @@ pub(crate) fn table(syscalls: &[Syscall]) -> Result<Table> {
 /// A syscall that is refused when reached.
 pub(crate) fn refused(name: String) -> Syscall {
     let refusal = format!("{name} is not served here");
+    refusing(name, refusal)
+}
+
+/// A retired host call: refused when reached.
+pub(crate) fn retired(name: &str) -> Syscall {
+    refusing(name.to_owned(), format!("{name} is retired"))
+}
+
+fn refusing(name: String, refusal: String) -> Syscall {
     Syscall {
         name,
         call: Arc::new(move |_, _| {
