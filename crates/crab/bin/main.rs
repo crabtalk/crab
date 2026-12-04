@@ -118,8 +118,8 @@ enum Command {
         #[arg(long, default_value = "idls", requires = "idl")]
         out: PathBuf,
     },
-    /// Remove services and what they committed: those named, or those `crab
-    /// deploy` would deploy here.
+    /// Delete services permanently, with what they committed: those named,
+    /// or those `crab deploy` would deploy here.
     Rm { names: Vec<String> },
     /// Print what a service emitted, oldest first.
     Logs {
@@ -723,7 +723,7 @@ fn run() -> Result<ExitCode> {
                 }
             }
         }
-        Command::Rm { names } => cmd::rm::run(&client()?, names)?,
+        Command::Rm { names } => cmd::rm::run(&client()?, names, yes)?,
         Command::Logs { name, after } => cmd::logs::run(&client()?, name, *after, json)?,
         Command::Usage {
             name: Some(name),
