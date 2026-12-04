@@ -1,5 +1,7 @@
 id = "9a269a085fd74b68a368154ec36e8a14"
 buffer = 1048576
+# Left out of a batch `crab deploy`; deploy it by its directory.
+deploy = false
 
 [storage.caller]
 migrations = "caller"
