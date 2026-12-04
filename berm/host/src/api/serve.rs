@@ -24,7 +24,6 @@ use berm_api::{
         self, CallPage, CallStats, Caller, CronJob, Crons, Live, Memory, Metered, NestedCall, Page,
         ToolUpdate, Usage, Wakes,
     },
-    workflow::{Offer, run::Binding},
 };
 use serde::Deserialize;
 use tokio::io::AsyncReadExt;
@@ -58,9 +57,6 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
         .route(host::EXPORT, get(export::<E>))
         .route("/runtime", get(runtime::<E>))
         .route("/terms", get(terms::<E>))
-        .route("/workflow-offers/{workflow}", get(workflow_offer::<E>))
-        .merge(crate::api::workflow::router::<E>())
-        .route("/workflow-bindings/{tool}", get(workflow_binding::<E>))
         .route("/usage", get(usage::<E>))
         .route("/meters", get(meters::<E>))
         .route("/live", get(live::<E>))
@@ -456,28 +452,6 @@ async fn vars<E: Env>(
     Extension(Named(service)): Extension<Named>,
 ) -> Result<Json<Vec<Setting>>, Denied> {
     Ok(Json(host.vars(&service).await?))
-}
-
-async fn workflow_offer<E: Env>(
-    State(host): State<Host<E>>,
-    Extension(Named(service)): Extension<Named>,
-    Path(WorkflowName { workflow }): Path<WorkflowName>,
-) -> Result<Json<Offer>, Denied> {
-    Ok(Json(host.workflow_offer(&service, &workflow)?))
-}
-
-async fn workflow_binding<E: Env>(
-    State(host): State<Host<E>>,
-    Extension(Named(service)): Extension<Named>,
-    Path(Tool { tool }): Path<Tool>,
-) -> Result<Json<Binding>, Denied> {
-    Ok(Json(host.workflow_binding(&service, &tool)?))
-}
-
-/// A workflow's name from a route nested under any service path.
-#[derive(Deserialize)]
-pub(crate) struct WorkflowName {
-    pub(crate) workflow: String,
 }
 
 async fn export<E: Env>(

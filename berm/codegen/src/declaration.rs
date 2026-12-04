@@ -6,13 +6,13 @@ use syn::{Attribute, Expr, ExprLit, Lit, meta::ParseNestedMeta};
 pub(crate) struct Declaration(pub Map<String, Value>);
 
 impl Declaration {
-    pub fn parse(&mut self, meta: ParseNestedMeta, workflow: bool) -> syn::Result<()> {
+    pub fn parse(&mut self, meta: ParseNestedMeta) -> syn::Result<()> {
         let key = meta
             .path
             .get_ident()
             .map(ToString::to_string)
             .unwrap_or_default();
-        if key == "prompt" && !workflow {
+        if key == "prompt" {
             let prompt = meta.value()?.parse::<syn::LitStr>()?.value();
             let prompts = self
                 .0
@@ -25,27 +25,56 @@ impl Declaration {
             return Err(meta.error("duplicate declaration"));
         }
         let value = match key.as_str() {
-            "access" | "catalog" | "prompt" if key != "catalog" || !workflow => Value::from(meta.value()?.parse::<syn::LitStr>()?.value()),
-            "price" | "max_cost" | "checkpoint_bytes" if workflow || key == "price" => Value::from(meta.value()?.parse::<syn::LitInt>()?.base10_parse::<u64>()?),
-            "idempotency" | "retain" if workflow == (key == "retain") => {
+            "access" | "catalog" => Value::from(meta.value()?.parse::<syn::LitStr>()?.value()),
+            "price" => Value::from(
+                meta.value()?
+                    .parse::<syn::LitInt>()?
+                    .base10_parse::<u64>()?,
+            ),
+            "idempotency" => {
                 let literal = meta.value()?.parse::<syn::LitStr>()?;
-                let duration = literal.value().parse::<humantime::Duration>().map_err(|error| syn::Error::new(literal.span(), error))?;
-                let millis = u64::try_from(duration.as_millis()).map_err(|error| syn::Error::new(literal.span(), error))?;
-                if millis == 0 { return Err(meta.error("a duration is at least one millisecond")); }
-                if key == "idempotency" { return self.insert("idempotency_ms", Value::from(millis), &meta); }
-                Value::from(duration.to_string())
+                let duration = literal
+                    .value()
+                    .parse::<humantime::Duration>()
+                    .map_err(|error| syn::Error::new(literal.span(), error))?;
+                let millis = u64::try_from(duration.as_millis())
+                    .map_err(|error| syn::Error::new(literal.span(), error))?;
+                if millis == 0 {
+                    return Err(meta.error("a duration is at least one millisecond"));
+                }
+                return self.insert("idempotency_ms", Value::from(millis), &meta);
             }
             "budget" => {
                 let mut fields = Map::new();
                 meta.parse_nested_meta(|field| {
-                    let name = field.path.get_ident().map(ToString::to_string).unwrap_or_default();
-                    if !["cpu", "read", "written", "memory"].contains(&name.as_str()) || fields.contains_key(&name) { return Err(field.error("expected a unique CPU, read, written or memory budget")); }
-                    fields.insert(name, Value::from(field.value()?.parse::<syn::LitInt>()?.base10_parse::<u64>()?));
+                    let name = field
+                        .path
+                        .get_ident()
+                        .map(ToString::to_string)
+                        .unwrap_or_default();
+                    if !["cpu", "read", "written", "memory"].contains(&name.as_str())
+                        || fields.contains_key(&name)
+                    {
+                        return Err(
+                            field.error("expected a unique CPU, read, written or memory budget")
+                        );
+                    }
+                    fields.insert(
+                        name,
+                        Value::from(
+                            field
+                                .value()?
+                                .parse::<syn::LitInt>()?
+                                .base10_parse::<u64>()?,
+                        ),
+                    );
                     Ok(())
                 })?;
                 Value::Object(fields)
             }
-            _ => return Err(meta.error("unknown declaration; use access, price, budget, catalog, idempotency or prompt on a tool, or access, price, budget, max_cost, checkpoint_bytes, retain or prompt on a workflow")),
+            _ => return Err(meta.error(
+                "unknown declaration; use access, price, budget, catalog, idempotency or prompt",
+            )),
         };
         self.insert(&key, value, &meta)
     }

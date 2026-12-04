@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use axum::http::StatusCode;
-use berm::{Caller, Callsite, abi, bound::watchdog::Expired, database::Databases};
+use berm::{Caller, Callsite, bound::watchdog::Expired, database::Databases};
 use berm_api::{
     Database as Migrations,
     host::User,
@@ -45,16 +45,12 @@ pub(crate) fn authenticated_account() -> Option<String> {
     ACCOUNT.try_with(Clone::clone).ok().flatten()
 }
 
-pub(crate) fn scheduled(at: &Callsite) -> bool {
+pub(crate) fn scheduled() -> bool {
     SCHEDULED.try_with(|scheduled| *scheduled).unwrap_or(false)
-        || at
-            .run
-            .as_ref()
-            .is_some_and(|run| matches!(run.trigger, abi::workflow::Trigger::Schedule { .. }))
 }
 
 pub(crate) fn account(at: &Callsite) -> Option<String> {
-    let account = match &at.caller {
+    match &at.caller {
         Some(Caller::Account { id: account, .. } | Caller::App { account, .. }) => ACCOUNT
             .try_with(Clone::clone)
             .unwrap_or_else(|_| Some(account.to_string())),
@@ -68,17 +64,6 @@ pub(crate) fn account(at: &Callsite) -> Option<String> {
             }
         }
         None => None,
-    };
-    match at.run.as_ref().map(|run| &run.trigger) {
-        Some(abi::workflow::Trigger::Manual { account, .. })
-            if at.stack.first() == Some(&at.service) =>
-        {
-            ACCOUNT
-                .try_with(Clone::clone)
-                .unwrap_or_else(|_| Some(account.clone()))
-        }
-        Some(abi::workflow::Trigger::Schedule { .. }) => None,
-        _ => account,
     }
 }
 
@@ -309,7 +294,7 @@ impl Storage {
             .get(&(at.chain, at.span))
             .cloned()
             .with_context(|| {
-                if scheduled(at) {
+                if scheduled() {
                     "scheduled runs have no caller storage"
                 } else {
                     "this service has no caller storage declaration"

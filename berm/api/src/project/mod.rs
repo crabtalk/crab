@@ -36,7 +36,7 @@ pub struct Project {
     #[serde(default)]
     pub image: Option<Image>,
     #[serde(default)]
-    pub schedules: BTreeMap<String, Schedule>,
+    pub schedules: BTreeMap<String, String>,
     #[serde(default)]
     pub secret_resources: bool,
     /// Secrets it names in `{secret:NAME}`, grouped by what a person sets up
@@ -113,13 +113,6 @@ fn at(dir: &Path, named: Option<&Path>, default: &str) -> Option<PathBuf> {
     }
 }
 
-#[derive(Debug, Clone, Default, serde::Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Workflow {
-    #[serde(default)]
-    pub schedule: Option<crate::workflow::config::Schedule>,
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Image {
@@ -140,35 +133,6 @@ pub struct Image {
 /// The directory of a service's skills, beside its `crab.toml`, unless
 /// `[image] skills` names another.
 pub const SKILLS: &str = "skills";
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum Schedule {
-    Cron(String),
-    Config(ScheduleConfig),
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ScheduleConfig {
-    pub cron: String,
-    pub input: Option<serde_json::Value>,
-}
-
-impl Schedule {
-    pub fn cron(&self) -> &str {
-        match self {
-            Self::Cron(cron) => cron,
-            Self::Config(config) => &config.cron,
-        }
-    }
-    pub fn input(&self) -> Option<&serde_json::Value> {
-        match self {
-            Self::Cron(_) => None,
-            Self::Config(config) => config.input.as_ref(),
-        }
-    }
-}
 
 impl Project {
     fn deployed() -> bool {
@@ -247,7 +211,7 @@ impl Project {
             }
         }
         for schedule in project.schedules.values() {
-            crate::schedule::parse(schedule.cron())?;
+            crate::schedule::parse(schedule)?;
         }
         project.deps().check_secret_declarations()?;
         Ok(project)

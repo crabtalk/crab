@@ -6,7 +6,7 @@ use berm::{
     Reach, Refused,
     syscall::http::{Request, Response},
 };
-use berm_api::{host, workflow::run::Failure};
+use berm_api::{host, host::Failure};
 use berm_host::deny;
 use reqwest::{
     Client, ClientBuilder, Method,

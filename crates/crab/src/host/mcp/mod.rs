@@ -6,10 +6,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use berm_api::{Output, Service, host::Caller};
 use crabtalk_sdk::{
     account::auth::Status,
-    mcp::{
-        self, Action, Found, Inspection, Resource, Tool as FoundTool, skill,
-        workflow::Action as WorkflowAction,
-    },
+    mcp::{self, Action, Found, Inspection, Resource, Tool as FoundTool, skill},
 };
 use rmcp::{
     ErrorData as McpError, ServerHandler,
@@ -22,8 +19,6 @@ use rmcp::{
     service::{RequestContext, RoleServer},
 };
 use std::sync::Arc;
-
-mod workflow;
 
 pub struct Mcp {
     node: Arc<Node>,
@@ -42,13 +37,7 @@ impl Mcp {
         service
             .tools
             .retain(|tool| tool.callable_by(caller.is_some()));
-        service.workflows.retain(|spec| {
-            self.node
-                .host
-                .inspect_workflow(name, &spec.entry.name, caller)
-                .is_ok()
-        });
-        (!service.tools.is_empty() || !service.workflows.is_empty()).then_some(service)
+        (!service.tools.is_empty()).then_some(service)
     }
 
     fn search(&self, query: &str, caller: Option<&Caller>) -> Vec<Found> {
@@ -132,7 +121,7 @@ impl ServerHandler for Mcp {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        let mut tools: Vec<_> = Action::ALL
+        let tools: Vec<_> = Action::ALL
             .map(|action| {
                 Tool::new(
                     action.name(),
@@ -147,19 +136,6 @@ impl ServerHandler for Mcp {
                 )
             })
             .into();
-        tools.extend(WorkflowAction::ALL.map(|action| {
-            Tool::new(
-                action.name(),
-                action.description(),
-                Arc::new(action.schema()),
-            )
-            .annotate(
-                ToolAnnotations::new()
-                    .read_only(action.read_only())
-                    .destructive(!action.read_only())
-                    .open_world(true),
-            )
-        }));
         Ok(ListToolsResult::with_all_items(tools))
     }
 
@@ -172,11 +148,6 @@ impl ServerHandler for Mcp {
             .extensions
             .get::<Parts>()
             .and_then(|parts| parts.extensions.get::<Caller>());
-        if let Ok(action) = WorkflowAction::try_from(request.name.as_ref()) {
-            return self
-                .workflow(action, request.arguments.unwrap_or_default(), caller)
-                .await;
-        }
         let arguments = request.arguments.unwrap_or_default();
         let field = |key: &str| {
             arguments

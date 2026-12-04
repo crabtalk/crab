@@ -1,4 +1,4 @@
-use crate::{cmd::dev, context::Context, deployment, format, project, runtime};
+use crate::{cmd::dev, context::Context, deployment, project, runtime};
 use anyhow::{Context as _, Result, bail};
 use berm_api::Manifest;
 use clap::Args;
@@ -89,9 +89,6 @@ impl Deploy {
                 fs::read(&built).with_context(|| format!("cannot read {}", built.display()))?;
             let manifest = Manifest::try_from(bytes.as_slice())
                 .with_context(|| format!("{} is not a valid service image", built.display()))?;
-            for line in format::step_prices(&manifest) {
-                eprintln!("{name}: {line}");
-            }
             let reference = deployment::send(client, &name, bytes)?;
             let seed = match &service.project.storage.seed {
                 Some(_) if client.owner.is_none() => {

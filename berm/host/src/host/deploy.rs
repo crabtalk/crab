@@ -223,7 +223,6 @@ impl<E: Env> Host<E> {
                 deprecated,
                 cron_tools,
                 manifest.crons.clone(),
-                manifest.workflows.clone(),
                 stopped,
                 project,
                 &vars,
@@ -522,7 +521,6 @@ impl<E: Env> Host<E> {
         for broken in current.manifest.breaks(manifest) {
             let of = match &broken.surface {
                 Surface::Tool(tool) => (Kind::Tool, tool.as_str(), Outcome::Done),
-                Surface::Workflow(workflow) => (Kind::Workflow, workflow.as_str(), Outcome::Done),
                 Surface::Event(event) => (Kind::Event, event.as_str(), Outcome::Done),
             };
             let callers = usage::read(

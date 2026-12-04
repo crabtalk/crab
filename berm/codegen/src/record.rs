@@ -20,11 +20,6 @@ impl Pieces {
             .push(quote!(::berm_lang::schema::Piece::Shape(&#shape)));
     }
 
-    pub fn piece(&mut self, piece: TokenStream) {
-        self.flush();
-        self.pieces.push(piece);
-    }
-
     pub fn array(mut self) -> TokenStream {
         self.flush();
         let pieces = self.pieces;

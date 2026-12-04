@@ -16,8 +16,9 @@ use berm::{
 };
 use berm_api::{
     Deps, Listing, Logged, Meter, Output, Setting, Terms, ToolTerms,
-    host::{self as wire, Kind, Link, Metered, Outcome, Reply, Route, Source, Usage, Used},
-    workflow::run::{Binding, Failure},
+    host::{
+        self as wire, Failure, Kind, Link, Metered, Outcome, Reply, Route, Source, Usage, Used,
+    },
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -461,20 +462,6 @@ impl<E: Env> Host<E> {
                     format!("no service named {service:?} is deployed"),
                 )
             })?;
-            if let Some(binding) = &link.accepted {
-                let current = deployed.binding(binding.target.clone()).map_err(|error| {
-                    deny(StatusCode::CONFLICT, format!("{error:#}")).explained(Binding::CHANGED)
-                })?;
-                if current != *binding
-                    || binding.service != service
-                    || binding.target.tool() != tool
-                {
-                    return Err(
-                        deny(StatusCode::CONFLICT, "workflow dependency binding changed")
-                            .explained(Binding::CHANGED),
-                    );
-                }
-            }
             let refused = |message: String| {
                 self.usage.record(
                     service,
@@ -521,25 +508,10 @@ impl<E: Env> Host<E> {
                 args,
                 meters.clone(),
             );
-            let scheduled = link.scheduled
-                || link.run.as_ref().is_some_and(|run| {
-                    matches!(run.trigger, berm::abi::workflow::Trigger::Schedule { .. })
-                });
-            let outcome = async {
-                match link.run {
-                    Some(run) => berm::workflow::step(run, invoke).await,
-                    None => invoke.await,
-                }
-            };
             let outcome = crate::state::caller::ACCOUNT
                 .scope(
                     link.account,
-                    crate::state::caller::SCHEDULED.scope(scheduled, async {
-                        match link.workflow {
-                            Some(context) => berm::workflow::scope(context, outcome).await,
-                            None => outcome.await,
-                        }
-                    }),
+                    crate::state::caller::SCHEDULED.scope(link.scheduled, invoke),
                 )
                 .await;
             let used = meters.take();

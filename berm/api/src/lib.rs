@@ -36,10 +36,6 @@ mod sql;
 pub mod storage;
 pub mod text;
 pub mod webhook;
-pub mod workflow;
-
-pub const DEFAULT_WORKFLOW_MAX_COST: u64 = 100_000;
-pub const DEFAULT_WORKFLOW_CHECKPOINT_BYTES: u64 = 8 << 20;
 
 /// The default argument and result buffer size in bytes.
 pub const DEFAULT_BUFFER: usize = 1024 * 1024;
@@ -86,8 +82,6 @@ pub struct Service {
     pub digest: String,
     /// Its public tools.
     pub tools: Vec<ToolSpec>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub workflows: Vec<workflow::config::Public>,
     /// Each var's value its image declares, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vars: BTreeMap<String, String>,
@@ -109,8 +103,6 @@ impl Service {
 pub struct Runtime {
     /// Its tools that are not public.
     pub tools: Vec<ToolSpec>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub workflows: Vec<workflow::config::Spec>,
     #[serde(deserialize_with = "Deps::deserialize")]
     pub deps: Deps,
     pub events: Vec<EventSpec>,

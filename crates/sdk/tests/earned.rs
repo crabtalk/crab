@@ -21,11 +21,11 @@ fn sums_keep_net() {
 }
 
 #[test]
-fn workflow_profit_and_payable_amount_do_not_charge_account_costs_twice() {
-    let workflow = Earned::new(1, 1000, 100, 1200, 0);
-    assert_eq!(workflow.net, -300);
-    assert_eq!(workflow.payable(), 900);
-    let mut month = workflow;
+fn profit_and_payable_amount_do_not_charge_account_costs_twice() {
+    let call = Earned::new(1, 1000, 100, 1200, 0);
+    assert_eq!(call.net, -300);
+    assert_eq!(call.payable(), 900);
+    let mut month = call;
     month += Earned::new(1, 500, 50, 100, 100);
     assert_eq!((month.net, month.payable()), (50, 1250));
 }

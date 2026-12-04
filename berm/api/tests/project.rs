@@ -145,16 +145,12 @@ fn smaller_buffers_and_explicit_credential_hosts_remain_valid() {
     assert_eq!(DEFAULT_BUFFER, 1 << 20);
 }
 #[test]
-fn schedules_parse_both_forms_and_reject_unknown_keys_and_invalid_crons() {
-    let project = read(
-        "[schedules]\ntick = \"*/5 * * * *\"\nflow = {cron = \"0 8 * * *\", input = {x = 1}} ",
-    )
-    .unwrap();
-    assert_eq!(project.schedules["tick"].cron(), "*/5 * * * *");
-    assert_eq!(project.schedules["flow"].input().unwrap()["x"], 1);
+fn schedules_are_crons_and_reject_other_shapes_and_invalid_crons() {
+    let project = read("[schedules]\ntick = \"*/5 * * * *\"").unwrap();
+    assert_eq!(project.schedules["tick"], "*/5 * * * *");
     for text in [
         "[schedules]\ntick = \"bad\"",
-        "[schedules]\ntick = {cron = \"* * * * *\", typo = true}",
+        "[schedules]\nflow = {cron = \"0 8 * * *\", input = {x = 1}}",
     ] {
         assert!(read(text).is_err());
     }

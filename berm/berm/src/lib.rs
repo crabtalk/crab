@@ -21,8 +21,8 @@
 pub use anyhow;
 use anyhow::Result;
 pub use berm_abi as abi;
+use berm_api::digest;
 pub use berm_api::{Budget, Deps, Logged, MAX_LOG, Manifest, Meter, Output, Reach, ToolSpec};
-use berm_api::{digest, workflow::spend::Context as SpendContext};
 pub use berm_codegen::hosts;
 pub use engine::{Config, Engine, MissingHostCall, PastMost};
 use journal::Journal;
@@ -48,7 +48,6 @@ pub mod bound;
 pub mod chain;
 pub mod clock;
 mod code;
-pub mod control;
 #[cfg(feature = "sqlite")]
 pub mod database;
 mod engine;
@@ -60,7 +59,6 @@ mod service;
 pub mod syscall;
 pub mod tape;
 pub mod wire;
-pub mod workflow;
 
 /// What a syscall answers with, once it has. An `Err` reaches the guest as a
 /// failure message on the same wire as a result.
@@ -82,11 +80,6 @@ pub struct Callsite {
     /// The tool this invocation runs.
     pub tool: Arc<str>,
     pub budget: Budget,
-    pub control: bool,
-    pub workflow: Option<SpendContext>,
-    /// The workflow run this invocation is a step of: set on a step's own
-    /// invocation, not on the calls it makes.
-    pub run: Option<Arc<abi::workflow::Run>>,
     /// Its service's image digest.
     pub digest: Arc<str>,
     /// What this service's manifest declares it reaches for.

@@ -8,7 +8,7 @@ use anyhow::bail;
 use axum::http::StatusCode;
 use berm::{Callsite, Refused, Syscall, syscall::Abort};
 use berm_abi::{self as abi, wire};
-use berm_api::{Credential, host as protocol, workflow::run::Failure};
+use berm_api::{Credential, host as protocol, host::Failure};
 use rusqlite::{Connection, params};
 use std::{
     str,
@@ -43,7 +43,7 @@ pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> [Syscall; 2] {
                             Refused(message.into()).into()
                         });
                     }
-                    if bind && (at.query || caller::scheduled(&at)) {
+                    if bind && (at.query || caller::scheduled()) {
                         return Err(refused(
                             "Bind the runtime secret during an authenticated write call",
                         ));
@@ -82,7 +82,7 @@ impl<E: Env> Inner<E> {
         let Some(owner) = self.secrets.resource_owner(&at.service, id, to).await? else {
             return Ok(None);
         };
-        let scheduled = caller::scheduled(at);
+        let scheduled = caller::scheduled();
         if !scheduled && caller::authenticated_account().as_deref() != Some(owner.as_str()) {
             return Err(refused("The runtime secret belongs to another account"));
         }

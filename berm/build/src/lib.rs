@@ -105,7 +105,6 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
             .map(|dir| migrations(&dir))
             .transpose()?,
         database_size: project.storage.size(),
-        workflows: Default::default(),
         crons: Default::default(),
         credential_hosts: project.credential_hosts(),
     };
@@ -156,37 +155,14 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
     {
         record.database_size = 0;
     }
-    for (name, schedule) in &project.schedules {
-        if let Some(tool) = declared.tools.iter().find(|tool| tool.name == *name) {
-            if !tool.cron {
-                bail!("[schedules] names {name}, which is not a cron tool");
-            }
-            if schedule.input().is_some() {
-                bail!("cron tool {name} takes no input");
-            }
-            record
-                .crons
-                .insert(name.clone(), schedule.cron().to_owned());
-        } else if declared
-            .workflows
-            .iter()
-            .any(|workflow| workflow.entry.name == *name)
-        {
-            record.workflows.insert(
-                name.clone(),
-                project::Workflow {
-                    schedule: Some(berm_api::workflow::config::Schedule {
-                        cron: schedule.cron().to_owned(),
-                        input: schedule
-                            .input()
-                            .cloned()
-                            .unwrap_or_else(|| serde_json::json!({})),
-                    }),
-                },
-            );
-        } else {
-            bail!("[schedules] names missing tool or workflow {name}");
+    for (name, cron) in &project.schedules {
+        let Some(tool) = declared.tools.iter().find(|tool| tool.name == *name) else {
+            bail!("[schedules] names missing tool {name}");
+        };
+        if !tool.cron {
+            bail!("[schedules] names {name}, which is not a cron tool");
         }
+        record.crons.insert(name.clone(), cron.clone());
     }
     for tool in declared.tools.iter().filter(|tool| tool.cron) {
         if !record.crons.contains_key(&tool.name) {

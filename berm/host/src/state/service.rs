@@ -1,9 +1,9 @@
 //! The `services` table and what a service's calls commit beside it.
 
-use crate::{images::Stored, state::store::Store, workflow::scheduled::Schedules};
+use crate::{images::Stored, state::store::Store};
 use anyhow::Result;
 use berm::Write;
-use berm_api::{remix::Text, schedule as cron, workflow::config::Spec};
+use berm_api::{remix::Text, schedule as cron};
 use rusqlite::{OptionalExtension, Transaction, params};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -142,7 +142,6 @@ pub(crate) async fn install(
     deprecated: Vec<String>,
     cron_tools: Vec<String>,
     crons: BTreeMap<String, String>,
-    workflows: Vec<Spec>,
     stopped: bool,
     project: Option<String>,
     vars: &BTreeMap<String, String>,
@@ -195,8 +194,6 @@ pub(crate) async fn install(
                 )?;
                 deprecate(&tx, &scope, &name, &deprecated, now)?;
                 schedule(&tx, &scope, &name, &cron_tools, &declared)?;
-                Schedules::install(&tx, &scope, &name, &workflows, now)
-                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
                 if seed.is_some() {
                     tx.execute("INSERT INTO service_state(scope,name,key,value) SELECT ?1,?2,key,value FROM export_seed._berm_state", params![scope, name])?;
                 }

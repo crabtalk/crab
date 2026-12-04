@@ -1,5 +1,5 @@
 use anyhow::Result;
-use berm_api::{Output, host::Caller, workflow::run::Failure};
+use berm_api::{Output, host::Caller, host::Failure};
 use berm_build::fixture;
 use berm_host::test::TestHost;
 use serde_json::json;

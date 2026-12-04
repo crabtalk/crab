@@ -4,8 +4,8 @@ use crate::{Refused, code::Code};
 use anyhow::{Result, bail};
 use berm_api::{
     Meter,
+    host::Failure,
     host::{Busy, Memory},
-    workflow::run::Failure,
 };
 use parking_lot::Mutex;
 use std::{

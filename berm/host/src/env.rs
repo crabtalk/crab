@@ -1,9 +1,8 @@
 //! The edges a daemon gives its [`Host`](crate::Host): what differs between
 //! running services on a laptop and on a fleet's node.
 
-use crate::{Layers, deny};
+use crate::Layers;
 use anyhow::{Result, bail};
-use axum::http::StatusCode;
 use berm::{
     Callsite, Enter, Meter, Refused, clock,
     syscall::http::{Request, Response},
@@ -11,10 +10,6 @@ use berm::{
 use berm_api::{
     host::{Link, Reply, Used},
     storage::{Grant, GrantRequest, Report},
-    workflow::{
-        run::{Binding, Receipt},
-        schedule::Occurrence,
-    },
 };
 use std::future::Future;
 
@@ -81,35 +76,6 @@ pub trait Peers: Send + Sync + 'static {
         _link: Link,
     ) -> impl Future<Output = Result<Reply>> + Send {
         async move { Err(Refused(format!("this host has no account gateway for {service:?}")).into()) }
-    }
-
-    fn binding(
-        &self,
-        _from: &str,
-        service: &str,
-        _tool: &str,
-    ) -> impl Future<Output = Result<Binding>> + Send {
-        async move {
-            Err(deny(
-                StatusCode::FORBIDDEN,
-                format!("this host has no metadata gateway for {service:?}"),
-            )
-            .into())
-        }
-    }
-
-    fn receipt(
-        &self,
-        _from: &str,
-        _run: &str,
-        _dispatch: &str,
-    ) -> impl Future<Output = Result<Option<Receipt>>> + Send {
-        async { Ok(None) }
-    }
-
-    /// Return true after external admission, or false to admit locally.
-    fn scheduled(&self, _occurrence: &Occurrence) -> impl Future<Output = Result<bool>> + Send {
-        async { Ok(false) }
     }
 
     fn caller_allowance(

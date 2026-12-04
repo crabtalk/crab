@@ -20,7 +20,6 @@ pub mod events;
 pub mod requests;
 pub mod secrets;
 pub mod wire;
-pub mod workflow;
 
 /// The version of the framing a service is built against and a host speaks:
 /// `(ptr, len)` and staged replies. A host refuses a service built against
@@ -36,9 +35,6 @@ pub const MODULE: &str = "berm";
 /// `{"tool": …, "abi_version": …, "crate": …}` per `#[tool]` and one
 /// `{"event": …}` per `#[event]`.
 pub const ABI_SECTION: &str = ".berm.abi";
-
-/// Prefix of per-node workflow control exports.
-pub const WORKFLOW_PREFIX: &str = "berm_workflow_";
 
 /// The section the build appends for the service: one service record.
 pub const SERVICE_SECTION: &str = ".berm.service";
@@ -247,10 +243,6 @@ macro_rules! host_calls {
             /// Fill `(ptr, len)` with bytes from the operating system's secure random
             /// source. `(ptr, len) -> 0`
             RANDOM = "berm.random";
-
-            /// The workflow run this invocation is a step of. `(ptr, len) -> staged length`,
-            /// ignored. The reply is a [`workflow::Run`] as JSON, or nothing outside a run.
-            WORKFLOW_RUN = "berm.workflow.run";
 
             /// This deployment. `(ptr, len) -> staged length`, ignored. The reply is its
             /// address and its image's digest.

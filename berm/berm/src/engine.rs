@@ -9,7 +9,6 @@ use crate::{
     Budget, Invocation, Meter, Pool, abi,
     bound::{cpu::Clock, watchdog},
     code::{Code, Resident},
-    control,
     syscall::{self, Abort, Door, Table},
     tape::{self, Answer},
 };
@@ -248,28 +247,6 @@ impl Image {
                 move |mut caller: Caller<'_, Invocation>, (ptr, len): (u32, u32)| {
                     let (door, syscall) = (door.clone(), syscall.clone());
                     Box::new(async move {
-                        if caller.data().control
-                            && !matches!(
-                                syscall.as_ref(),
-                                abi::ARG_LEN
-                                    | abi::ARG_READ
-                                    | abi::DONE
-                                    | abi::FAIL
-                                    | abi::RESULT_READ
-                            )
-                        {
-                            return Err(anyhow::Error::from(control::Effect {
-                                syscall: syscall.to_string(),
-                            }))
-                            .to_wasmtime_result();
-                        }
-                        if caller.data().control
-                            && matches!(syscall.as_ref(), abi::DONE | abi::FAIL)
-                            && len as usize > caller.data().buffer
-                        {
-                            return Err(anyhow::anyhow!("result exceeded the output buffer"))
-                                .to_wasmtime_result();
-                        }
                         let (ptr, len) = (ptr as u64, len as u64);
                         let answer = match door {
                             Door::Builtin(call) => call(&mut caller, ptr, len),

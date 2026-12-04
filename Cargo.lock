@@ -286,7 +286,6 @@ name = "berm-abi"
 version = "0.1.14"
 dependencies = [
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -315,7 +314,6 @@ dependencies = [
  "croner",
  "hex",
  "http",
- "humantime-serde",
  "jsonschema",
  "object 0.40.0",
  "regex",
@@ -329,7 +327,6 @@ dependencies = [
  "toml 1.1.4+spec-1.1.0",
  "url",
  "utoipa",
- "uuid",
  "wasm-encoder 0.254.0",
  "wasmparser 0.255.0",
  "wat",
@@ -387,7 +384,6 @@ version = "0.1.14"
 dependencies = [
  "berm-abi",
  "berm-api",
- "heck",
  "humantime",
  "proc-macro2",
  "quote",
@@ -4627,12 +4623,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sha1_smol"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
-
-[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5724,7 +5714,6 @@ dependencies = [
  "atomic",
  "getrandom 0.4.3",
  "js-sys",
- "sha1_smol",
  "wasm-bindgen",
 ]
 

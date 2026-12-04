@@ -1,6 +1,6 @@
 //! Billing, plan-catalog, and invoice wire types.
 
-use crate::{account::org::Kind, services::price::Kind as PriceKind, system::meta::Rates};
+use crate::{account::org::Kind, system::meta::Rates};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -105,13 +105,11 @@ pub struct Period {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Spent {
-    #[serde(default)]
-    pub kind: PriceKind,
     /// The service's owner, by handle, else by id.
     pub owner: String,
     pub service: String,
     pub tool: String,
-    /// Priced calls or runs, including current holds.
+    /// Priced calls, including current holds.
     pub calls: u64,
     /// In USD micros.
     pub micros: i64,
@@ -123,8 +121,6 @@ pub struct Spent {
 pub struct Purchase {
     /// When it was held, in epoch seconds.
     pub at: i64,
-    #[serde(default)]
-    pub kind: PriceKind,
     /// The service's owner, by handle, else by id.
     pub owner: String,
     pub service: String,
@@ -408,8 +404,6 @@ pub struct EarnedMonth {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EarnedTool {
-    #[serde(default)]
-    pub kind: PriceKind,
     pub service: String,
     pub tool: String,
     #[serde(flatten)]
@@ -420,7 +414,7 @@ pub struct EarnedTool {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Earned {
-    /// Completed tool calls or workflow runs.
+    /// Completed calls.
     pub calls: u64,
     /// Their prices, summed.
     pub revenue: i64,

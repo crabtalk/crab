@@ -103,8 +103,6 @@ enum Command {
         #[command(flatten)]
         call: cmd::call::Call,
     },
-    /// Inspect and manage durable workflow runs.
-    Workflow(cmd::workflow::Workflow),
     /// Show a service's README, tools and their arguments.
     Inspect {
         /// A service address, or a source directory starting with `.` or `/`.
@@ -643,7 +641,6 @@ fn run() -> Result<ExitCode> {
     let cloud = || Ok::<_, anyhow::Error>(Contexts::load()?.get(args.context.as_deref())?.cloud());
 
     match &args.command {
-        Command::Workflow(workflow) => return workflow.run(&client()?, json, yes),
         Command::Auth(AuthCommand::Login { host, device, name }) => {
             cmd::login::run(name, host, *device)?
         }

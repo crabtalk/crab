@@ -19,14 +19,12 @@ pub struct Break {
 pub enum Surface {
     Tool(String),
     Event(String),
-    Workflow(String),
 }
 
 impl std::fmt::Display for Break {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.surface {
             Surface::Tool(name) => write!(f, "tool {name}: {}", self.reason),
-            Surface::Workflow(name) => write!(f, "workflow {name}: {}", self.reason),
             Surface::Event(name) => write!(f, "event {name}: {}", self.reason),
         }
     }
@@ -37,7 +35,6 @@ impl Manifest {
         self.public != next.public
             || self.deps != next.deps
             || self.crons != next.crons
-            || self.workflows != next.workflows
             || !self.breaks(next).is_empty()
             || next.tools.iter().any(|tool| {
                 self.tools
@@ -102,45 +99,6 @@ impl Manifest {
                     .to_owned(),
                 });
             }
-        }
-        for old in self
-            .workflows
-            .iter()
-            .filter(|spec| spec.config.access.is_some())
-        {
-            let mut found = Vec::new();
-            match next
-                .workflows
-                .iter()
-                .find(|spec| spec.entry.name == old.entry.name)
-            {
-                None => found.push("removed".into()),
-                Some(new) => {
-                    if !new
-                        .config
-                        .access
-                        .is_some_and(|access| access.covers(old.config.access.unwrap()))
-                    {
-                        found.push("takes fewer kinds of caller".into());
-                    }
-                    accepts(
-                        "input",
-                        &old.entry.graph.input,
-                        &new.entry.graph.input,
-                        &mut found,
-                    );
-                    writes(
-                        "output",
-                        &old.entry.graph.output,
-                        &new.entry.graph.output,
-                        &mut found,
-                    );
-                }
-            }
-            breaks.extend(found.into_iter().map(|reason| Break {
-                surface: Surface::Workflow(old.entry.name.clone()),
-                reason,
-            }));
         }
         for old in &self.events {
             let surface = Surface::Event(old.name.clone());

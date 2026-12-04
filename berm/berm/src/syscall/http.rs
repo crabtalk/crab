@@ -10,7 +10,7 @@
 use crate::{Callsite, Reach, Refused, Syscall, abi, syscall::Abort, wire};
 use anyhow::{Result, anyhow, bail};
 use berm_abi::secrets::Id;
-use berm_api::workflow::run::Failure;
+use berm_api::host::Failure;
 use futures_util::future;
 use std::{
     future::Future,

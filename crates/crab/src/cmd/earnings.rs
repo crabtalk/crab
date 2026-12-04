@@ -12,7 +12,7 @@ pub fn run(client: &Client, json: bool) -> Result<()> {
         return terminal::json(&earnings);
     }
     if earnings.months.is_empty() {
-        println!("no priced calls or workflow runs yet");
+        println!("no priced calls yet");
     } else {
         let width = earnings
             .months
@@ -23,15 +23,14 @@ pub fn run(client: &Client, json: bool) -> Result<()> {
             .unwrap_or(0)
             .max(7);
         println!(
-            "{:<width$}  {:<8}  {:>10}  {:>10}  {:>10}  {:>10}  {:>10}",
-            "MONTH", "KIND", "COUNT", "REVENUE", "CUT", "COST", "NET"
+            "{:<width$}  {:>10}  {:>10}  {:>10}  {:>10}  {:>10}",
+            "MONTH", "COUNT", "REVENUE", "CUT", "COST", "NET"
         );
         for month in &earnings.months {
-            line(&month.month, "", &month.earned, width);
+            line(&month.month, &month.earned, width);
             for tool in &month.tools {
                 line(
                     &format!("  {}.{}", tool.service, tool.tool),
-                    &tool.kind.to_string(),
                     &tool.earned,
                     width,
                 );
@@ -86,9 +85,9 @@ pub fn dashboard(client: &Client) -> Result<()> {
     Ok(())
 }
 
-fn line(label: &str, kind: &str, earned: &Earned, width: usize) {
+fn line(label: &str, earned: &Earned, width: usize) {
     println!(
-        "{label:<width$}  {kind:<8}  {:>10}  {:>10}  {:>10}  {:>10}  {:>10}",
+        "{label:<width$}  {:>10}  {:>10}  {:>10}  {:>10}  {:>10}",
         format::count(earned.calls),
         format::usd(earned.revenue as f64),
         format::usd(earned.cut as f64),

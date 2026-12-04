@@ -15,8 +15,8 @@ use berm::{
 };
 use berm_api::{
     Output,
+    host::Failure,
     host::{self as wire, Busy, Caller, Kind, Outcome, Source},
-    workflow::run::Failure,
 };
 use std::{
     future::Future,

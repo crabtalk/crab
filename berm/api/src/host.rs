@@ -1,8 +1,16 @@
 //! What a host's daemons and peers send it, and what it answers with.
 
-use crate::{Logged, Meter, Output, workflow::run::Failure};
+use crate::{Logged, Meter, Output};
+use http::{HeaderName, HeaderValue, Response, header};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fmt, net::IpAddr};
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    error::Error as StdError,
+    fmt::{self, Display, Error as FmtError, Formatter, Result as FmtResult},
+    net::IpAddr,
+    str::FromStr,
+};
 
 pub const EXPORT: &str = "/export";
 pub const SQLITE: &str = "application/vnd.sqlite3";
@@ -328,15 +336,6 @@ pub struct Link {
     pub retained_until: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub accepted: Option<crate::workflow::run::Binding>,
-    /// The dispatch's guest context, present only on a workflow's direct link.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub run: Option<berm_abi::workflow::Run>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub workflow: Option<crate::workflow::spend::Context>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation: Option<String>,
     /// What the called service is told called it: a service's name, or
     /// nothing for a wake.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -381,7 +380,6 @@ pub struct Reply {
 pub enum Kind {
     Event,
     Tool,
-    Workflow,
 }
 
 /// Who used it.
@@ -1004,5 +1002,111 @@ impl From<Metered> for Meter {
             failed: used.failed,
             sent: used.sent,
         }
+    }
+}
+
+/// Preserve the complete response body, including explanation and recovery fields.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    pub status: u16,
+    pub headers: BTreeMap<String, String>,
+    pub body: Value,
+}
+
+impl Failure {
+    pub fn launched(&self) -> Option<bool> {
+        self.headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(LAUNCHED))?
+            .1
+            .parse()
+            .ok()
+    }
+}
+
+impl Display for Failure {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        let mut wire = serde_json::to_value(self).map_err(|_| FmtError)?;
+        if let (Some(wire), Some(body)) = (wire.as_object_mut(), self.body.as_object()) {
+            for (key, value) in body {
+                wire.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+        }
+        f.write_str(&wire.to_string())
+    }
+}
+impl StdError for Failure {}
+
+impl TryFrom<Failure> for Response<Vec<u8>> {
+    type Error = anyhow::Error;
+
+    fn try_from(failure: Failure) -> Result<Self, Self::Error> {
+        let connection = failure
+            .headers
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("connection"))
+            .flat_map(|(_, value)| {
+                value
+                    .split(',')
+                    .map(|name| name.trim().to_ascii_lowercase())
+            })
+            .collect::<Vec<_>>();
+        let mut response = Response::builder()
+            .status(failure.status)
+            .body(serde_json::to_vec(&failure.body)?)?;
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        for (name, value) in failure.headers {
+            let name = HeaderName::try_from(name)?;
+            if connection.iter().any(|token| token == name.as_str())
+                || matches!(
+                    name.as_str(),
+                    "content-type"
+                        | "connection"
+                        | "content-length"
+                        | "content-encoding"
+                        | "transfer-encoding"
+                        | "keep-alive"
+                        | "proxy-authenticate"
+                        | "proxy-authorization"
+                        | "te"
+                        | "trailer"
+                        | "upgrade"
+                )
+            {
+                continue;
+            }
+            response
+                .headers_mut()
+                .insert(name, HeaderValue::try_from(value)?);
+        }
+        Ok(response)
+    }
+}
+
+impl FromStr for Failure {
+    type Err = serde_json::Error;
+
+    fn from_str(message: &str) -> Result<Self, Self::Err> {
+        let body: Value = serde_json::from_str(message)?;
+        if let Ok(failure) = serde_json::from_value(body.clone()) {
+            return Ok(failure);
+        }
+        if body.get("error").is_none() {
+            return Err(serde::de::Error::custom("no error envelope"));
+        }
+        let status = body
+            .get("status")
+            .and_then(Value::as_u64)
+            .filter(|status| (400..600).contains(status))
+            .unwrap_or(422) as u16;
+        Ok(Self {
+            status,
+            headers: BTreeMap::new(),
+            body,
+        })
     }
 }

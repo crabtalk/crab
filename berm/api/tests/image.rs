@@ -49,7 +49,6 @@ fn service_record() -> Vec<u8> {
         database: None,
         caller_storage: None,
         database_size: host::DATABASE_SIZE,
-        workflows: BTreeMap::new(),
         crons: BTreeMap::new(),
     })
     .unwrap()
