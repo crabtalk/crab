@@ -7,7 +7,7 @@ use crate::{
     },
     crawlers::{Robots, Rule},
 };
-use berm_lang::{Result, Schema, caller_storage, http, tool};
+use berm_lang::{Result, caller_storage, http};
 use sitemap::Sitemap;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -17,15 +17,10 @@ use url::{Position, Url};
 
 const MAX_SITEMAPS: usize = 8;
 const MAX_SITEMAP_BYTES: usize = 4 * 1024 * 1024;
+const MAX_LISTED: usize = 50_000;
 const MAX_ROBOTS_BYTES: usize = 64 * 1024;
 const HTTP_TIMEOUT: u64 = 2_500;
 const LISTING_BATCH: usize = 500;
-
-#[derive(Schema)]
-pub(crate) struct CheckPlan {
-    pub site: String,
-    pub urls: Vec<String>,
-}
 
 pub(super) fn web_url(mut url: Url) -> Option<Url> {
     url.set_fragment(None);
@@ -80,17 +75,12 @@ fn robots(site: &Url) -> Result<Option<String>> {
     )
 }
 
-/// Discover sitemap pages
-///
-/// An audit step: reads robots.txt and the sitemaps it names, else
-/// `/sitemap.xml`, and records the pages listed and those robots.txt blocks.
-#[tool(
-    access = "internal",
-    budget(cpu = 100000, read = 1000000, written = 1000000, memory = 96)
-)]
-pub(crate) fn audit_discover(site: String) -> Result<CheckPlan> {
-    let run = Run::owns(&site)?;
-    let target = Url::parse(&site).map_err(|_| "Invalid audited site")?;
+/// Reads robots.txt and the sitemaps it names, else `/sitemap.xml`, records
+/// the pages listed and those robots.txt blocks, and answers the pages to
+/// check: up to 1,000 listed after the last audit's cursor, wrapping.
+pub(super) fn discover(run: &Run) -> Result<Vec<String>> {
+    let site = &run.site;
+    let target = Url::parse(site).map_err(|_| "Invalid audited site")?;
     let robots = robots(&target)?;
     let rules = Robots::from(robots.as_deref().unwrap_or_default());
     let mut queue: VecDeque<_> = rules.sitemaps.iter().cloned().collect();
@@ -106,7 +96,7 @@ pub(crate) fn audit_discover(site: String) -> Result<CheckPlan> {
     let mut visited = BTreeSet::new();
     let mut listed = BTreeMap::new();
     let mut complete = robots.is_some();
-    while let Some(given) = queue.pop_front() {
+    'sitemaps: while let Some(given) = queue.pop_front() {
         let Some(url) = target
             .join(&given)
             .ok()
@@ -142,7 +132,13 @@ pub(crate) fn audit_discover(site: String) -> Result<CheckPlan> {
                 continue;
             };
             if within(&target, &url) {
-                listed.insert(url.to_string(), robots.is_some() && !allowed(&rules, &url));
+                let blocked = robots.is_some() && !allowed(&rules, &url);
+                let url = url.to_string();
+                if listed.len() == MAX_LISTED && !listed.contains_key(&url) {
+                    complete = false;
+                    break 'sitemaps;
+                }
+                listed.insert(url, blocked);
             }
         }
     }
@@ -150,7 +146,7 @@ pub(crate) fn audit_discover(site: String) -> Result<CheckPlan> {
     let urls: Vec<String> = if robots.is_some() {
         let cursor = caller_storage::rows::<(Option<String>,)>(
             "SELECT cursor FROM reports WHERE site = ?1",
-            &(&site,),
+            &(site,),
         )?
         .pop()
         .and_then(|(cursor,)| cursor)
@@ -174,12 +170,12 @@ pub(crate) fn audit_discover(site: String) -> Result<CheckPlan> {
         }
     };
     caller_storage::rows::<()>(
-        "UPDATE runs SET robots = ?2, sitemap_complete = ?3, unlisted = NULL, root_markdown = ?5
-         WHERE site = ?1 AND run = ?4",
-        &(&site, robots.as_ref(), complete, &run.id, root_markdown),
+        "UPDATE runs SET robots = ?2, sitemap_complete = ?3, unlisted = NULL, root_markdown = ?4
+         WHERE site = ?1",
+        &(site, robots.as_ref(), complete, root_markdown),
     )?;
-    reconcile(&site, listed, complete)?;
-    Ok(CheckPlan { site, urls })
+    reconcile(site, listed, complete)?;
+    Ok(urls)
 }
 
 fn reconcile(site: &str, mut listed: BTreeMap<String, bool>, complete: bool) -> Result<()> {

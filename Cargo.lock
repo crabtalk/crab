@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "crab-aeo"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "berm-lang",
  "crab-sitemap",
