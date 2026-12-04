@@ -23,3 +23,11 @@
 
 - Cargo `workspace.default-members` defines the default CI test and Clippy scope. Keep generator coverage in `crab-openapi` and handwritten service behavior in the owning service tests.
 - Validate generated provider adapters explicitly when changing or publishing them; do not add per-provider Wasm export or schema snapshots to the default CI suite.
+
+# Runtime compatibility
+
+- A deployed image is production data its owner can't rebuild for us. An image built by a released crab keeps loading and running on every later host.
+- Check what an image must meet when it is deployed. Loading an image that was already accepted refuses nothing it can run, and skips record kinds and fields it doesn't know.
+- Host calls are append-only: a call's name and meaning never change. New behaviour takes a new name. A retired call keeps its name and answers `REFUSED`.
+- A change that stops an old image from loading or running is a break. Fix the runtime, never the old image.
+- `fixtures/fixture/old/` holds the fixture and keeper images each crab release built, from 0.1.14, named by version and listed in `RELEASED` in `fixtures/fixture/tests/old.rs`. A release adds its own; none is rebuilt or deleted. Run `cargo nextest run -p berm-fixture --test old` after touching `berm-abi`, `berm`, `berm-lang`, `berm-codegen` or `berm-api`'s manifest.

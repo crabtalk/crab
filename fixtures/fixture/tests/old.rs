@@ -1,6 +1,7 @@
-//! Historical image imports and ABI boundary refusals.
+//! Images built by earlier crab releases: what they import, that they keep
+//! loading and running on this host, and the ABI boundary's refusals.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use berm::{Berm, Calls, Config, Engine, MissingHostCall};
 use berm_api::{Image, host::DATABASE_SIZE};
 use berm_host::{Denied, test::TestHost};
@@ -8,6 +9,13 @@ use std::collections::BTreeSet;
 
 const FIXTURE: &[u8] = include_bytes!("../old/fixture_abi7.wasm");
 const KEEPER: &[u8] = include_bytes!("../old/keeper_abi7.wasm");
+
+/// Images built by each crab release, by version. A release adds its own.
+const RELEASED: &[(&str, &[u8], &[u8])] = &[(
+    "0.1.14",
+    include_bytes!("../old/fixture_0.1.14.wasm"),
+    include_bytes!("../old/keeper_0.1.14.wasm"),
+)];
 
 /// Every host call that existed when these images were built.
 const CALLS: [&str; 25] = [
@@ -113,5 +121,34 @@ async fn a_deploy_of_a_call_the_host_lacks_carries_its_code() -> Result<()> {
     assert_eq!(denied.status.as_u16(), 422);
     assert_eq!(denied.explain, Some("E0020"));
     assert!(denied.message.contains("berm.sez"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn every_released_image_keeps_loading_and_running() -> Result<()> {
+    for (version, fixture, keeper) in RELEASED {
+        for (service, image) in [("fixture", fixture), ("keeper", keeper)] {
+            let host = TestHost::open(0).await?;
+            host.restored(service, image).await?;
+            let manifest = berm_api::Manifest::accepted(image)?;
+            let loaded = host
+                .host
+                .get(service)
+                .with_context(|| format!("{service} from crab {version} did not load"))?;
+            let mut tools: Vec<_> = loaded.tools().collect();
+            tools.sort_unstable();
+            let declared: Vec<_> = manifest
+                .tools
+                .iter()
+                .map(|tool| tool.name.as_str())
+                .collect();
+            assert_eq!(tools, declared, "{service} from crab {version}");
+            for tool in declared {
+                host.call(service, tool, b"{}")
+                    .await
+                    .with_context(|| format!("{service}.{tool} from crab {version}"))?;
+            }
+        }
+    }
     Ok(())
 }

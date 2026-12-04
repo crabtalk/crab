@@ -33,7 +33,7 @@ use berm::{
     },
 };
 use berm_api::{
-    Logged, Output, digest,
+    Logged, Manifest, Output, digest,
     host::{DATABASE_SIZE, Deploy, Page},
 };
 use parking_lot::Mutex;
@@ -291,6 +291,53 @@ impl TestHost {
     /// Deploy `image` as `service`, confirming every public tool.
     pub async fn deploy(&self, service: &str, image: &[u8]) -> Result<Arc<Service>> {
         self.seeded(service, image, None).await
+    }
+
+    /// Hold `image` as `service` the way an earlier host's deploy left it,
+    /// its database migrated, then load every service as a restart does.
+    /// Nothing a deploy checks is checked: the host that deployed it did.
+    pub async fn restored(&self, service: &str, image: &[u8]) -> Result<()> {
+        let manifest = Manifest::accepted(image)?;
+        let digest = digest::of(image);
+        self.images.0.lock().insert(digest.clone(), image.to_vec());
+        if manifest.keeps_database() {
+            self.host
+                .databases
+                .get(service)?
+                .migrate(manifest.migrations())
+                .await?;
+        }
+        let (scope, name) = host::split(service);
+        let crons = manifest
+            .tools
+            .iter()
+            .filter(|tool| tool.cron)
+            .map(|tool| tool.name.clone())
+            .collect();
+        service::install(
+            &self.host.store,
+            scope,
+            name,
+            &format!("test/{service}"),
+            &digest,
+            &manifest.version,
+            DATABASE_SIZE,
+            0,
+            &uuid::Uuid::new_v4().to_string(),
+            Vec::new(),
+            crons,
+            manifest.crons.clone(),
+            false,
+            None,
+            &BTreeMap::new(),
+            None,
+            &BTreeMap::new(),
+            self.now() as i64,
+            None,
+        )
+        .await?;
+        self.host.reconcile().await;
+        Ok(())
     }
 
     /// [`TestHost::deploy`], its database started from the SQLite file at
