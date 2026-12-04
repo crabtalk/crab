@@ -15,7 +15,7 @@ use berm_api::{
         Breaking, Broken, Checked, Deploy, Kind, LastUse, MAX_DATABASE_SIZE, MIN_DATABASE_SIZE,
         Outcome,
     },
-    schedule as cron,
+    schedule as cron, storage,
 };
 use std::{path::Path, sync::Arc};
 
@@ -184,6 +184,21 @@ impl<E: Env> Host<E> {
                     .await
                     .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
             }
+            if let Some(caller) = &manifest.caller_storage
+                && let Some(id) = storage_id.as_ref().or_else(|| {
+                    current
+                        .as_ref()
+                        .and_then(|service| service.storage_id.get())
+                })
+            {
+                self.caller_storage
+                    .migrate(id, caller, true)
+                    .await
+                    .map_err(|e| {
+                        deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}"))
+                            .explained(storage::MIGRATION_FAILED)
+                    })?;
+            }
             let deprecated: Vec<String> = manifest
                 .tools
                 .iter()
@@ -332,6 +347,19 @@ impl<E: Env> Host<E> {
                 tracing::error!(service, error = %e, "the checked size stays");
             }
             migrations = rehearsed.map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+        }
+        if let Some(caller) = &manifest.caller_storage
+            && let Some(id) = current
+                .as_ref()
+                .and_then(|service| service.storage_id.get())
+        {
+            self.caller_storage
+                .migrate(id, caller, false)
+                .await
+                .map_err(|e| {
+                    deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}"))
+                        .explained(storage::MIGRATION_FAILED)
+                })?;
         }
         Ok(Checked {
             version: manifest.version.clone(),
