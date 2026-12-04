@@ -40,6 +40,12 @@ size = "2GiB"
 # A SQLite database, relative to this file, a service on Cloud starts from on its first deploy.
 seed = "seed.sqlite"
 
+# Directories of `*.sql` migrations, relative to this file, applied in name
+# order; these are the defaults, used when the directory exists.
+[storage.migrations]
+service = "migrations/service"
+caller = "migrations/caller"
+
 [image]
 name = "alice/example"
 public = true
@@ -55,7 +61,7 @@ Tools declare access, price, catalog and `budget(...)` on `#[tool]`. A tool with
 
 The build embeds `[storage] size` as the image's default reservation. New deployments use it when no size is supplied; redeployments keep their existing reservation unless explicitly resized. The default is 1 GiB for shared storage and zero for a service using caller storage alone.
 
-Declare caller storage with `[storage.caller]` and its migration directory. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local host, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab storage ls NAME` to see caller metadata for a service you operate.
+A service keeps caller storage when it has caller migrations: `migrations/caller`, or the directory `[storage.migrations] caller` names. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local host, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab storage ls NAME` to see caller metadata for a service you operate.
 
 The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; a remix may set its own in `crab.remix.toml`. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab deploy` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
 
@@ -82,7 +88,7 @@ A service's manifest declares its secrets and their destinations. `crab secret l
 
 Runtime secret resources belong to the account and have stable opaque IDs. A service using them declares `secret_resources = true` and its HTTP permissions. On Cloud, `crab secret resource request SERVICE "Research Bot" --host api.example.com` prints a secure provisioning link and the future secret ID. A signed-in owner of the secret’s account supplies the value and approves the grant there. The target can be a service in that account or a public service it can call in another account. Use `--id ID` to rotate an existing resource through the same flow. At a person's terminal, `crab secret resource create NAME` and `rotate ID` read the value from stdin. `resource ls` shows metadata, `resource grant ID SERVICE --host HOST` grants a service access, `resource revoke ID SERVICE` removes that grant, and `resource rm ID` deletes the secret and all grants. Cloud writes require a signed-in session; API keys can propose secure requests. Use `{secret:ID}` in outgoing headers or bodies. An authenticated call can use runtime secrets owned by its account. Scheduled calls require the service to bind the resource during an authenticated write call and hold a current grant for the destination. Use declared named secrets for credentials used on behalf of other callers. Grants never expand HTTP permissions, and secret values are never returned. Resource creation, rotation and grants do not redeploy the service.
 
-A context with a token and `--org` or `--user` is Cloud. `crab deploy` sends built images to the selected host; `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. The local host requires no account.
+A context with a token and `--org` or `--user` is Cloud. `crab deploy` sends built images to the selected host. On Cloud each service goes to the account its `[image] name` names, `name = "acme/search"` deploying into `acme`; the context only signs in, a deploy refuses `--org`, and the services one deploy selects name one account. `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. The local host requires no account.
 
 `crab usage NAME` reports sampled database allocation in its Database column. WAL, logs and runtime caches are excluded; older hosts without database samples show `—`.
 
@@ -126,30 +132,9 @@ crab org create acme
 crab --org acme billing
 ```
 
-`crab storage export owner/service` downloads a consistent SQLite snapshot of the service's SQL and key-value data as `service.sqlite`, `-o PATH` choosing the file; local contexts take `crab storage export service`. Workflow runs and checkpoints are left out, and an export can seed a new Cloud deployment of the same service. `crab storage` lists the SQLite files services hold for the signed-in caller, `crab storage download ID` and `crab storage delete ID` manage one, and `crab storage ls owner/service` shows a service's owner its callers.
+`crab storage export owner/service` downloads a consistent SQLite snapshot of the service's SQL and key-value data as `service.sqlite`, `-o PATH` choosing the file; local contexts take `crab storage export service`. An export can seed a new Cloud deployment of the same service. `crab storage` lists the SQLite files services hold for the signed-in caller, `crab storage download ID` and `crab storage delete ID` manage one, and `crab storage ls owner/service` shows a service's owner its callers.
 
 A service's calls, cost, crons, wakes and sunset have their own commands. `--org` acts for an org in place of the context's account. Output is JSON with `--json`, and whenever stdout is not a terminal. A command that removes something asks first, and without a terminal refuses unless given `--yes`.
-
-## Workflow runs
-
-A deployed service may export workflows as well as tools. Inspect one before starting it:
-
-```sh
-crab workflow inspect owner/service.workflow
-crab workflow run owner/service.workflow '{"question":"What changed?"}' --dry-run
-crab workflow run owner/service.workflow '{"question":"What changed?"}' --yes
-crab workflow status owner/service.workflow <run-id>
-crab workflow continue owner/service.workflow <run-id> --yes
-crab workflow cancel owner/service.workflow <run-id> --yes
-```
-
-Replace the address and input with a deployed workflow's contract. Use `service.workflow` on the local context. `inspect` (also `workflow dry-run`) resolves its graph, dependencies, call-count bounds and current quote without executing application tools. `run --dry-run` also validates the input. Input is JSON, read from stdin when omitted; empty input supplies `{}`.
-
-`run` prints the graph and terms to stderr before confirmation, then returns the accepted run without waiting for completion. The fixed task price is charged only for a successful result. The owner's cumulative managed-spend cap and direct-call/control quote are separate; owner accounting is visible only to owners. Provider accounts charged independently remain outside the managed cap. A quote may change before admission, which revalidates it. `run`, `continue` and `cancel` use the existing confirmation prompt; scripts supply `--yes`. `--json`, also automatic when stdout is piped, prints one JSON inspection or run to stdout; progress and terms stay on stderr.
-
-The run ID prints before admission. If the response is lost, read `status` first. `run --id <run-id>` may resend the same identity with identical input and accepted terms; a different ID creates a new run. `status` includes checkpoints, result, expiry and continuation eligibility. `run`, `status` and `continue` exit `2` for failed, indeterminate or cancelled outcomes, and `0` otherwise. An accepted `cancel` exits `0`.
-
-`continue` retains the original input, image, prepared calls and successful checkpoints, uses the remaining owner cap and rechecks authorization and dependency terms. It never blindly retries an unknown external write; read its refusal and use `crab explain <code>` when provided. Expired or deleted checkpoints cannot continue. `cancel` stops new calls, but cannot recall a request already accepted by an external provider. On the local host, workflow inspection and admission reuse `call`'s unchecked `--caller`, `--issuer` and `--user` flags and default to `local`; admission requires a stable caller. Cloud uses the context credential. Local run controls operate on the local host's retained ledger.
 
 ## From GitHub Actions
 
@@ -157,7 +142,7 @@ The deploy is two lines:
 
 ```yaml
 steps:
-  - run: crab context add cloud https://api.crabtalk.ai --token "$KEY" --org acme
+  - run: crab context add cloud https://api.crabtalk.ai --token "$KEY"
     env:
       KEY: ${{ secrets.CRABTALK_KEY }}
   - run: crab deploy --context cloud
@@ -166,7 +151,7 @@ steps:
 
 `crab new` writes a service crate pinning `berm-lang` to the CLI release tag; it needs no running host.
 
-`crab inspect .` builds the service in the current directory and reads its image; `crab inspect ./services/foo` selects another directory, and `-p` selects services in a workspace. Arguments starting with `.` or `/` are directories; other arguments are service addresses. `--json` prints the built manifest. Local inspection shows tool access, prices, budgets and catalog jobs, plus workflow spend and checkpoint defaults; it has no deployment runtime, unresolved secrets or Cloud quote.
+`crab inspect .` builds the service in the current directory and reads its image; `crab inspect ./services/foo` selects another directory, and `-p` selects services in a workspace. Arguments starting with `.` or `/` are directories; other arguments are service addresses. `--json` prints the built manifest. Local inspection shows tool access, prices, budgets and catalog jobs; it has no deployment runtime, unresolved secrets or Cloud quote.
 
 `inspect` prints a service's README, a table of its tools with each one's access, title, catalog job, price, marks and description, and each tool's JSON Schema as the argument list it describes. On Cloud, `inspect owner/name` shows another account's public service: its README and public tools, without what only its owners see.
 
@@ -178,9 +163,7 @@ Before deployment, measure the built WebAssembly tool on the local host with the
 
 `status({})` reads the current credential and access on Cloud without `keys:read`; on the local MCP endpoint it reports the unverified caller, or no caller.
 
-`inspect(service)` on the local MCP endpoint returns the service definition, including its README and input schemas, and a `prices` map in USD micros (empty locally). Use `services` or `search`, then `inspect`, then `query` for tools marked query or `call` for other tools. Resource reads expose the README. Stopped services and services with no accessible tools or workflows are unavailable through inspection and resources.
-
-Workflow tools use the same admission contract as HTTP and the CLI. `workflow_inspect({})` lists accessible workflows; supply `service` and `workflow` for the graph, schemas, task price and quote. `workflow_run` takes `{service, workflow, request: {id, quote, input}}`, where `id` is a client-generated UUID. Reuse the identical request after a transport failure. Poll `workflow_status` with `{service, workflow, id}`; `workflow_continue` and `workflow_cancel` take the same arguments. Responses retain the run identity and accepted terms. Continuation is explicit and cancellation cannot undo accepted effects. Local workflow operations default to the trusted operator `local`; the caller header overrides it.
+`inspect(service)` on the local MCP endpoint returns the service definition, including its README and input schemas, and a `prices` map in USD micros (empty locally). Use `services` or `search`, then `inspect`, then `query` for tools marked query or `call` for other tools. Resource reads expose the README. Stopped services and services with no accessible tools are unavailable through inspection and resources.
 
 Local MCP clients can send `x-berm-caller: {"id":"alice"}` on requests to `/mcp` to discover and call public tools as that caller. This identity is unverified; without the header, only anonymous tools are discoverable and callable.
 

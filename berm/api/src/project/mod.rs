@@ -52,7 +52,7 @@ pub struct Project {
     /// Each var's value, by name; an empty one a remix must set.
     #[serde(default)]
     pub vars: BTreeMap<String, String>,
-    #[serde(default, alias = "database")]
+    #[serde(default)]
     pub storage: Storage,
 }
 

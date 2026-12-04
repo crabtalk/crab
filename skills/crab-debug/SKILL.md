@@ -43,4 +43,4 @@ The tape stores response data as received, including any credentials an upstream
 
 ## Reporting
 
-Report what you found against the evidence: the call id, its outcome, the log lines and the code. Do not retry a failed write, workflow run or deploy until you know whether the first one took effect.
+Report what you found against the evidence: the call id, its outcome, the log lines and the code. Do not retry a failed write or deploy until you know whether the first one took effect.

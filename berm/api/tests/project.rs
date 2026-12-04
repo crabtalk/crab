@@ -55,6 +55,7 @@ fn retired_project_keys_are_refused_without_a_compatibility_path() {
         "formerly = []",
         "secrets = []",
         "[crons]",
+        "[database]\nsize = \"1GiB\"",
         "[workflows.flow.schedule]\ncron = \"0 8 * * *\"\ninput = {}",
         "[tools.search]\naccess = \"public\"",
         "name = \"old\"",

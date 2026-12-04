@@ -21,26 +21,9 @@ cargo nextest run --manifest-path services/web/aeo/tests/runtime/Cargo.toml --no
 
 The fixture builds the Wasm service and uses caller SQLite storage and 1,000 HTML pages with 24 internal links each. It first establishes a baseline, then runs an unchanged audit with 304 responses and a changed audit with 200 HTML responses and revised titles, descriptions and headings. Both measured runs simulate 100 ms per page response. To reuse a built image, set `BERM_TEST_IMAGE_CRAB_AEO` to the image from `crab build services/web/aeo`.
 
-Measured on arm64 macOS on 2026-11-21. Workflow totals come from the attempt meter and include eight workflow control invocations. Elapsed time includes admitting and executing the workflow.
+Measured on arm64 macOS on 2026-12-04. Each audit is the calls of `audit` until a report comes back; the largest single call is what its budget has to hold.
 
-| 1,000 checked pages | Audit batches | Rows read | Rows written | Guest CPU (µs) | Invocations | Elapsed (s) |
+| 1,000 checked pages | Calls | Rows read | Rows written | Guest CPU (µs) | Largest call's CPU (µs) | Largest call's rows read |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Nothing changed | 0 | 35,311 | 5 | 112,824 | 38 | 4.241 |
-| Every page changed | 100 | 146,386 | 2,005 | 421,400 | 138 | 9.135 |
-
-### Tool dispatches
-
-| Run | Step | Rows read | Rows written | Guest CPU (µs) | Invocations |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Unchanged | Check | 2,025 | 0 | 39,567 | 25 |
-| Unchanged | Analyze | 30,273 | 1 | 56,161 | 1 |
-| Unchanged | Save | 3 | 2 | 4,060 | 1 |
-| All changed | Check | 3,025 | 1,000 | 314,094 | 25 |
-| All changed | Select | 105,979 | 0 | 564 | 1 |
-| All changed | Audit | 6,100 | 1,000 | 35,892 | 100 |
-| All changed | Analyze | 30,273 | 1 | 54,466 | 1 |
-| All changed | Save | 4 | 2 | 3,884 | 1 |
-
-The unchanged run wrote zero page rows. Its five writes cover creating, updating and deleting the run row, plus saving the report and cursor together. The changed run wrote ten scan rows per audit batch on average, in addition to the check's 1,000 observation writes.
-
-After the baseline, the 1,000 scans occupied 1,594,340 bytes of JSON. The `pages` table occupied 2,052,096 bytes and the caller database occupied 2,543,616 bytes, including indexes, the report and free pages.
+| Nothing changed | 5 | 35,337 | 32 | 98,560 | 62,166 | 30,275 |
+| Every page changed | 7 | 146,513 | 2,132 | 291,976 | 64,222 | 107,706 |
