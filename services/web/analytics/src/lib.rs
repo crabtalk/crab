@@ -5,6 +5,7 @@ extern crate alloc;
 mod account;
 pub mod channels;
 pub mod claim;
+mod cloudflare;
 mod drain;
 pub mod funnel;
 pub mod journey;

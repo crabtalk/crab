@@ -44,6 +44,7 @@ cydonia-artifact = { git = "https://github.com/crabtalk/cydonia", rev = "9a79401
 
 # kits
 auth = { package = "crabkit-auth", path = "services/kits/auth", version = "0.2.0" }
+cloudflare-analytics = { package = "crabkit-cloudflare-analytics", path = "services/kits/cloudflare-analytics", version = "0.2.0" }
 crawl = { package = "crabkit-crawl", path = "services/kits/crawl", version = "0.2.0" }
 github = { package = "crabkit-github", path = "services/kits/github", version = "0.2.0" }
 webpage = { package = "crabkit-webpage", path = "services/kits/webpage", version = "0.2.0" }

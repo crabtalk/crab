@@ -1,0 +1,16 @@
+[package]
+name = "crabkit-cloudflare-analytics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Cloudflare zone traffic reports for CrabTalk services"
+readme = "README.md"
+
+[lib]
+name = "cloudflare_analytics"
+
+[dependencies]
+berm-lang.workspace = true
+url.workspace = true

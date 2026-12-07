@@ -1,6 +1,6 @@
 [package]
 name = "crab-aeo"
-version = "0.1.15"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

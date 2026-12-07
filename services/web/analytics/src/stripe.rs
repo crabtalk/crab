@@ -5,11 +5,8 @@ use alloc::{
     vec::Vec,
 };
 use berm_lang::{
-    Result, Schema,
-    abi::secrets::Id,
-    caller_storage, deny, http, key, now, secret,
+    Result, Schema, caller_storage, deny, http, now, secret,
     serde::{Deserialize, de::DeserializeOwned},
-    service,
 };
 use url::Url;
 
@@ -116,14 +113,9 @@ pub(crate) struct Stripe(String);
 
 impl Stripe {
     pub fn connect(account: &Account, id: &str) -> Result<()> {
-        let owner = Self::granted_owner(id)?;
-        let address = service()?.address;
-        let deployment_owner = address.rsplit_once('/').map_or("", |(owner, _)| owner);
-        // The host permits deployment-owned grants across callers, and an API key
-        // can be bound to an account other than its creator's.
-        if owner == deployment_owner && (owner != account.member || key::id()?.is_some()) {
-            return Err(deny(SETUP));
-        }
+        account
+            .granted_secret(id, STRIPE_HOST)?
+            .ok_or_else(|| deny(SETUP))?;
         caller_storage::set(SECRET_KEY, id)?;
         Ok(())
     }
@@ -137,11 +129,6 @@ impl Stripe {
 
     pub fn required() -> Result<Self> {
         Self::connected()?.ok_or_else(|| deny(SETUP))
-    }
-
-    fn granted_owner(id: &str) -> Result<String> {
-        Id::try_from(id)?;
-        secret::owner(id, STRIPE_HOST)?.ok_or_else(|| deny(SETUP))
     }
 
     pub fn sync(&self) -> Result<Synced> {

@@ -85,6 +85,7 @@ pub mod socket;
 mod sql;
 pub mod store;
 pub mod test;
+pub mod time;
 mod var;
 
 // `wasm.rs` makes real host calls; `stub.rs` is the host a test stands in for.

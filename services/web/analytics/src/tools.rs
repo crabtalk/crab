@@ -2,6 +2,7 @@ use crate::{
     account::Account,
     channels::{By, Channels, Model},
     claim::Claim,
+    cloudflare::Cloudflare,
     drain,
     funnel::Funnel,
     journey::Journey,
@@ -12,6 +13,7 @@ use crate::{
 };
 use alloc::{string::String, vec::Vec};
 use berm_lang::{Result, tool};
+use cloudflare_analytics::traffic::Traffic;
 
 /// Claim a website
 ///
@@ -143,6 +145,37 @@ pub fn channels(
         report.revenue_fully_synced = !sync.has_more && sync.error.is_none();
     }
     Ok(report)
+}
+
+/// Connect a Cloudflare zone
+///
+/// Save a granted Analytics Read secret and one hostname in the caller's storage.
+#[tool(
+    access = "public",
+    catalog = "web.analytics-connect-cloudflare",
+    prompt = "connect the Cloudflare traffic data for my website",
+    budget(memory = 16)
+)]
+pub fn connect_cloudflare(secret_id: String, zone_id: String, hostname: String) -> Result<()> {
+    Cloudflare::connect(&Account::calling()?, &zone_id, &hostname, secret_id)
+}
+
+/// Report Cloudflare traffic
+///
+/// Read daily HTML page views, visits, top paths and referrers for the connected hostname.
+#[tool(
+    access = "public",
+    catalog = "web.analytics-cloudflare-traffic",
+    prompt = "show the Cloudflare visits and top pages for my site last week",
+    budget(cpu = 50000, memory = 32)
+)]
+pub fn cloudflare_traffic(
+    /// Inclusive Unix timestamp in seconds.
+    since: u64,
+    /// Exclusive Unix timestamp in seconds. Defaults to now.
+    until: Option<u64>,
+) -> Result<Traffic> {
+    Cloudflare::traffic(&Account::calling()?, Window::new(since, until)?)
 }
 
 /// Report website traffic and stored Stripe revenue

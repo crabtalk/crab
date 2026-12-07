@@ -963,7 +963,7 @@ dependencies = [
 
 [[package]]
 name = "crab-aeo"
-version = "0.1.15"
+version = "0.2.0"
 dependencies = [
  "berm-lang",
  "crab-sitemap",
@@ -1059,6 +1059,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "berm-rusqlite",
+ "crabkit-cloudflare-analytics",
  "hex",
  "serde_json",
  "sha2 0.11.0",
@@ -1151,6 +1152,7 @@ name = "crabkit"
 version = "0.2.0"
 dependencies = [
  "crabkit-auth",
+ "crabkit-cloudflare-analytics",
  "crabkit-crawl",
  "crabkit-dataforseo",
  "crabkit-github",
@@ -1170,6 +1172,14 @@ dependencies = [
  "crabkit-github",
  "hex",
  "sha2 0.11.0",
+]
+
+[[package]]
+name = "crabkit-cloudflare-analytics"
+version = "0.2.0"
+dependencies = [
+ "berm-lang",
+ "url",
 ]
 
 [[package]]

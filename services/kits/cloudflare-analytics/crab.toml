@@ -1,0 +1,2 @@
+[http]
+fetch = ["api.cloudflare.com"]
