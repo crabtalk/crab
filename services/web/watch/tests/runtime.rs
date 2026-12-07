@@ -1,14 +1,17 @@
 //! The watch service against an arranged site: a page two callers watch read
 //! once a pass, whatever its sitemap's `lastmod` says, its changed sections
 //! answered to each caller as it watches them until acknowledged, pages
-//! without text, failing or disallowed shown as such, the limit on pages, and a
-//! page no caller named for 30 days dropped.
+//! without text, failing or disallowed shown as such, the limit on pages, a
+//! page no caller named for 30 days dropped, and a page's head and plain-text
+//! files compared as its text is.
 
 use anyhow::{Result, bail};
+use berm::syscall::http::Response;
 use berm_api::{Output, host::Caller};
 use berm_build::fixture;
 use berm_host::test::TestHost;
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// 2026-12-01T00:00:00Z.
 const NOW: u64 = 1_796_083_200_000;
@@ -294,5 +297,143 @@ async fn a_page_no_caller_names_for_thirty_days_is_dropped() -> Result<()> {
     call(&host, "alice", "changes", json!({})).await?;
     check(&host).await?;
     assert_eq!(fetches(&host, PRICING), 2);
+    Ok(())
+}
+
+fn text(body: &str) -> Response {
+    Response {
+        status: 200,
+        headers: vec![("content-type".into(), "text/plain; charset=utf-8".into())],
+        body: body.into(),
+    }
+}
+
+fn landing(title: &str, schema: &str) -> String {
+    format!(
+        r#"<html><head><title>{title}</title><meta name="description" content="Hosting for agents.">
+<link rel="canonical" href="https://rival.example/"><script type="application/ld+json">{schema}</script></head>
+<body><main><h1>Rival</h1><p>Deploy anywhere.</p></main></body></html>"#
+    )
+}
+
+/// The section of the first change on `url` under `anchor`, as `changes` answers it.
+fn edit<'a>(changes: &'a Value, url: &str, anchor: &str) -> Option<&'a Value> {
+    changes["changes"]
+        .as_array()?
+        .iter()
+        .find(|change| change["url"] == url)?["sections"]
+        .as_array()?
+        .iter()
+        .find(|section| section["anchor"] == anchor)
+}
+
+fn lines(section: &Value, key: &str) -> Vec<String> {
+    section[key]
+        .as_array()
+        .map(|lines| {
+            lines
+                .iter()
+                .map(|line| line.as_str().unwrap_or_default().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_pages_head_and_plain_text_files_are_compared() -> Result<()> {
+    let host = open().await?;
+    let home = "https://rival.example/";
+    let robots = "https://rival.example/robots.txt";
+    let llms = "https://rival.example/llms.txt";
+    let organization = r#"{"@context":"https://schema.org","@type":"Organization"}"#;
+    host.arrange("GET", home, 200, landing("Rival", organization));
+    host.fetch.respond(
+        "GET",
+        robots,
+        text("User-agent: *\nDisallow: /private\n"),
+        Duration::ZERO,
+    );
+    host.fetch.respond(
+        "GET",
+        llms,
+        text("# Rival\n\n- [Docs](https://rival.example/docs)\n"),
+        Duration::ZERO,
+    );
+    for url in [home, robots, llms] {
+        call(&host, "alice", "watch", json!({"url": url})).await?;
+    }
+    settle(&host).await?;
+    let pages = call(&host, "alice", "pages", json!({})).await?;
+    assert!(
+        pages
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|page| page["status"] == "ok"),
+        "{pages}"
+    );
+    let head = call(
+        &host,
+        "alice",
+        "read",
+        json!({"page": format!("{home}#head")}),
+    )
+    .await?;
+    let markdown = head["markdown"].as_str().unwrap();
+    assert!(markdown.contains("title: Rival"), "{markdown}");
+    assert!(
+        markdown.contains("canonical: https://rival.example/"),
+        "{markdown}"
+    );
+    assert!(markdown.contains("schema: Organization"), "{markdown}");
+
+    let faq = r#"[{"@context":"https://schema.org","@type":"Organization"},{"@context":"https://schema.org","@type":"FAQPage"}]"#;
+    host.arrange("GET", home, 200, landing("Rival: hosting for agents", faq));
+    host.fetch.respond(
+        "GET",
+        robots,
+        text("User-agent: *\nDisallow: /private\n\nUser-agent: GPTBot\nDisallow: /\n"),
+        Duration::ZERO,
+    );
+    host.fetch.respond("GET", llms, text("# Rival\n\n- [Docs](https://rival.example/docs)\n- [Pricing](https://rival.example/pricing)\n"), Duration::ZERO);
+    check(&host).await?;
+
+    let changes = call(&host, "alice", "changes", json!({})).await?;
+    let head = edit(&changes, home, "head").unwrap_or_else(|| panic!("{changes}"));
+    let added = lines(head, "added");
+    assert!(
+        added.contains(&"title: Rival: hosting for agents".to_owned()),
+        "{added:?}"
+    );
+    assert!(
+        added
+            .iter()
+            .any(|line| line.starts_with("schema:") && line.contains("FAQPage")),
+        "{added:?}"
+    );
+    assert!(
+        lines(head, "removed").contains(&"title: Rival".to_owned()),
+        "{head}"
+    );
+    let rules: Vec<String> = changes["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|change| change["url"] == robots)
+        .map(|change| {
+            change["sections"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|section| lines(section, "added"))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(rules, ["User-agent: GPTBot", "Disallow: /"], "{changes}");
+    let listed = edit(&changes, llms, "rival").unwrap_or_else(|| panic!("{changes}"));
+    assert_eq!(
+        lines(listed, "added"),
+        ["- [Pricing](https://rival.example/pricing)"]
+    );
     Ok(())
 }

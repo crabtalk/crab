@@ -33,8 +33,8 @@ impl Edit {
     /// holds them, then those `after` dropped; only the sections under
     /// `anchors` when given.
     pub fn between(before: &Version, after: &Version, anchors: Option<&[&str]>) -> Vec<Self> {
-        let before = keyed(Section::split(&before.title, &before.markdown));
-        let after = keyed(Section::split(&after.title, &after.markdown));
+        let before = keyed(before.sections());
+        let after = keyed(after.sections());
         let watched =
             |key: &(String, usize)| anchors.is_none_or(|anchors| anchors.contains(&key.0.as_str()));
         let mut edits = Vec::new();

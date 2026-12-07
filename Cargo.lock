@@ -1133,6 +1133,7 @@ name = "crab-watch"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "berm",
  "berm-api",
  "berm-build",
  "berm-host",
@@ -1247,6 +1248,7 @@ dependencies = [
  "berm-lang",
  "htmd",
  "html5ever 0.39.0",
+ "http-link",
  "lol_html",
  "scraper",
  "serde_json",

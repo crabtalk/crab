@@ -81,6 +81,7 @@ impl Crawler for Docs {
                 return store::save(url, &title, markdown, berm_lang::now());
             }
             Body::Html(html) => html,
+            Body::Text(_) => return Ok(0),
         };
         let Ok(parsed) = Url::parse(url) else {
             return Ok(0);

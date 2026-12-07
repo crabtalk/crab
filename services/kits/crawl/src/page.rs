@@ -82,11 +82,13 @@ fn read(answer: Response) -> Fetched {
     let etag = answer.header("etag").map(String::from);
     let modified = answer.header("last-modified").map(String::from);
     let kind = answer.header("content-type").map(str::to_ascii_lowercase);
-    let is_markdown = kind
+    let media = kind
         .as_deref()
-        .is_some_and(|kind| kind.split(';').next().unwrap_or_default().trim() == "text/markdown");
+        .map(|kind| kind.split(';').next().unwrap_or_default().trim());
+    let is_markdown = media == Some("text/markdown");
+    let is_text = media == Some("text/plain");
     let is_html = kind.as_deref().is_none_or(|kind| kind.contains("html"));
-    if status != 200 || !(is_html || is_markdown) {
+    if status != 200 || !(is_html || is_markdown || is_text) {
         return Fetched::Answered {
             status,
             etag,
@@ -99,10 +101,14 @@ fn read(answer: Response) -> Fetched {
     }
     let page = String::from_utf8(answer.body)
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
-    if is_markdown {
+    if is_markdown || is_text {
         let mut text = page.clone();
         text.truncate(text.floor_char_boundary(TEXT));
-        let body = Body::Markdown(page);
+        let body = if is_markdown {
+            Body::Markdown(page)
+        } else {
+            Body::Text(page)
+        };
         return Fetched::Answered {
             status,
             etag,

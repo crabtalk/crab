@@ -61,7 +61,8 @@ pub trait Crawler {
     /// robots.txt group is matched by, before `*`.
     const AGENT: &'static str;
     /// The `Accept` a page is fetched with. A page answered as
-    /// `text/markdown` is handed to `read` as [`Body::Markdown`].
+    /// `text/markdown` is handed to `read` as [`Body::Markdown`], and one
+    /// answered as `text/plain` as [`Body::Text`].
     const ACCEPT: &'static str = "text/html";
     /// Whether a sitemap's `lastmod` decides when a page it lists is fetched
     /// again. Without it, a page is fetched again each `refetch` or pass, with
@@ -84,11 +85,13 @@ pub trait Crawler {
 pub enum Body {
     Html(String),
     Markdown(String),
+    /// `text/plain`, such as a `robots.txt` or an `llms.txt`.
+    Text(String),
 }
 
 impl Body {
     /// The page's title: its `<title>`, or its Markdown's first level-one
-    /// heading.
+    /// heading. Plain text has none.
     pub fn title(&self) -> Option<String> {
         match self {
             Self::Html(html) => html::title(html),
@@ -97,6 +100,7 @@ impl Body {
                 .find_map(|line| line.strip_prefix("# "))
                 .map(|title| String::from(title.trim()))
                 .filter(|title| !title.is_empty()),
+            Self::Text(_) => None,
         }
     }
 }

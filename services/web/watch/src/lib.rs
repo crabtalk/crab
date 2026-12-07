@@ -9,7 +9,9 @@ use crawl::{Body, Crawler, Schedule};
 use list::Entry;
 use store::Version;
 use url::Url;
-use webpage::{page::Page, reading::Reading, section::Section};
+use webpage::{
+    canonical::Canonical, page::Page, reading::Reading, robots::Directive, structured::Block,
+};
 
 pub mod change;
 pub mod list;
@@ -63,7 +65,7 @@ impl Crawler for Watch {
         timeout: 10_000,
     };
     const AGENT: &'static str = "CrabTalk-Watch/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
-    const ACCEPT: &'static str = "text/markdown, text/html;q=0.9";
+    const ACCEPT: &'static str = "text/markdown, text/html;q=0.9, text/plain;q=0.8";
     const LASTMOD: bool = false;
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
@@ -72,20 +74,57 @@ impl Crawler for Watch {
 
     fn read(_domain: &str, url: &str, _kind: &str, body: &Body) -> Result<usize, CallError> {
         let title = body.title().unwrap_or_else(|| String::from(url));
-        let markdown = match body {
-            Body::Markdown(markdown) => markdown.clone(),
-            Body::Html(html) => Url::parse(url)
+        let (head, markdown) = match body {
+            Body::Markdown(markdown) | Body::Text(markdown) => (String::new(), markdown.clone()),
+            Body::Html(html) => match Url::parse(url)
                 .map_err(|error| berm_lang::Error::from(error.to_string()))
                 .and_then(|parsed| Page::try_from((parsed, html.as_str())))
-                .and_then(|page| Reading::try_from(&page))
-                .map(|reading| reading.markdown)
-                .unwrap_or_else(|error| {
+            {
+                Ok(page) => (
+                    head(&page),
+                    Reading::try_from(&page)
+                        .map(|reading| reading.markdown)
+                        .unwrap_or_else(|error| {
+                            berm_lang::trace(&format!("{url}: {error}"));
+                            String::new()
+                        }),
+                ),
+                Err(error) => {
                     berm_lang::trace(&format!("{url}: {error}"));
-                    String::new()
-                }),
+                    (String::new(), String::new())
+                }
+            },
         };
-        store::save(url, &title, &markdown, berm_lang::now())
+        store::save(url, &title, &head, &markdown, berm_lang::now())
     }
+}
+
+/// `page`'s head as lines of `name: value`: its `<title>`, meta description,
+/// the canonical that applies to it, its robots directives and its JSON-LD
+/// types, each only when it has one.
+fn head(page: &Page) -> String {
+    let canonical = Canonical::declared(page)
+        .0
+        .into_iter()
+        .find(|canonical| canonical.applies_to(page))
+        .and_then(|canonical| canonical.target);
+    let robots = Directive::inspect(page).0.join("; ");
+    let mut types: Vec<String> = Block::all(page)
+        .into_iter()
+        .flat_map(|block| block.types)
+        .collect();
+    types.sort();
+    types.dedup();
+    [
+        ("title", page.title()),
+        ("description", page.meta("description").map(String::from)),
+        ("canonical", canonical),
+        ("robots", (!robots.is_empty()).then_some(robots)),
+        ("schema", (!types.is_empty()).then(|| types.join(", "))),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| value.map(|value| format!("{name}: {value}\n")))
+    .collect()
 }
 
 /// A page a caller watches, as last checked.
@@ -363,7 +402,8 @@ pub struct Snapshot {
 /// Read a watched page
 ///
 /// Answer a page this caller watches as it was last read, or as it was at
-/// `at`, in Markdown; a fragment answers only that section.
+/// `at`, in Markdown; a fragment answers only that section, and `#head` the
+/// page's title, meta description, canonical, robots tags and schema types.
 #[tool(
     query,
     access = "public",
@@ -391,7 +431,8 @@ pub fn read(
     })?;
     let markdown = match section.as_str() {
         "" => version.markdown,
-        anchor => Section::split(&version.title, &version.markdown)
+        anchor => version
+            .sections()
             .into_iter()
             .find(|found| found.anchor == anchor)
             .map(|found| found.body)

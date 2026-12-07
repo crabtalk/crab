@@ -1,6 +1,8 @@
+//! A page's robots directives.
+
+use crate::page::Page;
 use berm_lang::Schema;
 use scraper::Selector;
-use webpage::page::Page;
 
 #[derive(Debug, Schema)]
 pub enum Source {
@@ -17,7 +19,10 @@ pub struct Directive {
 }
 
 impl Directive {
-    pub(crate) fn inspect(page: &Page) -> (Vec<String>, Vec<Self>) {
+    /// The page's robots directives, from its robots, googlebot, googlebot-news
+    /// and bingbot meta tags and its `X-Robots-Tag` headers, with each value as
+    /// written.
+    pub fn inspect(page: &Page) -> (Vec<String>, Vec<Self>) {
         let mut raw = Vec::new();
         let mut directives = Vec::new();
         for element in page
@@ -94,7 +99,8 @@ impl Directive {
         (raw, directives)
     }
 
-    pub(crate) fn noindex(&self) -> bool {
+    /// Whether it asks for the page to be left out of an index.
+    pub fn noindex(&self) -> bool {
         self.value.split(',').any(|part| {
             part.split(':')
                 .next()

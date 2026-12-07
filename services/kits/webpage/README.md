@@ -24,6 +24,8 @@ let markdown = Reading::try_from(&page)?;
 
 `Page::try_from((url, html))` parses HTML a service already holds, such as a crawler's, as the page at `url`. `Page` retains the final URL, resolved base URL, HTTP response and parsed HTML document with original link attributes. `Page::metas` returns matching meta elements, including empty declarations. `Reading` resolves or removes link and image URLs during Markdown conversion, leaving the page document unchanged.
 
+`canonical::Canonical::declared(&page)` answers each canonical declared in a `<link rel="canonical">` or a `Link` header, with its resolved target, and `applies_to` whether one applies to the page's own URL. `structured::Block::all(&page)` answers each JSON-LD block with its `@type`s and what is wrong with its shape. `robots::Directive::inspect(&page)` answers the page's robots, googlebot, googlebot-news and bingbot meta tags and `X-Robots-Tag` headers.
+
 `section::Section::split(title, markdown)` cuts Markdown at its level one to three headings outside fenced code, each section with its heading and the anchor a site gives it: a heading's own link fragment, else the heading lowercased with spaces as `-` and other punctuation dropped (`section::anchor`). The text before the first heading takes the title and an empty anchor.
 
 ## Limits

@@ -5,7 +5,6 @@ use crate::{
         run::Run,
     },
     report::Report,
-    structured::Block,
 };
 use berm_lang::{Result, caller_storage, now, serde, serde_json};
 use scraper::Selector;
@@ -14,7 +13,7 @@ use std::{
     io,
 };
 use url::Url;
-use webpage::page::Page;
+use webpage::{page::Page, structured::Block};
 
 #[derive(serde::Serialize)]
 #[serde(crate = "berm_lang::serde")]
