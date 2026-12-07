@@ -10,7 +10,7 @@ use axum::{
     http::{HeaderValue, Response as HttpResponse, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use berm_api::{Failed, host::Failure};
+use berm_api::{Failed, UnspokenAbi, host::Failure};
 use serde_json::Value;
 use std::fmt;
 
@@ -60,8 +60,15 @@ pub struct Denied {
 
 impl Denied {
     pub fn manifest(error: anyhow::Error) -> Self {
-        deny(StatusCode::BAD_REQUEST, format!("{error:#}"))
+        let denied = deny(StatusCode::BAD_REQUEST, format!("{error:#}"));
+        if error.is::<UnspokenAbi>() {
+            denied.explained(Self::UNSPOKEN_ABI)
+        } else {
+            denied
+        }
     }
+
+    pub(crate) const UNSPOKEN_ABI: &str = "E0118";
 
     pub(crate) const DATA_UNAVAILABLE: &str = "E0079";
     pub(crate) const SEEDED: &str = "E0080";

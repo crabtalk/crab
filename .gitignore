@@ -3,3 +3,4 @@ target/
 .wrangler
 /plugins/*.zip
 /plugins/build/
+*.wasm

@@ -1,6 +1,6 @@
 use anyhow::Result;
 use axum::http::{HeaderMap, StatusCode, header};
-use berm_abi::{ABI_SECTION, SERVICE_SECTION, wire};
+use berm_abi::{ABI_SECTION, ABI_VERSION, SERVICE_SECTION, wire};
 use berm_api::{Image, Output, host::Caller, storage};
 use berm_build::fixture;
 use berm_host::test::TestHost;
@@ -39,7 +39,7 @@ fn image(extra: Option<&str>) -> Result<Vec<u8>> {
     let records = [("read", true), ("increment", false)]
         .map(|(name, query)| json!({
             "tool": {"name":name,"description":"Counter","parameters":{"type":"object"},"query":query,"access":"anonymous"},
-            "crate":"counter"
+            "abi_version":ABI_VERSION,"crate":"counter"
         }).to_string())
         .concat();
     let image = Image(&wasm).with_section(ABI_SECTION, records.as_bytes())?;

@@ -13,6 +13,7 @@ pub use http::{Http, Reach};
 pub use image::Image;
 pub use manifest::{
     Database, Deps, EventSpec, Kit, Manifest, Migration, Sequence, ServiceRecord, ToolRecord,
+    UnspokenAbi,
 };
 
 pub mod address;

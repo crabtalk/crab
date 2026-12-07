@@ -11,7 +11,8 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use berm_abi::{
-    self as abi, ABI_SECTION, KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION, secrets::Id,
+    self as abi, ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION,
+    secrets::Id,
 };
 use regex::Regex;
 use serde::{
@@ -631,6 +632,9 @@ impl Manifest {
             let record =
                 record.with_context(|| format!("service's {ABI_SECTION} is not valid JSON"))?;
             let kind = |key: &str| record.get(key).is_some();
+            if deploying && (kind("tool") || kind("abi_version")) {
+                versioned(&record)?;
+            }
             if kind("tool") {
                 let ToolEntry { tool, krate, .. } = match decode(record, deploying, ABI_SECTION) {
                     Ok(entry) => entry,
@@ -794,6 +798,41 @@ impl FromStr for Manifest {
     }
 }
 
+/// Refuse a record whose `abi_version` isn't [`ABI_VERSION`], or that carries
+/// none.
+fn versioned(record: &serde_json::Value) -> Result<()> {
+    let version = record
+        .get("abi_version")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|version| u32::try_from(version).ok());
+    match version {
+        Some(ABI_VERSION) => Ok(()),
+        _ => Err(UnspokenAbi(version).into()),
+    }
+}
+
+/// An image refused at deploy for an ABI version other than [`ABI_VERSION`],
+/// or for carrying none.
+#[derive(Debug)]
+pub struct UnspokenAbi(pub Option<u32>);
+
+impl fmt::Display for UnspokenAbi {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(version) => write!(
+                f,
+                "service was built against ABI version {version}, and this host deploys version {ABI_VERSION}; rebuild it with this crab"
+            ),
+            None => write!(
+                f,
+                "service was built with no ABI version; rebuild it with this crab"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for UnspokenAbi {}
+
 fn default_buffer() -> usize {
     DEFAULT_BUFFER
 }
@@ -803,9 +842,9 @@ fn default_buffer() -> usize {
 #[derive(Deserialize)]
 struct ToolEntry {
     tool: Box<ToolRecord>,
-    /// The ABI version crab 0.1.14 and earlier wrote, read and ignored.
+    /// Checked by [`versioned`] on the raw record, before decoding.
     #[serde(default, rename = "abi_version")]
-    _abi_version: Option<serde_json::Value>,
+    _abi_version: Option<u32>,
     #[serde(rename = "crate")]
     krate: String,
 }

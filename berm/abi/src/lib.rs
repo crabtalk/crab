@@ -21,15 +21,22 @@ pub mod requests;
 pub mod secrets;
 pub mod wire;
 
-/// The module every host call is imported from, and the version of the
-/// framing they share: `(ptr, len)` and staged replies. A framing change ships
-/// as another module beside this one.
+/// The version of the image format a service is built against, written into
+/// each tool record. A deploy accepts only this version.
+pub const ABI_VERSION: u32 = 9;
+
+/// The oldest image format a host loads and runs. Every version from it to
+/// [`ABI_VERSION`] keeps running; loading refuses none. It rises only when no
+/// deployment runs an image of its version.
+pub const MIN_ABI_VERSION: u32 = 8;
+
+/// The module every host call is imported from.
 pub const MODULE: &str = "berm";
 
 /// The section of what the compiler wrote of a service. A wasm custom
 /// section, which is what `#[link_section]` emits on `wasm32`. It holds JSON
 /// records back to back, in the order the linker joined them: one
-/// `{"tool": …, "crate": …}` per `#[tool]` and one
+/// `{"tool": …, "abi_version": …, "crate": …}` per `#[tool]` and one
 /// `{"event": …}` per `#[event]`.
 pub const ABI_SECTION: &str = ".berm.abi";
 
