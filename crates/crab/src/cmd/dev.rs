@@ -3,7 +3,8 @@
 //! in the background with `-d`. One per machine.
 
 use crate::{
-    context, format,
+    context::{self, Contexts},
+    format,
     host::{self, Dev, Node, Status, secrets},
     runtime, terminal,
 };
@@ -113,6 +114,7 @@ pub fn run(daemon: &Daemon) -> Result<()> {
         let listener = TcpListener::bind(addr)
             .await
             .with_context(|| format!("failed to bind {addr}"))?;
+        keep(&format!("http://{addr}"))?;
         let dev = Dev::new(
             node,
             Status {
@@ -132,6 +134,34 @@ pub fn run(daemon: &Daemon) -> Result<()> {
             .await
             .context("server failed")
     })
+}
+
+/// Keep the [`context::DEV`] context on `at`, in use when no context is. A
+/// `dev` context naming a Cloud is left as it is.
+fn keep(at: &str) -> Result<()> {
+    let mut contexts = Contexts::load()?;
+    if let Some(kept) = contexts.contexts.get(context::DEV)
+        && kept.owner.is_some()
+    {
+        eprintln!(
+            "the context {:?} names a Cloud; reach this host with `crab context add <name> {at}`",
+            context::DEV
+        );
+        return Ok(());
+    }
+    contexts.contexts.insert(
+        context::DEV.to_owned(),
+        context::Context {
+            host: at.to_owned(),
+            token: None,
+            account_id: None,
+            owner: None,
+        },
+    );
+    contexts
+        .current
+        .get_or_insert_with(|| context::DEV.to_owned());
+    contexts.save()
 }
 
 /// Start the host in the background and return once it answers. A host

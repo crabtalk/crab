@@ -66,3 +66,31 @@ fn an_image_owner_is_the_contexts_own_account_or_an_org() {
     assert!(matches!(context.account("u_ada"), Owner::User(handle) if handle == "ada"));
     assert!(matches!(context.account("crabtalk"), Owner::Org(org) if org == "crabtalk"));
 }
+
+#[test]
+fn with_no_context_in_use_a_command_is_refused_and_cloud_explains() {
+    let contexts = Contexts::default();
+    assert!(contexts.get_from(None, env(&[])).is_err());
+    if std::env::var(TOKEN).is_err() {
+        assert_eq!(
+            contexts.cloud(None).unwrap().base,
+            "https://api.crabtalk.ai"
+        );
+    }
+}
+
+#[test]
+fn a_renamed_context_stays_in_use() {
+    let mut contexts = named();
+    contexts.rename("staging", "prod").unwrap();
+    assert_eq!(contexts.current.as_deref(), Some("prod"));
+    assert_eq!(
+        contexts.get_from(None, env(&[])).unwrap().host,
+        "https://staging.example"
+    );
+    assert!(contexts.rename("staging", "other").is_err());
+    contexts
+        .contexts
+        .insert("dev".into(), contexts.contexts["prod"].clone());
+    assert!(contexts.rename("prod", "dev").is_err());
+}

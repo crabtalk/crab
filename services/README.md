@@ -34,7 +34,7 @@ crab deploy
 
 Choose a service directory from a catalog, such as `services/web/aeo`. `crab deploy` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README.
 
-For local development, start the host with `crab dev -d`, use `crab --context default deploy` in the selected service directory, set local credentials with `crab --context default secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/guides/local).
+For local development, start the host with `crab dev -d`, use `crab --context dev deploy` in the selected service directory, set local credentials with `crab --context dev secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/guides/local).
 
 ## Checking changes
 

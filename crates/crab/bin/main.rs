@@ -58,6 +58,9 @@ enum Command {
     },
     /// Run the local host: deploy services to it and serve their tools over
     /// HTTP and MCP, in the foreground until Ctrl-C or `crab dev stop`.
+    ///
+    /// It keeps the context `dev` on the address it listens on, in use when no
+    /// context is; other commands reach it with `--context dev`.
     #[command(args_conflicts_with_subcommands = true)]
     Dev {
         #[command(subcommand)]
@@ -585,6 +588,8 @@ enum ContextCommand {
     Use { name: String },
     /// List the contexts, marking the one in use.
     Ls,
+    /// Name a context anew, keeping it in use when it was.
+    Rename { old: String, new: String },
     /// Forget a context.
     Rm { name: String },
 }
@@ -631,14 +636,13 @@ fn run() -> Result<ExitCode> {
     };
     // The Cloud whose rates price the context's calls.
     let image_cloud = || {
-        let at = Contexts::load()?.get(args.context.as_deref())?;
-        Ok::<_, anyhow::Error>(if at.owner.is_some() {
-            Client::from(at)
-        } else {
-            at.cloud()
-        })
+        let contexts = Contexts::load()?;
+        match contexts.get(args.context.as_deref()) {
+            Ok(at) if at.owner.is_some() => Ok(Client::from(at)),
+            _ => contexts.cloud(args.context.as_deref()),
+        }
     };
-    let cloud = || Ok::<_, anyhow::Error>(Contexts::load()?.get(args.context.as_deref())?.cloud());
+    let cloud = || Contexts::load()?.cloud(args.context.as_deref());
 
     match &args.command {
         Command::Auth(AuthCommand::Login { host, device, name }) => {
@@ -691,6 +695,7 @@ fn run() -> Result<ExitCode> {
         )?,
         Command::Context(ContextCommand::Use { name }) => cmd::context::use_(name)?,
         Command::Context(ContextCommand::Ls) => cmd::context::ls(json)?,
+        Command::Context(ContextCommand::Rename { old, new }) => cmd::context::rename(old, new)?,
         Command::Context(ContextCommand::Rm { name }) => cmd::context::rm(name)?,
         Command::New { name } => cmd::new::run(name)?,
         Command::Ls => cmd::ls::run(&client()?, json)?,
@@ -938,7 +943,7 @@ fn run() -> Result<ExitCode> {
                 OrgCommand::Uninvite { org, token } => cmd::org::uninvite(&client, org, token)?,
             }
         }
-        Command::Explain { code } => cmd::explain::run(&client()?, code, json)?,
+        Command::Explain { code } => cmd::explain::run(&cloud()?, code, json)?,
         Command::Feedback { text } => cmd::feedback::run(text)?,
         Command::Update => cmd::update::run(yes)?,
         Command::Call {

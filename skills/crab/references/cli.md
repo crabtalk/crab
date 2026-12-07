@@ -1,6 +1,6 @@
 # Calling from the CLI
 
-`crab` talks to the host its context names: `default` is the local host at `127.0.0.1:7777`, a context made by `crab auth login` is Cloud, and `--context` picks another for one command. `--org` acts for an org. Commands with a JSON output mode use it with `--json` or when stdout is piped.
+`crab` talks to the host its context names: a context made by `crab auth login` is Cloud, `dev` is the local host `crab dev` keeps, and `--context` picks another for one command. With no context in use, a command that needs a host says to run `crab auth login` or `crab dev`. `--org` acts for an org. Commands with a JSON output mode use it with `--json` or when stdout is piped.
 
 ## Credentials
 
@@ -15,6 +15,6 @@
 
 ## Local callers and MCP
 
-- `crab --context default call <service> <tool> '<arguments>'` calls a public tool locally as the unchecked caller `local`. Use `--caller alice` to override it, or `--anonymous` to call without a caller; only tools with `access = "anonymous"` accept anonymous calls. These flags are local-only; Cloud uses the credential.
+- `crab --context dev call <service> <tool> '<arguments>'` calls a public tool locally as the unchecked caller `local`. Use `--caller alice` to override it, or `--anonymous` to call without a caller; only tools with `access = "anonymous"` accept anonymous calls. These flags are local-only; Cloud uses the credential.
 - Local MCP inspection returns caller-filtered tool schemas in `definition` and an empty `prices` map.
 - Local MCP uses Streamable HTTP at `http://127.0.0.1:7777/mcp`. Send `x-berm-caller: {"id":"alice"}` to discover and call public tools as that caller. Without the header, tool discovery and calls are anonymous. Local identities are unverified. Keep the endpoint on loopback.
