@@ -1,5 +1,4 @@
 [storage]
-migrations = "migrations"
 size = "64MiB"
 
 [image]

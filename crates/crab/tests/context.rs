@@ -53,3 +53,16 @@ fn a_named_context_wins_over_the_environment() {
 fn a_token_without_an_account_is_refused() {
     assert!(named().get_from(None, env(&[(TOKEN, "ck_ci")])).is_err());
 }
+
+#[test]
+fn an_image_owner_is_the_contexts_own_account_or_an_org() {
+    let context = Context {
+        host: "https://api.crabtalk.ai".into(),
+        token: Some("session".into()),
+        account_id: Some("u_ada".into()),
+        owner: Some(Owner::User("ada".into())),
+    };
+    assert!(matches!(context.account("ada"), Owner::User(handle) if handle == "ada"));
+    assert!(matches!(context.account("u_ada"), Owner::User(handle) if handle == "ada"));
+    assert!(matches!(context.account("crabtalk"), Owner::Org(org) if org == "crabtalk"));
+}

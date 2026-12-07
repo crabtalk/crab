@@ -1,14 +1,13 @@
-use crate::{
-    canonical::{Canonical, LinkHeader},
-    hreflang::Alternate,
-    robots::Directive,
-    social::Social,
-    structured::Block,
-};
+use crate::{canonical, hreflang::Alternate, social::Social, structured};
 use berm_lang::{Result, Schema};
 use scraper::Selector;
 use std::io::{self, Write};
-use webpage::page::Page;
+use webpage::{
+    canonical::{Canonical, LinkHeader},
+    page::Page,
+    robots::Directive,
+    structured::Block,
+};
 
 const MAX_HEADINGS: usize = 20;
 const MAX_IMAGE_SAMPLES: usize = 20;
@@ -134,12 +133,12 @@ impl Report {
             .map(|element| element.value().attr("content").map(str::to_owned))
             .collect::<Vec<_>>();
         let mut findings = Vec::new();
-        let (canonicals, link_headers) = Canonical::inspect(page, &mut findings);
+        let (canonicals, link_headers) = canonical::inspect(page, &mut findings);
         let canonical = canonicals
             .iter()
             .find(|item| item.applies_to(page))
             .and_then(|item| item.target.clone());
-        let structured_data = Block::inspect(page, &mut findings);
+        let structured_data = structured::inspect(page, &mut findings);
         let social = Social::inspect(page, &mut findings);
         let (robots, robots_directives) = Directive::inspect(page);
         let hreflang = Alternate::inspect(page, &mut findings);

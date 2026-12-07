@@ -20,7 +20,6 @@ use crate::{
         stop::Stops, store::Store,
     },
     wake,
-    workflow::{Eligibility, Ledger},
 };
 use anyhow::{Context, Result};
 use berm::{
@@ -47,7 +46,6 @@ use tower::Layer;
 
 pub use deploy::Installed;
 
-mod control;
 mod deploy;
 mod export;
 mod fetch;
@@ -72,7 +70,6 @@ pub struct Inner<E: Env> {
     /// Where the host keeps its state. A daemon may keep tables of its own
     /// here, named apart from the host's.
     pub store: Store,
-    pub workflows: Ledger,
     pub(crate) berm: Arc<Berm>,
     /// Chains in flight. Each holds up to `depth + 1` guests, and a guest past
     /// `Config::instances` fails to instantiate.
@@ -165,8 +162,6 @@ impl<E: Env> Host<E> {
         } = edges;
         let now: Now = Arc::new(move || clock.now());
         let store = Store::open(state)?;
-        let workflows = Ledger::open(&state.with_extension("workflows.sqlite3"))?;
-        workflows.recover(now()).await?;
         let routes = Routes::open(store.clone()).await?;
         let holds = Holds::open(store.clone()).await?;
         let stops = Stops::open(store.clone()).await?;
@@ -240,7 +235,6 @@ impl<E: Env> Host<E> {
             let berm = Berm::new(&engine, calls, syscalls);
             Inner {
                 store,
-                workflows,
                 berm,
                 gate: Semaphore::new(chains as usize),
                 chains: chains as usize,
@@ -304,8 +298,6 @@ impl<E: Env> Host<E> {
         tokio::spawn(async move { loading.reconcile().await });
         let waking = self.clone();
         tokio::spawn(async move { waking.wakes().await });
-        let scheduled = self.clone();
-        tokio::spawn(async move { scheduled.workflow_timer().await });
     }
 
     /// Load every service as `services` names it.
@@ -410,7 +402,6 @@ impl<E: Env> Host<E> {
 
     async fn maintain(&self) -> Result<()> {
         let now = (self.now)();
-        self.workflows.expire(now).await?;
         logs::prune(&self.store, now).await?;
         calls::prune(&self.store, now).await?;
         let mut remote: HashMap<String, Vec<Used>> = HashMap::new();
@@ -495,7 +486,6 @@ impl<E: Env> Host<E> {
             .clone();
         let _deploying = lock.lock().await;
         let (scope, name) = split(service);
-        self.workflows.invalidate(service).await?;
         self.berm.remove(service);
         self.databases.remove(service)?;
         if let Some(row) = service::row(&self.store, scope, name).await? {
@@ -511,21 +501,6 @@ impl<E: Env> Host<E> {
     /// comes due stays. `false` when it is not deployed.
     pub async fn stop(&self, service: &str) -> Result<bool> {
         self.switch(service, false).await
-    }
-
-    pub async fn workflow_eligibility(&self, id: &str, now: u64) -> Result<Eligibility> {
-        let run = self
-            .workflows
-            .get(id)
-            .await?
-            .context("workflow run was not found")?;
-        if self.get(&run.service).is_none() {
-            return Ok(Eligibility::Removed);
-        }
-        if self.stopped(&run.service) {
-            return Ok(Eligibility::Stopped);
-        }
-        self.workflows.checkpoint_eligibility(id, now).await
     }
 
     /// Whether `service` is stopped.

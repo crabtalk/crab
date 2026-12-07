@@ -36,7 +36,7 @@ pub struct Project {
     #[serde(default)]
     pub image: Option<Image>,
     #[serde(default)]
-    pub schedules: BTreeMap<String, Schedule>,
+    pub schedules: BTreeMap<String, String>,
     #[serde(default)]
     pub secret_resources: bool,
     /// Secrets it names in `{secret:NAME}`, grouped by what a person sets up
@@ -52,7 +52,7 @@ pub struct Project {
     /// Each var's value, by name; an empty one a remix must set.
     #[serde(default)]
     pub vars: BTreeMap<String, String>,
-    #[serde(default, alias = "database")]
+    #[serde(default)]
     pub storage: Storage,
 }
 
@@ -67,23 +67,50 @@ pub struct Storage {
     /// A SQLite database, relative to `crab.toml`, a service on Cloud with no
     /// database yet starts from, such as one the local host filled.
     pub seed: Option<PathBuf>,
-    /// A directory of `*.sql` migrations, relative to `crab.toml`, applied in
-    /// name order.
-    pub migrations: Option<PathBuf>,
-    pub caller: Option<CallerStorage>,
+    pub migrations: Migrations,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CallerStorage {
-    pub migrations: PathBuf,
+/// `[storage.migrations]`: directories of `*.sql` migrations, relative to
+/// `crab.toml`, each applied in name order.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Migrations {
+    /// The service's own database; [`SERVICE_MIGRATIONS`] when absent.
+    pub service: Option<PathBuf>,
+    /// Each caller's database; [`CALLER_MIGRATIONS`] when absent.
+    pub caller: Option<PathBuf>,
 }
 
-#[derive(Debug, Clone, Default, serde::Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Workflow {
-    #[serde(default)]
-    pub schedule: Option<crate::workflow::config::Schedule>,
+/// Where a service's own database migrations are unless `[storage.migrations]`
+/// names another directory.
+pub const SERVICE_MIGRATIONS: &str = "migrations/service";
+
+/// Where a service's caller database migrations are unless
+/// `[storage.migrations]` names another directory.
+pub const CALLER_MIGRATIONS: &str = "migrations/caller";
+
+impl Migrations {
+    /// The directory of the service database's migrations for the `crab.toml`
+    /// in `dir`: the one named, or [`SERVICE_MIGRATIONS`] when that is a
+    /// directory. `None` means it keeps no tables.
+    pub fn service(&self, dir: &Path) -> Option<PathBuf> {
+        at(dir, self.service.as_deref(), SERVICE_MIGRATIONS)
+    }
+
+    /// The directory of each caller database's migrations for the `crab.toml`
+    /// in `dir`: the one named, or [`CALLER_MIGRATIONS`] when that is a
+    /// directory. `None` means it has no caller storage.
+    pub fn caller(&self, dir: &Path) -> Option<PathBuf> {
+        at(dir, self.caller.as_deref(), CALLER_MIGRATIONS)
+    }
+}
+
+/// `named` under `dir`, or `default` under `dir` when that is a directory.
+fn at(dir: &Path, named: Option<&Path>, default: &str) -> Option<PathBuf> {
+    match named {
+        Some(path) => Some(dir.join(path)),
+        None => Some(dir.join(default)).filter(|path| path.is_dir()),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,35 +134,6 @@ pub struct Image {
 /// `[image] skills` names another.
 pub const SKILLS: &str = "skills";
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum Schedule {
-    Cron(String),
-    Config(ScheduleConfig),
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ScheduleConfig {
-    pub cron: String,
-    pub input: Option<serde_json::Value>,
-}
-
-impl Schedule {
-    pub fn cron(&self) -> &str {
-        match self {
-            Self::Cron(cron) => cron,
-            Self::Config(config) => &config.cron,
-        }
-    }
-    pub fn input(&self) -> Option<&serde_json::Value> {
-        match self {
-            Self::Cron(_) => None,
-            Self::Config(config) => config.input.as_ref(),
-        }
-    }
-}
-
 impl Project {
     fn deployed() -> bool {
         true
@@ -144,8 +142,16 @@ impl Project {
     /// The project file at `path`.
     pub fn read(path: &Path) -> Result<Self> {
         let text = fs::read_to_string(path).with_context(|| format!("no {}", path.display()))?;
-        let project: Self =
-            toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
+        let parsed = || format!("cannot parse {}", path.display());
+        let mut unknown = None;
+        let toml = toml::Deserializer::parse(&text).with_context(parsed)?;
+        let project: Self = serde_ignored::deserialize(toml, |key| {
+            unknown.get_or_insert_with(|| key.to_string());
+        })
+        .with_context(parsed)?;
+        if let Some(key) = unknown {
+            bail!("cannot parse {}: unknown key `{key}`", path.display());
+        }
         if let Some(image) = &project.image
             && image.remix
             && !image.public
@@ -213,7 +219,7 @@ impl Project {
             }
         }
         for schedule in project.schedules.values() {
-            crate::schedule::parse(schedule.cron())?;
+            crate::schedule::parse(schedule)?;
         }
         project.deps().check_secret_declarations()?;
         Ok(project)
@@ -235,9 +241,10 @@ impl Project {
         }
     }
 
-    pub fn check_service(&self) -> Result<()> {
+    /// Validate a service's `crab.toml`, in `dir`.
+    pub fn check_service(&self, dir: &Path) -> Result<()> {
         if self.id.is_some() {
-            self.check_dependency()?;
+            self.check_dependency(dir)?;
         }
         Ok(())
     }
@@ -307,8 +314,8 @@ impl Project {
         self.buffer.unwrap_or(DEFAULT_BUFFER)
     }
 
-    /// Refuse what only a service declares, for a kit's `crab.toml`.
-    pub fn check_kit(&self) -> Result<()> {
+    /// Refuse what only a service declares, for a kit's `crab.toml`, in `dir`.
+    pub fn check_kit(&self, dir: &Path) -> Result<()> {
         let service_only = [
             ("image", self.image.is_some()),
             ("schedules", !self.schedules.is_empty()),
@@ -316,7 +323,10 @@ impl Project {
             ("vars", !self.vars.is_empty()),
             ("storage.size", self.storage.size.is_some()),
             ("storage.seed", self.storage.seed.is_some()),
-            ("storage.caller", self.storage.caller.is_some()),
+            (
+                "caller migrations",
+                self.storage.migrations.caller(dir).is_some(),
+            ),
         ];
         let declared: Vec<&str> = service_only
             .iter()
@@ -325,17 +335,18 @@ impl Project {
             .collect();
         if !declared.is_empty() {
             bail!(
-                "a kit declares only id, [credentials], [http] and [storage] migrations, not {}",
+                "a kit declares only id, [credentials], [http] and its service migrations, not {}",
                 declared.join(", ")
             );
         }
-        self.check_dependency()
+        self.check_dependency(dir)
     }
 
-    /// Validate a linked package's migration identity. Deployment settings stay with its own image.
-    pub fn check_dependency(&self) -> Result<()> {
+    /// Validate a linked package's migration identity, its `crab.toml` in
+    /// `dir`. Deployment settings stay with its own image.
+    pub fn check_dependency(&self, dir: &Path) -> Result<()> {
         match &self.id {
-            None if self.storage.migrations.is_some() => {
+            None if self.storage.migrations.service(dir).is_some() => {
                 bail!("a kit keeping tables declares its id")
             }
             Some(id)

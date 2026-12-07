@@ -17,11 +17,11 @@ let outcome = berm.call(None, "example", "echo", br#"{"query":"hi"}"#.to_vec()).
 
 The linked Wasm imports identify the host calls a service needs. A host refuses deployment when it cannot serve an imported call.
 
-berm serves `berm.call`, which resolves a name against the set berm already holds, and the reads of a call's own context: `berm.caller`, `berm.user`, `berm.client`, `berm.client.ip`, `berm.workflow.run`, `berm.service`, `berm.deadline`, `berm.call.id`, `berm.now`, `berm.trace` and `berm.deny`.
+berm serves `berm.call`, which resolves a name against the set berm already holds, and the reads of a call's own context: `berm.caller`, `berm.user`, `berm.client`, `berm.client.ip`, `berm.service`, `berm.deadline`, `berm.call.id`, `berm.now`, `berm.trace` and `berm.deny`.
 
 `berm.client` returns the daily opaque key; `berm.client.ip` returns the outside IP. Both follow the call chain.
 
-The embedder registers host capabilities as `Syscall`s. Known ABI calls with no registered implementation fail when invoked; the hosting layer refuses deploying images that import them. The standard calls — `berm.get`/`berm.set`/`berm.delete`, `berm.emit`, `berm.sql`, `berm.call.after`, `berm.http.fetch` — come from `berm::syscall`'s constructors, which read and check the request and hand the work to closures the embedder supplies. Outbound requests use hosts declared under `[http] fetch`. The host substitutes `{secret:NAME}` placeholders into the request.
+The embedder registers host capabilities as `Syscall`s. Known ABI calls with no registered implementation fail when invoked; the hosting layer refuses deploying images that import them. A call in `abi::RETIRED` still links, so an image importing it loads; a call of it is refused. The standard calls — `berm.get`/`berm.set`/`berm.delete`, `berm.emit`, `berm.sql`, `berm.call.after`, `berm.http.fetch` — come from `berm::syscall`'s constructors, which read and check the request and hand the work to closures the embedder supplies. Outbound requests use hosts declared under `[http] fetch`. The host substitutes `{secret:NAME}` placeholders into the request.
 
 ## What an invocation runs under
 
@@ -35,9 +35,7 @@ The SQLite execution backend interrupts SQL statements at the invocation deadlin
 cargo run --example measure    # prices a host call, an invocation, an allocation
 ```
 
-Workflow control exports run through `Service::control` with their configured CPU/memory budget and the service buffer limit. Each invocation gets fresh guest state. Only argument/result ABI plumbing is permitted; application syscalls, including helper-mediated calls and clocks, trap before dispatch. Controls do not open application transaction scopes. Their meters are returned through the request's `Meters` and reported to `Calls::invoked`. `Calls::control_enter` supplies resource admission separately from application transactions. The host executes accepted workflow graphs using these exports.
-
-`Callsite::budget` contains the effective invocation limits. `workflow::scope` carries opaque spend authorization and an absolute attempt deadline through nested calls. Invocation scopes complete bookkeeping for every known outcome before their application changes commit or roll back.
+`Callsite::budget` contains the effective invocation limits. Invocation scopes complete bookkeeping for every known outcome before their application changes commit or roll back.
 
 ## License
 

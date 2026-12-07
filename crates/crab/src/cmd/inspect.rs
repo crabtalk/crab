@@ -2,7 +2,7 @@
 
 use crate::{format, project, runtime, terminal};
 use anyhow::{Context, Result};
-use berm_api::{Access, Manifest, Runtime, Service, Setting, ToolSpec, digest};
+use berm_api::{Manifest, Runtime, Service, Setting, ToolSpec, digest};
 use crabtalk_sdk::{
     client::{Client, Error},
     format as display,
@@ -43,10 +43,6 @@ pub fn run(client: &Client, cloud: &Client, name: &str, json: bool) -> Result<()
         vars.as_deref(),
         &terms,
         metering.as_ref(),
-        runtime
-            .as_ref()
-            .map(|runtime| runtime.workflows.as_slice())
-            .unwrap_or_default(),
     );
     Ok(())
 }
@@ -78,21 +74,9 @@ pub fn directory(dir: &Path, packages: &[String], json: bool) -> Result<()> {
                 skills: manifest.skills.clone(),
                 digest: digest::prefixed(&digest::hex(&bytes)),
                 tools: manifest.tools.clone(),
-                workflows: manifest
-                    .workflows
-                    .iter()
-                    .filter_map(|workflow| workflow.public())
-                    .collect(),
                 vars: manifest.deps.vars.clone(),
             };
-            show(
-                &service,
-                None,
-                None,
-                &Terms::default(),
-                None,
-                &manifest.workflows,
-            );
+            show(&service, None, None, &Terms::default(), None);
         }
         manifests.push(manifest);
     }
@@ -112,7 +96,6 @@ pub fn show(
     vars: Option<&[Setting]>,
     terms: &Terms,
     metering: Option<&Metering>,
-    workflows: &[berm_api::workflow::config::Spec],
 ) {
     println!("{}", service.name);
     if !service.description.is_empty() {
@@ -157,44 +140,6 @@ pub fn show(
             for (name, value) in &service.vars {
                 println!("  var     {name} = {value:?}");
             }
-        }
-    }
-    if workflows.is_empty() {
-        for workflow in &service.workflows {
-            println!(
-                "  workflow {}: {}",
-                workflow.entry.name,
-                workflow.title.as_deref().unwrap_or_default()
-            );
-            println!("    access {}", workflow.access);
-            println!("    price {} USD micros", workflow.price.unwrap_or(0));
-        }
-    } else {
-        for workflow in workflows {
-            println!(
-                "  workflow {}: {}",
-                workflow.entry.name,
-                workflow.config.title.as_deref().unwrap_or_default()
-            );
-            println!(
-                "    access {}",
-                workflow.config.access.unwrap_or(Access::Internal)
-            );
-            println!(
-                "    price {} USD micros",
-                workflow.config.price.unwrap_or(0)
-            );
-            println!("    max_cost {} USD micros", workflow.config.max_cost);
-            println!("    checkpoint_bytes {}", workflow.config.checkpoint_bytes);
-            println!("    retain {} seconds", workflow.config.retain.as_secs());
-            let budget = workflow
-                .config
-                .control_budget(berm_host::Config::default().budget);
-            println!(
-                "    control budget: {}µs CPU, {} memory",
-                budget.cpu,
-                display::bytes(budget.memory)
-            );
         }
     }
     let Some(runtime) = runtime else {

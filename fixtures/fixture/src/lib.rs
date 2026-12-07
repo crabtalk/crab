@@ -601,8 +601,6 @@ pub fn invoke(service: String, tool: String, args: String, delay: Option<u64>) -
     Ok(berm_lang::call(&service, &tool, &args)?)
 }
 
-mod workflows;
-
 #[derive(Schema)]
 pub struct StoredText {
     pub text: Option<String>,
@@ -647,4 +645,22 @@ pub fn forget(key: String) -> Result<Forgot> {
     berm_lang::delete(&key)?;
     let after = berm_lang::get_raw(&key)?.is_some();
     Ok(Forgot { before, after })
+}
+
+/// Read call context
+///
+/// Can fail with the same context so the host keeps a replay tape.
+#[tool(access = "public")]
+fn call_context(fail: Option<bool>) -> Result<berm_lang::serde_json::Value> {
+    let service = berm_lang::service()?;
+    let context = berm_lang::serde_json::json!({
+        "address": service.address,
+        "digest": service.digest,
+        "deadline": berm_lang::deadline(),
+        "id": berm_lang::call_id()?,
+    });
+    if fail == Some(true) {
+        return Err(berm_lang::json::to(&context)?.into());
+    }
+    Ok(context)
 }

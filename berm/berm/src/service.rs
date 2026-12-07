@@ -3,7 +3,6 @@
 use crate::{
     Caller, Callsite, Client, Deps, Meter, Meters, Syscall, User, abi, chain,
     code::Source,
-    control,
     engine::{self, Engine, Image},
     journal::{Changes, Journal, Mark},
     meter::{Held, Own, Pool, Running},
@@ -12,17 +11,9 @@ use crate::{
         call::{Calls, Enter, Invoked, Now, Ran, Scope},
     },
     tape::{Deck, Taping},
-    workflow,
 };
 use anyhow::{Context, Result, bail};
-use berm_api::{
-    Budget, Manifest, Output, Runtime, ToolSpec, digest, host,
-    workflow::{
-        graph::Target,
-        run::{Binding, Failure},
-        spend::Context as SpendContext,
-    },
-};
+use berm_api::{Budget, Manifest, Output, Runtime, ToolSpec, digest, host};
 use std::{
     collections::BTreeMap,
     error, fmt,
@@ -58,10 +49,8 @@ pub struct Service {
     deps: Arc<Deps>,
     /// Tool metadata, independent of executable residency.
     tools: BTreeMap<String, Tool>,
-    pub controls: BTreeMap<String, Budget>,
     /// What each invocation runs inside.
     enter: Enter,
-    control_enter: Option<Enter>,
     /// What `berm.now` answers.
     now: Now,
     /// What the services it calls are told it is named: the issuer of a user
@@ -82,11 +71,6 @@ struct Tool {
     query: bool,
     /// What one invocation of it is held to.
     budget: Budget,
-}
-
-pub(crate) enum Entry<'a> {
-    Tool(&'a str),
-    Control { workflow: &'a str, node: &'a str },
 }
 
 pub(crate) enum Load {
@@ -115,7 +99,7 @@ impl Service {
             }
         };
 
-        let manifest = Manifest::try_from(image)?;
+        let manifest = Manifest::accepted(image)?;
         let mut tools = BTreeMap::new();
         let mut skills = 0;
         for payload in Parser::new(0).parse_all(image) {
@@ -147,8 +131,8 @@ impl Service {
                 );
             }
         }
-        if tools.is_empty() && manifest.workflows.is_empty() {
-            bail!("service exports no tools or workflows");
+        if tools.is_empty() {
+            bail!("service exports no tools");
         }
 
         for (name, tool) in &tools {
@@ -160,29 +144,6 @@ impl Service {
                 .into());
             }
         }
-        for workflow in &manifest.workflows {
-            if let Some(key) = workflow
-                .config
-                .control_budget(engine.budget)
-                .past(&engine.most)
-            {
-                return Err(engine::PastMost {
-                    tool: format!("workflow {}", workflow.entry.name),
-                    key,
-                }
-                .into());
-            }
-        }
-        let controls = manifest
-            .workflows
-            .iter()
-            .map(|workflow| {
-                (
-                    workflow.entry.name.clone(),
-                    workflow.config.control_budget(engine.budget),
-                )
-            })
-            .collect();
         for tool in &manifest.tools {
             if !tools.contains_key(&tool.name) {
                 bail!(
@@ -230,9 +191,7 @@ impl Service {
             deps: Arc::new(manifest.deps.clone()),
             manifest,
             tools,
-            controls,
             enter: calls.enter.clone(),
-            control_enter: calls.control_enter.clone(),
             now: calls.now.clone(),
             invoked: calls.invoked.clone(),
             running,
@@ -269,34 +228,6 @@ impl Service {
         self.tools.keys().map(String::as_str)
     }
 
-    pub fn binding(&self, target: Target) -> Result<Binding> {
-        let tool = self
-            .manifest
-            .tools
-            .iter()
-            .find(|tool| tool.name == target.tool())
-            .context("workflow target has no declared tool")?;
-        if matches!(target, Target::Service { .. }) {
-            anyhow::ensure!(tool.public, "workflow target does not take service calls");
-        }
-        Ok(Binding {
-            service: self.name.to_string(),
-            image: digest::prefixed(&self.digest),
-            input: tool.parameters.clone(),
-            output: tool
-                .returns
-                .clone()
-                .unwrap_or_else(|| serde_json::json!({"type":"null"})),
-            budget: self
-                .budget(&tool.name)
-                .context("workflow target has no budget")?,
-            query: tool.query,
-            idempotency_ms: tool.idempotency_ms,
-            authorization: digest::of(&serde_json::to_vec(&tool.public)?),
-            target,
-        })
-    }
-
     /// Whether `tool` is one any caller may reach.
     pub fn public(&self, tool: &str) -> bool {
         self.manifest
@@ -321,7 +252,6 @@ impl Service {
     /// Its IDL, deployed as `name`: the JSON a host serves for it.
     pub fn idl(&self, name: &str) -> berm_api::Service {
         let Manifest {
-            abi_version: _,
             public: _,
             remix: _,
             crons: _,
@@ -343,7 +273,6 @@ impl Service {
             logo,
             skills,
             tools,
-            workflows,
         } = &self.manifest;
         let mut idl = berm_api::Service {
             name: name.to_owned(),
@@ -360,7 +289,6 @@ impl Service {
                 .filter(|tool| self.listed(tool))
                 .cloned()
                 .collect(),
-            workflows: workflows.iter().filter_map(|spec| spec.public()).collect(),
             vars: deps.vars.clone(),
         };
         if let Some(text) = self.text.get() {
@@ -380,50 +308,12 @@ impl Service {
                 .filter(|tool| !self.listed(tool))
                 .cloned()
                 .collect(),
-            workflows: self.manifest.workflows.clone(),
             deps: self.manifest.deps.clone(),
             events: self.manifest.events.clone(),
             lang: self.manifest.lang.clone(),
             imports: self.manifest.imports.clone(),
             unresolved: Default::default(),
             project: None,
-        }
-    }
-
-    /// Run a registered control export with no application syscalls.
-    pub async fn control(
-        &self,
-        request: control::Request<'_>,
-    ) -> Result<abi::workflow::ControlOutput> {
-        let deadline = request.deadline.min(Instant::now() + self.deadline);
-        let ended = self
-            .invoke(
-                Entry::Control {
-                    workflow: request.workflow,
-                    node: request.node,
-                },
-                serde_json::to_vec(request.input)?,
-                None,
-                None,
-                None,
-                Client::default(),
-                1,
-                true,
-                true,
-                deadline,
-                chain::next().into(),
-                Arc::new(Journal::default()),
-                request.meters,
-                Arc::from([self.name.clone()]),
-                None,
-                None,
-            )
-            .await?;
-        match ended.result {
-            Output::Done(result) => {
-                serde_json::from_str(&result).context("invalid workflow control result")
-            }
-            Output::Failed(message) => bail!("{message}"),
         }
     }
 
@@ -479,7 +369,7 @@ impl Service {
         let journal = Arc::new(Journal::default());
         let Ended { result, denied } = self
             .invoke(
-                Entry::Tool(tool),
+                tool,
                 args.into(),
                 caller,
                 key,
@@ -531,7 +421,7 @@ impl Service {
         let journal = Arc::new(Journal::default());
         let Ended { result, denied } = self
             .invoke(
-                Entry::Tool(tool),
+                tool,
                 args.into(),
                 caller,
                 key,
@@ -568,7 +458,7 @@ impl Service {
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn invoke(
         &self,
-        entry: Entry<'_>,
+        tool: &str,
         args: Vec<u8>,
         caller: Option<Caller>,
         key: Option<Arc<str>>,
@@ -586,66 +476,19 @@ impl Service {
         parent: Option<&Callsite>,
     ) -> Result<Ended> {
         let (at_ms, began) = ((self.now)(), Instant::now());
-        let (label, export, budget, declared, control) = match entry {
-            Entry::Tool(tool) => {
-                let Some(Tool { query, budget }) = self.tools.get(tool) else {
-                    bail!("service exports no tool named {tool:?}");
-                };
-                (
-                    tool.to_owned(),
-                    format!("{}{tool}", abi::TOOL_PREFIX),
-                    *budget,
-                    *query,
-                    false,
-                )
-            }
-            Entry::Control { workflow, node } => {
-                let spec = self
-                    .manifest
-                    .workflows
-                    .iter()
-                    .find(|spec| spec.entry.name == workflow)
-                    .with_context(|| format!("service has no workflow {workflow:?}"))?;
-                let node = spec
-                    .entry
-                    .graph
-                    .nodes
-                    .iter()
-                    .find(|entry| entry.id == node)
-                    .with_context(|| format!("workflow {workflow:?} has no node {node:?}"))?;
-                (
-                    format!("{workflow}/{}", node.id),
-                    node.export.clone(),
-                    self.controls[workflow],
-                    true,
-                    true,
-                )
-            }
+        let Some(&Tool {
+            query: declared,
+            budget,
+        }) = self.tools.get(tool)
+        else {
+            bail!("service exports no tool named {tool:?}");
         };
-        let tool = label.as_str();
-
-        let spend = parent
-            .and_then(|parent| parent.workflow.clone())
-            .or_else(workflow::current);
-        let deadline = if let Some(context) = &spend {
-            let left = context.deadline_at.saturating_sub((self.now)());
-            if left == 0 {
-                return Err(Failure { status: 409,headers: BTreeMap::new(),body: serde_json::json!({"error":"workflow attempt deadline expired","explain":SpendContext::EXPIRED}) }.into());
-            }
-            deadline.min(Instant::now() + Duration::from_millis(left))
-        } else {
-            deadline
-        };
+        let export = format!("{}{tool}", abi::TOOL_PREFIX);
         let mut at = Callsite {
             service: self.name.clone(),
             storage_id: self.storage_id.get().map(|id| Arc::from(id.as_str())),
             tool: tool.into(),
             budget,
-            control,
-            workflow: spend,
-            run: (!control && parent.is_none())
-                .then(workflow::step_current)
-                .flatten(),
             digest: self.digest.as_str().into(),
             deps: self.deps.clone(),
             caller,
@@ -671,18 +514,11 @@ impl Service {
             database: Arc::default(),
         };
         at.meter(Meter {
-            runs: u64::from(run && depth == 1 && !control),
+            runs: u64::from(run && depth == 1),
             calls: 1,
             ..Meter::default()
         });
-        let mut scope = if control {
-            match &self.control_enter {
-                Some(enter) => Some(enter(self, &at).await?),
-                None => None,
-            }
-        } else {
-            Some((self.enter)(self, &at).await?)
-        };
+        let mut scope = (self.enter)(self, &at).await?;
         let prepared: Result<_> = async {
             let image = if args.len() <= self.manifest.buffer {
                 Some(self.image.executable(deadline).await?)
@@ -711,13 +547,11 @@ impl Service {
                         outcome: host::Outcome::Refused,
                     },
                 );
-                if let Some(scope) = &mut scope {
-                    scope.complete().await?;
-                }
+                scope.complete().await?;
                 return Err(error);
             }
         };
-        let own = scope.as_ref().is_some_and(|scope| scope.own());
+        let own = scope.own();
         if own {
             at.journal = Arc::new(Journal::default());
         }
@@ -726,8 +560,6 @@ impl Service {
         let site = at.clone();
         let buffer = self.manifest.buffer;
         let invocation = Invocation {
-            buffer,
-            control,
             cpu: Arc::new(AtomicU64::new(budget.cpu)),
             limited: false,
             held: reserved,
@@ -754,56 +586,21 @@ impl Service {
                 .with_context(|| format!("service trapped in {tool}"))
                 .and_then(|finished| ended(finished, buffer)),
         };
-        if control
-            && !matches!(
-                &ended,
-                Ok(Ended {
-                    result: Output::Done(_),
-                    ..
-                })
-            )
-        {
-            site.meter(Meter {
-                failed: 1,
-                ..Meter::default()
-            });
-        }
-        if !control {
-            self.ran(
-                &site,
-                tool,
-                &ended,
-                Ran {
-                    at: at_ms,
-                    ms: began.elapsed().as_millis() as u64,
-                    outcome: match &ended {
-                        Ok(ended) => host::Outcome::of(&ended.result, ended.denied),
-                        Err(_) => host::Outcome::Failed,
-                    },
+        self.ran(
+            &site,
+            tool,
+            &ended,
+            Ran {
+                at: at_ms,
+                ms: began.elapsed().as_millis() as u64,
+                outcome: match &ended {
+                    Ok(ended) => host::Outcome::of(&ended.result, ended.denied),
+                    Err(_) => host::Outcome::Failed,
                 },
-            );
-        }
-        if control {
-            (self.invoked)(
-                &site,
-                tool,
-                site.own.take(),
-                Ran {
-                    at: at_ms,
-                    ms: began.elapsed().as_millis() as u64,
-                    outcome: match &ended {
-                        Ok(ended) => host::Outcome::of(&ended.result, ended.denied),
-                        Err(_) => host::Outcome::Failed,
-                    },
-                },
-            );
-        }
-        if let Some(scope) = &mut scope {
-            scope.complete().await?;
-        }
-        if let Some(scope) = scope {
-            settle(&ended, scope, held, &journal, mark).await?;
-        }
+            },
+        );
+        scope.complete().await?;
+        settle(&ended, scope, held, &journal, mark).await?;
         ended
     }
 
@@ -910,8 +707,6 @@ pub struct Outcome {
 
 /// Guest state for one invocation. Memory is per-invocation.
 pub struct Invocation {
-    pub(crate) control: bool,
-    pub(crate) buffer: usize,
     /// The service this invocation is of, and the chain it sits in.
     pub(crate) at: Callsite,
     /// What `berm.now` answers.

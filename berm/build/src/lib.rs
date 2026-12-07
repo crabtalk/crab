@@ -55,7 +55,7 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
     let metadata = Metadata::read(&toolchain, dir)?;
     let service = metadata.package(dir, package)?;
     let project = Project::read(&service.manifest_path.dir().join(project::FILE))?;
-    project.check_service()?;
+    project.check_service(service.manifest_path.dir())?;
     if !service
         .targets
         .iter()
@@ -95,17 +95,16 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
         database: project
             .storage
             .migrations
-            .as_deref()
-            .map(|dir| migrations(&service.manifest_path.dir().join(dir)))
+            .service(service.manifest_path.dir())
+            .map(|dir| migrations(&dir))
             .transpose()?,
         caller_storage: project
             .storage
-            .caller
-            .as_ref()
-            .map(|caller| migrations(&service.manifest_path.dir().join(&caller.migrations)))
+            .migrations
+            .caller(service.manifest_path.dir())
+            .map(|dir| migrations(&dir))
             .transpose()?,
         database_size: project.storage.size(),
-        workflows: Default::default(),
         crons: Default::default(),
         credential_hosts: project.credential_hosts(),
     };
@@ -156,37 +155,14 @@ pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
     {
         record.database_size = 0;
     }
-    for (name, schedule) in &project.schedules {
-        if let Some(tool) = declared.tools.iter().find(|tool| tool.name == *name) {
-            if !tool.cron {
-                bail!("[schedules] names {name}, which is not a cron tool");
-            }
-            if schedule.input().is_some() {
-                bail!("cron tool {name} takes no input");
-            }
-            record
-                .crons
-                .insert(name.clone(), schedule.cron().to_owned());
-        } else if declared
-            .workflows
-            .iter()
-            .any(|workflow| workflow.entry.name == *name)
-        {
-            record.workflows.insert(
-                name.clone(),
-                project::Workflow {
-                    schedule: Some(berm_api::workflow::config::Schedule {
-                        cron: schedule.cron().to_owned(),
-                        input: schedule
-                            .input()
-                            .cloned()
-                            .unwrap_or_else(|| serde_json::json!({})),
-                    }),
-                },
-            );
-        } else {
-            bail!("[schedules] names missing tool or workflow {name}");
+    for (name, cron) in &project.schedules {
+        let Some(tool) = declared.tools.iter().find(|tool| tool.name == *name) else {
+            bail!("[schedules] names missing tool {name}");
+        };
+        if !tool.cron {
+            bail!("[schedules] names {name}, which is not a cron tool");
         }
+        record.crons.insert(name.clone(), cron.clone());
     }
     for tool in declared.tools.iter().filter(|tool| tool.cron) {
         if !record.crons.contains_key(&tool.name) {
@@ -250,17 +226,17 @@ fn kits(artifacts: &[Artifact], service: &ManifestPath, guest: &Path) -> Result<
                 .iter()
                 .any(|kind| kind == "cdylib")
             {
-                project.check_dependency()
+                project.check_dependency(artifact.manifest_path.dir())
             } else {
-                project.check_kit()
+                project.check_kit(artifact.manifest_path.dir())
             }
             .with_context(|| format!("the kit {name}"))?;
             Ok(Kit {
                 database: project
                     .storage
                     .migrations
-                    .as_deref()
-                    .map(|dir| migrations(&artifact.manifest_path.dir().join(dir)))
+                    .service(artifact.manifest_path.dir())
+                    .map(|dir| migrations(&dir))
                     .transpose()?,
                 deps: project.deps(),
                 id: project.id.clone(),

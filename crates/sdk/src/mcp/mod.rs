@@ -6,7 +6,6 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub mod skill;
-pub mod workflow;
 
 pub const STATUS: &str = "status";
 pub const SEARCH: &str = "search";
@@ -35,8 +34,7 @@ pub const INSTRUCTIONS: &str = "Use `status` to inspect your current credential 
     Use `inspect` on a service address to read its README, input schemas and prices before calling. \
     Run a tool marked query with `query`; use `call` for other tools and respect client confirmations. \
     Both take service, tool and input. Paid Cloud calls require the key's service grant and budget. \
-    Relay operations use this same path. Use `workflow_inspect` to discover workflow graphs and quotes, \
-    `workflow_run` to admit a run, and `workflow_status` to poll it. Continuation is explicit through `workflow_continue`; `workflow_cancel` cannot undo accepted effects.";
+    Relay operations use this same path.";
 
 pub const STATUS_DESCRIPTION: &str = "Read the current credential type, account and access. API keys report their permissions, expiry, priced-service grants and daily budget and spend. Requires no account-wide key permission. Local caller identities are unverified.";
 pub const SEARCH_DESCRIPTION: &str = "Find public services and tools by text; local hosts search running services. Returns service addresses, descriptions and tool names and titles, without input schemas. Inspect a result before calling it.";

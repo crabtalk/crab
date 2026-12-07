@@ -82,7 +82,7 @@ fn malformed_or_mutating_event_hooks_are_rejected() {
 
 #[test]
 fn manifests_reject_duplicate_event_names_and_read_old_tools_without_sources() {
-    let original = json!({"abi_version":berm_abi::ABI_VERSION,"tools":[tool()]});
+    let original = json!({"tools":[tool()]});
     assert!(original.to_string().parse::<Manifest>().is_ok());
     let mut duplicate = tool();
     duplicate.name = "other".into();

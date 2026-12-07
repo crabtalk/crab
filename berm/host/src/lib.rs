@@ -4,21 +4,13 @@
 //! services by and serves its own routes beside it; everything a service
 //! observes is the host's.
 
-use crate::workflow::Refused as WorkflowRefused;
 use axum::{
     Json,
     body::Body,
     http::{HeaderValue, Response as HttpResponse, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use berm_api::{
-    Failed,
-    workflow::{
-        config::Invalid,
-        run::{Failure, Run},
-        spend::Context as SpendContext,
-    },
-};
+use berm_api::{Failed, UnspokenAbi, host::Failure};
 use serde_json::Value;
 use std::fmt;
 
@@ -46,7 +38,6 @@ mod state;
 #[cfg(feature = "test")]
 pub mod test;
 mod wake;
-pub mod workflow;
 
 /// A refusal the caller can read, as `{"error": message}`.
 pub fn deny(status: StatusCode, message: impl Into<String>) -> Denied {
@@ -69,12 +60,15 @@ pub struct Denied {
 
 impl Denied {
     pub fn manifest(error: anyhow::Error) -> Self {
-        let explain = Invalid::explanation(&error);
-        Self {
-            explain,
-            ..deny(StatusCode::BAD_REQUEST, format!("{error:#}"))
+        let denied = deny(StatusCode::BAD_REQUEST, format!("{error:#}"));
+        if error.is::<UnspokenAbi>() {
+            denied.explained(Self::UNSPOKEN_ABI)
+        } else {
+            denied
         }
     }
+
+    pub(crate) const UNSPOKEN_ABI: &str = "E0118";
 
     pub(crate) const DATA_UNAVAILABLE: &str = "E0079";
     pub(crate) const SEEDED: &str = "E0080";
@@ -141,9 +135,6 @@ impl From<anyhow::Error> for Denied {
         if let Some(failure) = e.downcast_ref::<Failure>() {
             return failure.clone().into();
         }
-        if let Some(refused) = e.downcast_ref::<WorkflowRefused>() {
-            return refused.clone().into();
-        }
         if e.is::<berm::bound::watchdog::Expired>() {
             return deny(StatusCode::GATEWAY_TIMEOUT, e.to_string())
                 .explained(berm::bound::watchdog::Expired::EXPLANATION);
@@ -190,33 +181,5 @@ impl From<Failure> for Denied {
         );
         denied.failure = Some(failure);
         denied
-    }
-}
-
-impl From<WorkflowRefused> for Denied {
-    fn from(error: WorkflowRefused) -> Self {
-        let message = error.to_string();
-        match error {
-            WorkflowRefused::Capacity => {
-                deny(StatusCode::FORBIDDEN, message).explained(Run::CAPACITY)
-            }
-            WorkflowRefused::Missing => deny(StatusCode::NOT_FOUND, message),
-            WorkflowRefused::Busy => deny(StatusCode::CONFLICT, message).explained(Run::BUSY),
-            WorkflowRefused::Expired => deny(StatusCode::GONE, message).explained(Run::EXPIRED),
-            WorkflowRefused::Removed => deny(StatusCode::GONE, message).explained(Run::REMOVED),
-            WorkflowRefused::Ineligible => {
-                deny(StatusCode::CONFLICT, message).explained(Run::FINISHED)
-            }
-            WorkflowRefused::Deadline => {
-                deny(StatusCode::CONFLICT, message).explained(SpendContext::EXPIRED)
-            }
-            WorkflowRefused::Cancelled => {
-                deny(StatusCode::CONFLICT, message).explained(SpendContext::CANCELLED)
-            }
-            WorkflowRefused::Unsafe(_) => {
-                deny(StatusCode::CONFLICT, message).explained(Run::UNSAFE)
-            }
-            WorkflowRefused::Invalid(_) => deny(StatusCode::UNPROCESSABLE_ENTITY, message),
-        }
     }
 }

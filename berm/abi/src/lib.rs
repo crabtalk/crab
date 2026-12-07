@@ -9,8 +9,8 @@
 //!
 //! An image built against any earlier `berm-lang` keeps running: a host call's
 //! meaning never changes, a changed one gets a new name such as
-//! `berm.http.fetch.v2`, the old name keeps being served, and manifest records
-//! only gain fields with defaults.
+//! `berm.http.fetch.v2`, a retired one stays in [`RETIRED`], and manifest
+//! records only gain fields with defaults.
 
 #![no_std]
 
@@ -20,12 +20,15 @@ pub mod events;
 pub mod requests;
 pub mod secrets;
 pub mod wire;
-pub mod workflow;
 
-/// The version of the framing a service is built against and a host speaks:
-/// `(ptr, len)` and staged replies. A host refuses a service built against
-/// another. Adding or changing a host call does not change it.
-pub const ABI_VERSION: u32 = 8;
+/// The version of the image format a service is built against, written into
+/// each tool record. A deploy accepts only this version.
+pub const ABI_VERSION: u32 = 9;
+
+/// The oldest image format a host loads and runs. Every version from it to
+/// [`ABI_VERSION`] keeps running; loading refuses none. It rises only when no
+/// deployment runs an image of its version.
+pub const MIN_ABI_VERSION: u32 = 8;
 
 /// The module every host call is imported from.
 pub const MODULE: &str = "berm";
@@ -36,9 +39,6 @@ pub const MODULE: &str = "berm";
 /// `{"tool": …, "abi_version": …, "crate": …}` per `#[tool]` and one
 /// `{"event": …}` per `#[event]`.
 pub const ABI_SECTION: &str = ".berm.abi";
-
-/// Prefix of per-node workflow control exports.
-pub const WORKFLOW_PREFIX: &str = "berm_workflow_";
 
 /// The section the build appends for the service: one service record.
 pub const SERVICE_SECTION: &str = ".berm.service";
@@ -248,10 +248,6 @@ macro_rules! host_calls {
             /// source. `(ptr, len) -> 0`
             RANDOM = "berm.random";
 
-            /// The workflow run this invocation is a step of. `(ptr, len) -> staged length`,
-            /// ignored. The reply is a [`workflow::Run`] as JSON, or nothing outside a run.
-            WORKFLOW_RUN = "berm.workflow.run";
-
             /// This deployment. `(ptr, len) -> staged length`, ignored. The reply is its
             /// address and its image's digest.
             SERVICE = "berm.service";
@@ -277,6 +273,16 @@ macro_rules! names {
 }
 
 host_calls!(names);
+
+/// Host calls an earlier `berm-lang` imported that this ABI no longer serves.
+/// An image importing one still loads, and a call of it is refused. A name
+/// leaves [`ALL`] for this list, and never leaves this list.
+pub const RETIRED: &[&str] = &[
+    "berm.http.proxy",
+    "berm.http.proxy_all",
+    "berm.user",
+    "berm.workflow.run",
+];
 
 /// Prefix on every tool's exported symbol; a tool called `init` does not
 /// collide with the exports the ABI reserves. A tool takes nothing and returns

@@ -1,14 +1,16 @@
-# Published image address; omit it for source-only development.
-# image = "your-account/__NAME__"
-# Calls from anyone and remixes by other accounts are opt-in.
-# public = true
-# remix = true
 # Left out of a batch `crab deploy`; deploy it by its directory or `-p`.
 # deploy = false
 # Secrets it names in `{secret:NAME}`.
 # secrets = ["API_KEY"]
 # The most bytes a call's arguments, and a tool's result, may hold.
 # buffer = 16384
+
+# The Cloud account `crab deploy` sends it to, and its name there.
+# Calls from anyone and remixes by other accounts are opt-in.
+# [image]
+# name = "your-account/__NAME__"
+# public = true
+# remix = true
 
 # Outbound HTTP destinations. Omitted or empty lists allow none.
 # [http]
@@ -21,11 +23,13 @@
 # Storage reservation.
 [storage]
 size = "64MiB"
-# A directory of `*.sql` migrations, applied in name order.
-# migrations = "migrations"
 
-# [storage.caller]
-# migrations = "caller"
+# `*.sql` migrations, applied in name order: the service's own database's in
+# `migrations/service`, each caller's in `migrations/caller`. Name other
+# directories here.
+# [storage.migrations]
+# service = "migrations/service"
+# caller = "migrations/caller"
 
 # When its host calls each `#[tool(cron)]` tool: five fields, minute to day of
 # week, in UTC. A tool left out is not called until its owners set one on the

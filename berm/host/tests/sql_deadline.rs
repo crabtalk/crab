@@ -49,8 +49,7 @@ async fn sql_deadlines_interrupt_readers_and_writers_and_release_transactions() 
     let error = host
         .call("keeper", "put", br#"{"word":"cancelled"}"#)
         .await
-        .err()
-        .expect("write interrupted");
+        .expect_err("write interrupted");
     let denied = Denied::from(error);
     assert_eq!(denied.status.as_u16(), 504);
     assert_eq!(denied.explain, Some(watchdog::Expired::EXPLANATION));

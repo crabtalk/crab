@@ -264,7 +264,9 @@ fn keep<C: Crawler>(reading: &mut Reading<'_>, listed: Vec<(String, Option<Strin
             continue;
         }
         if let Some(kind) = C::kind(reading.domain, &url) {
-            reading.urls.push((String::from(url), kind, lastmod));
+            reading
+                .urls
+                .push((String::from(url), kind, lastmod.filter(|_| C::LASTMOD)));
         }
     }
 }

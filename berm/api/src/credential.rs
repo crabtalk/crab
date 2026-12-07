@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 /// app's client ID and secret.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Credential {
     /// What the person sets up, as `GitHub OAuth app`.
     pub title: String,
@@ -136,7 +135,6 @@ impl Credential {
 /// One secret of a [`Credential`].
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CredentialSecret {
     pub name: String,
     /// What the provider calls it, as `Client ID`; the name when empty.

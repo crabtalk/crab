@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use berm_host::Denied;
 use clap::{Args as Arguments, Parser, Subcommand};
 use crab_agent::{cmd, context::Contexts};
@@ -103,8 +103,6 @@ enum Command {
         #[command(flatten)]
         call: cmd::call::Call,
     },
-    /// Inspect and manage durable workflow runs.
-    Workflow(cmd::workflow::Workflow),
     /// Show a service's README, tools and their arguments.
     Inspect {
         /// A service address, or a source directory starting with `.` or `/`.
@@ -120,8 +118,8 @@ enum Command {
         #[arg(long, default_value = "idls", requires = "idl")]
         out: PathBuf,
     },
-    /// Remove services and what they committed: those named, or those `crab
-    /// deploy` would deploy here.
+    /// Delete services permanently, with what they committed: those named,
+    /// or those `crab deploy` would deploy here.
     Rm { names: Vec<String> },
     /// Print what a service emitted, oldest first.
     Logs {
@@ -568,8 +566,8 @@ enum OrgCommand {
 
 #[derive(Subcommand)]
 enum ContextCommand {
-    /// Name a host: a local host, or Cloud with a token and the account to deploy
-    /// under (`--org`, or `--user`).
+    /// Name a host: a local host, or Cloud with a token and the account it acts
+    /// for (`--org`, or `--user`).
     Add {
         name: String,
         host: String,
@@ -643,7 +641,6 @@ fn run() -> Result<ExitCode> {
     let cloud = || Ok::<_, anyhow::Error>(Contexts::load()?.get(args.context.as_deref())?.cloud());
 
     match &args.command {
-        Command::Workflow(workflow) => return workflow.run(&client()?, json, yes),
         Command::Auth(AuthCommand::Login { host, device, name }) => {
             cmd::login::run(name, host, *device)?
         }
@@ -699,7 +696,12 @@ fn run() -> Result<ExitCode> {
         Command::Ls => cmd::ls::run(&client()?, json)?,
         Command::Storage { action } => cmd::storage::run(&client()?, action.as_ref(), json, yes)?,
         Command::Build { dir } => cmd::build::run(dir)?,
-        Command::Deploy(deploy) => deploy.run(&client()?, yes)?,
+        Command::Deploy(deploy) => {
+            if args.org.is_some() {
+                bail!("a deploy goes to the account its [image] name names; drop --org");
+            }
+            deploy.run(Contexts::load()?.get(args.context.as_deref())?, yes)?
+        }
         Command::Remix(remix) => remix.run(&client()?, &image_cloud()?, yes)?,
         Command::Start { names } => cmd::start::run(&client()?, names)?,
         Command::Stop { names } => cmd::stop::run(&client()?, names)?,
@@ -721,7 +723,7 @@ fn run() -> Result<ExitCode> {
                 }
             }
         }
-        Command::Rm { names } => cmd::rm::run(&client()?, names)?,
+        Command::Rm { names } => cmd::rm::run(&client()?, names, yes)?,
         Command::Logs { name, after } => cmd::logs::run(&client()?, name, *after, json)?,
         Command::Usage {
             name: Some(name),

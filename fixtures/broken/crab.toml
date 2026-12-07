@@ -1,5 +1,2 @@
-[storage]
-migrations = "migrations"
-
 [image]
 name = "fixtures/broken"

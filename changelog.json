@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-04",
+    "summary": "Workflows are gone, and a long job is a tool called again until it finishes; a deploy migrates every caller's storage before it switches and goes to the account its image name names, and an image built by crab 0.1.14 keeps running on 0.2.0 hosts, with its workflows refused.",
+    "new": [
+      "A deploy runs new caller migrations on every caller's storage before it switches, and is refused with E0087 when one fails; keep each migration working with the previous code",
+      "An image a host accepted keeps loading on later hosts: a host checks an image at deploy, loads an accepted one skipping record kinds and fields it doesn't know, and keeps retired host calls linked, refusing a call of one"
+    ],
+    "changed": [
+      "Workflows are removed: #[workflow], #[derive(Branch)], crab workflow and workflow schedules go; a long job is a tool called repeatedly, keeping its progress in storage",
+      "aeo audits a site through repeated calls of audit, each checking part of it, until the answer carries report",
+      "A Cloud deploy goes to the account its [image] name names, and crab deploy --org goes",
+      "Migrations live in migrations/service and migrations/caller, or the directories [storage.migrations] service and caller name",
+      "[database] is refused; storage settings live under [storage]",
+      "The ABI version is 9: a deploy accepts only an image of version 9 and refuses another with E0118, and a host keeps loading and running images of version 8, built by crab 0.1.14, which are rebuilt before their next deploy",
+      "crab rm deletes permanently after asking, and without a terminal needs --yes"
+    ]
+  },
+  {
     "version": "0.1.14",
     "date": "2026-12-03",
     "summary": "Tools check who called them through caller(), which says whether the caller stands in the deployment's own account, and access is internal unless a tool declares public or anonymous; a feedback service anyone sends to without signing in, and crab feedback.",

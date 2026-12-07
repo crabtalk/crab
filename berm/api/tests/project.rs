@@ -1,5 +1,5 @@
 use berm_api::{DEFAULT_BUFFER, project::Project};
-use std::fs;
+use std::{fs, path::Path};
 fn read(text: &str) -> anyhow::Result<Project> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("crab.toml");
@@ -55,6 +55,7 @@ fn retired_project_keys_are_refused_without_a_compatibility_path() {
         "formerly = []",
         "secrets = []",
         "[crons]",
+        "[database]\nsize = \"1GiB\"",
         "[workflows.flow.schedule]\ncron = \"0 8 * * *\"\ninput = {}",
         "[tools.search]\naccess = \"public\"",
         "name = \"old\"",
@@ -102,7 +103,7 @@ fn image_publication_and_logos_use_one_table() {
     }
     assert!(
         private_image()
-            .check_kit()
+            .check_kit(Path::new("/nonexistent"))
             .unwrap_err()
             .to_string()
             .contains("image")
@@ -113,14 +114,24 @@ fn private_image() -> Project {
 }
 #[test]
 fn migration_identity_and_instance_names_are_stable() {
-    let service=read("id = \"732e70b4fd594e91a94da0f60f50a948\"\n[database]\nmigrations = \"migrations\"\n[image]\nname = \"fixtures/watch\"").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("migrations/service")).unwrap();
+    let service =
+        read("id = \"732e70b4fd594e91a94da0f60f50a948\"\n[image]\nname = \"fixtures/watch\"")
+            .unwrap();
     assert_eq!(service.instance("package"), "watch");
-    service.check_dependency().unwrap();
-    assert!(read("id = \"invalid\"").unwrap().check_service().is_err());
+    service.check_dependency(dir.path()).unwrap();
     assert!(
-        read("[database]\nmigrations = \"migrations\"")
+        read("id = \"invalid\"")
             .unwrap()
-            .check_dependency()
+            .check_service(dir.path())
+            .is_err()
+    );
+    assert!(read("").unwrap().check_dependency(dir.path()).is_err());
+    assert!(
+        read("[storage.migrations]\nservice = \"elsewhere\"")
+            .unwrap()
+            .check_dependency(Path::new("/nonexistent"))
             .is_err()
     );
     assert_eq!(read("").unwrap().instance("package"), "package");
@@ -135,16 +146,12 @@ fn smaller_buffers_and_explicit_credential_hosts_remain_valid() {
     assert_eq!(DEFAULT_BUFFER, 1 << 20);
 }
 #[test]
-fn schedules_parse_both_forms_and_reject_unknown_keys_and_invalid_crons() {
-    let project = read(
-        "[schedules]\ntick = \"*/5 * * * *\"\nflow = {cron = \"0 8 * * *\", input = {x = 1}} ",
-    )
-    .unwrap();
-    assert_eq!(project.schedules["tick"].cron(), "*/5 * * * *");
-    assert_eq!(project.schedules["flow"].input().unwrap()["x"], 1);
+fn schedules_are_crons_and_reject_other_shapes_and_invalid_crons() {
+    let project = read("[schedules]\ntick = \"*/5 * * * *\"").unwrap();
+    assert_eq!(project.schedules["tick"], "*/5 * * * *");
     for text in [
         "[schedules]\ntick = \"bad\"",
-        "[schedules]\ntick = {cron = \"* * * * *\", typo = true}",
+        "[schedules]\nflow = {cron = \"0 8 * * *\", input = {x = 1}}",
     ] {
         assert!(read(text).is_err());
     }
@@ -154,7 +161,7 @@ fn auth_credential_hosts_are_callable_without_changing_secret_destinations() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../services/kits/auth/crab.toml");
     let project = Project::read(&path).unwrap();
-    project.check_kit().unwrap();
+    project.check_kit(path.parent().unwrap()).unwrap();
     let deps = project.deps();
     assert_eq!(deps.credential_of("GOOGLE_CLIENT_SECRET"), Some("google"));
     assert!(deps.http.fetch.contains(&"github.com".into()));
@@ -236,4 +243,24 @@ google = ["https://www.googleapis.com/auth/webmasters.readonly"]
     ] {
         assert!(read(&refused).is_err(), "{refused}");
     }
+}
+
+#[test]
+fn migrations_default_to_their_directories_unless_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let defaults = read("").unwrap();
+    assert_eq!(defaults.storage.migrations.service(dir.path()), None);
+    assert_eq!(defaults.storage.migrations.caller(dir.path()), None);
+    fs::create_dir_all(dir.path().join("migrations/caller")).unwrap();
+    assert_eq!(
+        defaults.storage.migrations.caller(dir.path()),
+        Some(dir.path().join("migrations/caller"))
+    );
+    let named = read("[storage.migrations]\nservice = \"sql\"").unwrap();
+    assert_eq!(
+        named.storage.migrations.service(dir.path()),
+        Some(dir.path().join("sql"))
+    );
+    assert!(read("[storage]\nmigrations = \"migrations\"").is_err());
+    assert!(read("[storage.caller]\nmigrations = \"caller\"").is_err());
 }

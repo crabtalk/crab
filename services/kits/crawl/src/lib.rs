@@ -61,16 +61,22 @@ pub trait Crawler {
     /// robots.txt group is matched by, before `*`.
     const AGENT: &'static str;
     /// The `Accept` a page is fetched with. A page answered as
-    /// `text/markdown` is handed to `read` as [`Body::Markdown`].
+    /// `text/markdown` is handed to `read` as [`Body::Markdown`], one answered
+    /// as `text/plain` as [`Body::Text`], and one answered as XML as
+    /// [`Body::Xml`].
     const ACCEPT: &'static str = "text/html";
+    /// Whether a sitemap's `lastmod` decides when a page it lists is fetched
+    /// again. Without it, a page is fetched again each `refetch` or pass, with
+    /// `If-None-Match` and `If-Modified-Since`.
+    const LASTMOD: bool = true;
     /// The kind of `url`, listed by `domain`'s sitemaps, when it is a page
     /// fetched.
     fn kind(domain: &str, url: &Url) -> Option<&'static str>;
 
     /// Read `body`, the page at `url` of `kind` on `domain`, fetched answering
-    /// `200` with HTML or Markdown, in the call that stored it. Answers the
-    /// bytes it stored, which count toward the tick's budget. Stores nothing
-    /// unless implemented.
+    /// `200` with HTML, Markdown, plain text or XML, in the call that stored
+    /// it. Answers the bytes it stored, which count toward the tick's budget.
+    /// Stores nothing unless implemented.
     fn read(_domain: &str, _url: &str, _kind: &str, _body: &Body) -> Result<usize, CallError> {
         Ok(0)
     }
@@ -80,11 +86,15 @@ pub trait Crawler {
 pub enum Body {
     Html(String),
     Markdown(String),
+    /// `text/plain`, such as a `robots.txt` or an `llms.txt`.
+    Text(String),
+    /// `application/xml` or `text/xml`, such as a sitemap.
+    Xml(String),
 }
 
 impl Body {
     /// The page's title: its `<title>`, or its Markdown's first level-one
-    /// heading.
+    /// heading. Plain text and XML have none.
     pub fn title(&self) -> Option<String> {
         match self {
             Self::Html(html) => html::title(html),
@@ -93,6 +103,7 @@ impl Body {
                 .find_map(|line| line.strip_prefix("# "))
                 .map(|title| String::from(title.trim()))
                 .filter(|title| !title.is_empty()),
+            Self::Text(_) | Self::Xml(_) => None,
         }
     }
 }
@@ -131,6 +142,17 @@ pub fn watch(domains: &[String]) -> Result<usize, CallError> {
 /// watched included. Answers how many were new.
 pub fn watch_first(domains: &[String]) -> Result<usize, CallError> {
     store::watch(domains, true)
+}
+
+/// Stop watching `domains`: their sites, URLs and pages are dropped.
+pub fn unwatch(domains: &[String]) -> Result<(), CallError> {
+    store::unwatch(domains)
+}
+
+/// Drop each of `urls` and its page; a sitemap that lists one keeps it again
+/// when its kind is named.
+pub fn unlist(urls: &[String]) -> Result<(), CallError> {
+    store::unlist(urls)
 }
 
 /// Keep each of `urls` on `domain`'s site, a site watched, that is of a kind

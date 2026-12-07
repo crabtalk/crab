@@ -4,7 +4,10 @@ use axum::{
     http::{Method, StatusCode, Uri},
 };
 use clap::Parser;
-use crab_agent::cmd::{deploy::Deploy, remix::Remix};
+use crab_agent::{
+    cmd::{deploy::Deploy, remix::Remix},
+    context::Context,
+};
 use crabtalk_sdk::{
     client::{Client, Owner},
     services::service::Overrides,
@@ -107,11 +110,16 @@ fn a_batch_deploy_skips_a_service_that_sets_deploy_false() {
         "deploy = false\n[image]\nname = \"alice/relay\"\n",
     )
     .unwrap();
-    let client = Client::new("http://127.0.0.1:9".to_owned()).owner(Owner::User("alice".into()));
+    let context = Context {
+        host: "http://127.0.0.1:9".into(),
+        token: None,
+        account_id: None,
+        owner: Some(Owner::User("alice".into())),
+    };
     let error = DeployCommand::try_parse_from(["deploy", &root.path().display().to_string()])
         .unwrap()
         .deploy
-        .run(&client, true)
+        .run(context, true)
         .unwrap_err()
         .to_string();
     assert!(error.contains("no service at or below"), "{error}");

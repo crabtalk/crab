@@ -1,76 +1,58 @@
 use anyhow::{Context, Result};
-use berm::syscall::http::Response;
-use berm_api::{
-    Meter,
-    host::Caller,
-    storage::Identity,
-    workflow::run::{Prepared, Run, Status, Trigger},
-};
-use berm_host::{test::TestHost, workflow::StorageGrant};
+use berm::{Caller, Client, syscall::http::Response};
+use berm_api::{Meter, Output, storage::Identity};
+use berm_host::test::TestHost;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{fs, path::PathBuf, time::Duration};
 
 mod fixture;
 
 const SITE: &str = "https://seo.example/";
 const ACCOUNT: &str = "fixture-caller";
 
-async fn run(host: &TestHost, account: &str, input: Value) -> Result<Run> {
-    let run = admit(host, account, input).await?;
-    host.host.execute_workflow(&run.id).await
+/// A finished audit: its report and what each call it took used.
+struct Audit {
+    report: Value,
+    calls: Vec<Meter>,
 }
 
-async fn admit(host: &TestHost, account: &str, input: Value) -> Result<Run> {
+/// Calls `audit` as `account` until it answers a report.
+async fn run(host: &TestHost, account: &str, input: Value) -> Result<Audit> {
     host.advance(1);
-    let run = host.host.prepare_workflow(
-        fixture::SERVICE,
-        "audit",
-        input,
-        Trigger::Manual {
-            caller: Caller {
-                account: None,
-                id: account.into(),
-                key: None,
-                app: None,
-                user: None,
-                client: None,
-                agent: None,
-                member: false,
-            },
-        },
-    )?;
-    host.host
-        .workflows
-        .insert(
-            run.clone(),
-            fixture::image()?.to_vec(),
-            StorageGrant {
-                scope: "fixture".into(),
-                bytes: u64::MAX,
-            },
-        )
-        .await?;
-    Ok(run)
+    let mut calls = Vec::new();
+    for _ in 0..50 {
+        let invoked = host
+            .host
+            .execute(
+                fixture::SERVICE,
+                "audit",
+                serde_json::to_vec(&input)?,
+                Some(Caller::Account {
+                    id: account.into(),
+                    owner: false,
+                }),
+                None,
+                Client::default(),
+            )
+            .await?;
+        let Output::Done(result) = invoked.result else {
+            anyhow::bail!("audit failed: {:?}", invoked.result);
+        };
+        calls.push(invoked.meter);
+        let progress: Value = serde_json::from_str(&result)?;
+        if !progress["report"].is_null() {
+            return Ok(Audit {
+                report: progress["report"].clone(),
+                calls,
+            });
+        }
+    }
+    anyhow::bail!("audit did not finish in 50 calls")
 }
 
-fn report(run: &Run) -> &Value {
-    assert_eq!(
-        run.status,
-        Status::Succeeded,
-        "{:?}. Nodes: {:?}",
-        run.error,
-        run.checkpoints
-            .iter()
-            .map(|(node, point)| (node, point.state.to_string()))
-            .collect::<Vec<_>>(),
-    );
-    run.result.as_ref().expect("successful audit report")
+fn report(audit: &Audit) -> &Value {
+    &audit.report
 }
 
 fn sitemap(host: &TestHost, pages: impl IntoIterator<Item = String>) {
@@ -148,35 +130,18 @@ fn database(host: &TestHost, account: &str) -> Result<PathBuf> {
     anyhow::bail!("fixture caller database missing")
 }
 
-fn batch_urls<'a>(run: &'a Run, step: &str) -> Vec<Vec<&'a str>> {
-    let Some(Prepared::Calls { calls }) = &run.checkpoints[step].prepared else {
-        return Vec::new();
-    };
-    calls
-        .iter()
-        .map(|call| {
-            call.input["urls"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|url| url.as_str().unwrap())
-                .collect()
-        })
-        .collect()
-}
-
-fn audited_urls(run: &Run) -> Vec<&str> {
-    batch_urls(run, "audit").into_iter().flatten().collect()
-}
-
-fn assert_free_batches(host: &TestHost, run: &Run, batches: u32) {
-    let service = host.host.get(fixture::SERVICE).unwrap();
-    let workflow = &service.manifest.workflows[0];
-    assert_eq!(run.checkpoints["audit"].items.len(), batches as usize);
-    assert_eq!(batch_urls(run, "audit").len(), batches as usize);
-    assert_eq!(workflow.config.price, None);
-    let exact = BTreeMap::from([("audit".into(), batches)]);
-    assert_eq!(workflow.entry.graph.price_range(0, &exact), (0, 0));
+/// The pages `account`'s latest audit of `site` audited, in URL order.
+fn audited(host: &TestHost, account: &str, site: &str) -> Result<Vec<String>> {
+    let conn =
+        Connection::open_with_flags(database(host, account)?, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut statement = conn.prepare(
+        "SELECT url FROM pages WHERE site = ?1
+         AND scanned_run = (SELECT run FROM reports WHERE site = ?1) ORDER BY url",
+    )?;
+    let urls = statement
+        .query_map([site], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(urls)
 }
 
 #[tokio::test]
@@ -227,7 +192,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
     )
     .await?;
     let baseline = report(&first);
-    assert_eq!(audited_urls(&first), [&b]);
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [b.as_str()]);
     assert_eq!(baseline["listed"], 6);
     assert_eq!(baseline["checked"], 6);
     assert_eq!(baseline["audited"], 1);
@@ -250,7 +215,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
     }
     let second = run(&host, ACCOUNT, json!({"site": SITE})).await?;
     let filled = report(&second);
-    assert_eq!(audited_urls(&second), [&a, &c]);
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [a.as_str(), c.as_str()]);
     assert_eq!(filled["audited"], 2);
     assert_eq!(filled["pending"], 0);
     for kind in [
@@ -300,8 +265,6 @@ async fn incremental_reports_and_priority() -> Result<()> {
     );
     let unchanged = run(&host, ACCOUNT, json!({"site": SITE})).await?;
     assert_eq!(report(&unchanged)["audited"], 0);
-    assert_free_batches(&host, &unchanged, 0);
-    assert_eq!(unchanged.checkpoints["check"].meter.written, 0);
 
     respond(
         &host,
@@ -312,8 +275,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
     );
     let one_changed = run(&host, ACCOUNT, json!({"site": SITE})).await?;
     assert_eq!(report(&one_changed)["audited"], 1);
-    assert_eq!(batch_urls(&one_changed, "audit"), [[a.as_str()]]);
-    assert_free_batches(&host, &one_changed, 1);
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [a.as_str()]);
 
     respond(
         &host,
@@ -339,10 +301,10 @@ async fn incremental_reports_and_priority() -> Result<()> {
     respond(&host, &dead, 200, html("Now reachable", ""), Duration::ZERO);
     let capped = run(&host, ACCOUNT, json!({"site": SITE, "max": 1})).await?;
     assert_eq!(report(&capped)["pending"], 3);
-    assert_eq!(audited_urls(&capped), [&dead]);
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [dead.as_str()]);
     let prioritized = run(&host, ACCOUNT, json!({"site": SITE, "max": 1})).await?;
     assert_eq!(report(&prioritized)["audited"], 1);
-    assert_eq!(audited_urls(&prioritized), [&b]);
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [b.as_str()]);
     let fixed = run(&host, ACCOUNT, json!({"site": SITE})).await?;
     let fixed = report(&fixed);
     for kind in [
@@ -391,12 +353,12 @@ async fn incremental_reports_and_priority() -> Result<()> {
     assert_eq!(report(&partial)["sitemap_complete"], false);
     assert_eq!(report(&partial)["listed"], 2);
     assert_eq!(report(&partial)["checked"], 2);
-    assert!(audited_urls(&partial).is_empty());
+    assert!(audited(&host, ACCOUNT, SITE)?.is_empty());
 
     sitemap(&host, listings.into_iter().filter(|url| url != &c));
     let removed = run(&host, ACCOUNT, json!({"site": SITE, "max": 0})).await?;
     assert_eq!(report(&removed)["listed"], 5);
-    assert!(audited_urls(&removed).is_empty());
+    assert!(audited(&host, ACCOUNT, SITE)?.is_empty());
     let conn =
         Connection::open_with_flags(database(&host, ACCOUNT)?, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let rows: i64 = conn.query_row("SELECT count(*) FROM pages WHERE url = ?1", [&c], |row| {
@@ -408,7 +370,7 @@ async fn incremental_reports_and_priority() -> Result<()> {
 
     let another = run(&host, "another-caller", json!({"site": SITE, "max": 1})).await?;
     assert_eq!(report(&another)["new"], json!([]));
-    assert_eq!(audited_urls(&another).len(), 1);
+    assert_eq!(audited(&host, "another-caller", SITE)?.len(), 1);
     Ok(())
 }
 
@@ -535,7 +497,7 @@ async fn markdown_probes_follow_audit_selection_without_repeating_rechecks() -> 
     )
     .await?;
     assert_eq!(report(&one)["pending"], 1);
-    assert_eq!(audited_urls(&one), [b.as_str()]);
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [b.as_str()]);
     assert!(
         report(&one)["new"]
             .as_array()
@@ -562,7 +524,7 @@ async fn markdown_probes_follow_audit_selection_without_repeating_rechecks() -> 
     )
     .await?;
     assert_eq!(report(&changed)["pending"], 1);
-    assert_eq!(audited_urls(&changed), [b.as_str()]);
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [b.as_str()]);
     assert!(
         report(&changed)["fixed"]
             .as_array()
@@ -580,81 +542,6 @@ async fn markdown_probes_follow_audit_selection_without_repeating_rechecks() -> 
             .count(),
         1
     );
-    Ok(())
-}
-
-#[tokio::test]
-async fn one_live_run_per_caller_and_site() -> Result<()> {
-    let host = fixture::host().await?;
-    sitemap(&host, []);
-    let release = host.fetch.respond_blocked(
-        "GET",
-        &format!("{SITE}robots.txt"),
-        Response {
-            status: 404,
-            headers: vec![],
-            body: vec![],
-        },
-    );
-    let first = run(&host, ACCOUNT, json!({"site": SITE}));
-    let second = async {
-        for _ in 0..3000 {
-            if !host.fetched().is_empty() {
-                let result = run(&host, ACCOUNT, json!({"site": SITE})).await;
-                release.notify_one();
-                return result;
-            }
-            tokio::time::sleep(Duration::from_millis(1)).await;
-        }
-        anyhow::bail!("first run did not reach discovery")
-    };
-    let (first, second) = tokio::join!(first, second);
-    assert_eq!(report(&first?)["listed"], 0);
-    let second = second?;
-    assert_eq!(second.status, Status::Failed);
-    assert!(format!("{:?}", second.error).contains("An audit of this site is already running."));
-    Ok(())
-}
-
-#[tokio::test]
-async fn retry_save_returns_the_original_comparison() -> Result<()> {
-    let host = fixture::host().await?;
-    let url = format!("{SITE}page");
-    sitemap(&host, [url.clone()]);
-    host.arrange("GET", &format!("{SITE}robots.txt"), 404, "");
-    respond(&host, &url, 200, html("Original", ""), Duration::ZERO);
-    let first = admit(&host, ACCOUNT, json!({"site": SITE})).await?;
-    host.host.workflows.store.run(|conn| conn.execute_batch(
-        "CREATE TRIGGER lose_seo_save BEFORE UPDATE ON runs
-         WHEN json_extract(CAST(NEW.body AS TEXT), '$.checkpoints.save.items[0].state.state') = 'succeeded'
-         BEGIN SELECT RAISE(ABORT, 'save checkpoint unavailable'); END;"
-    )).await?;
-    assert!(host.host.execute_workflow(&first.id).await.is_err());
-    host.host
-        .workflows
-        .store
-        .run(|conn| conn.execute_batch("DROP TRIGGER lose_seo_save"))
-        .await?;
-
-    let path = database(&host, ACCOUNT)?;
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let original: String = conn.query_row(
-        "SELECT report FROM reports WHERE run = ?1",
-        [&first.id],
-        |row| row.get(0),
-    )?;
-    let original: Value = serde_json::from_str(&original)?;
-
-    host.advance(60_001);
-    host.host.workflows.recover(host.now()).await?;
-    respond(&host, &url, 200, html("Changed", ""), Duration::ZERO);
-    let second = run(&host, ACCOUNT, json!({"site": SITE, "max": 0})).await?;
-    assert_ne!(report(&second), &original);
-
-    let resumed = host.host.continue_workflow(&first.id).await?;
-    assert_eq!(report(&resumed), &original);
-    let latest: String = conn.query_row("SELECT run FROM reports", [], |row| row.get(0))?;
-    assert_eq!(latest, second.id);
     Ok(())
 }
 
@@ -682,11 +569,6 @@ async fn check_cursor_resumes_and_wraps() -> Result<()> {
         assert_eq!(report["checked"], 1_000);
 
         let expected: Vec<_> = window.iter().map(String::as_str).collect();
-        let planned: Vec<_> = batch_urls(&completed, "check")
-            .into_iter()
-            .flatten()
-            .collect();
-        assert_eq!(planned, expected, "check order in run {}", index + 1);
 
         let requests = host.fetched();
         let mut fetched: Vec<_> = requests[request_offset..]
@@ -752,12 +634,7 @@ async fn thousand_page_fixture() -> Result<()> {
     assert_eq!(report(&first)["checked"], 1_000);
     assert_eq!(report(&first)["audited"], 1_000);
     assert_eq!(report(&first)["pending"], 0);
-    assert_free_batches(&host, &first, 100);
-    assert!(
-        batch_urls(&first, "audit")
-            .iter()
-            .all(|batch| batch.len() == 10)
-    );
+    within_budget("first", &first);
 
     let path = database(&host, ACCOUNT)?;
     let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -782,15 +659,10 @@ async fn thousand_page_fixture() -> Result<()> {
     for url in &urls {
         respond(&host, url, 304, String::new(), Duration::from_millis(100));
     }
-    let begin = Instant::now();
     let conditional = run(&host, ACCOUNT, json!({"site": SITE})).await?;
-    let elapsed = begin.elapsed();
     assert_eq!(report(&conditional)["checked"], 1_000);
     assert_eq!(report(&conditional)["audited"], 0);
-    assert_free_batches(&host, &conditional, 0);
-    assert_eq!(conditional.checkpoints["check"].meter.written, 0);
-    assert_eq!(conditional.checkpoints["discover"].meter.written, 1);
-    print_meters("unchanged", &conditional, elapsed);
+    within_budget("unchanged", &conditional);
 
     for (index, (url, links)) in urls.iter().zip(&links).enumerate() {
         respond(
@@ -801,19 +673,11 @@ async fn thousand_page_fixture() -> Result<()> {
             Duration::from_millis(100),
         );
     }
-    let begin = Instant::now();
     let changed = run(&host, ACCOUNT, json!({"site": SITE, "max": 1_001})).await?;
-    let elapsed = begin.elapsed();
     assert_eq!(report(&changed)["checked"], 1_000);
     assert_eq!(report(&changed)["audited"], 1_000);
     assert_eq!(report(&changed)["pending"], 0);
-    assert_free_batches(&host, &changed, 100);
-    assert!(
-        batch_urls(&changed, "audit")
-            .iter()
-            .all(|batch| batch.len() == 10)
-    );
-    print_meters("all_changed", &changed, elapsed);
+    within_budget("all_changed", &changed);
 
     for url in &urls {
         respond(&host, url, 304, String::new(), Duration::ZERO);
@@ -821,42 +685,47 @@ async fn thousand_page_fixture() -> Result<()> {
     let extra = format!("{SITE}zz-last");
     sitemap(&host, urls.iter().cloned().chain([extra.clone()]));
     respond(&host, &extra, 200, html("Extra", ""), Duration::ZERO);
+    let offset = host.fetched().len();
     let rotated = run(&host, ACCOUNT, json!({"site": SITE})).await?;
     assert_eq!(report(&rotated)["listed"], 1_001);
     assert_eq!(report(&rotated)["checked"], 1_000);
-    assert_eq!(audited_urls(&rotated), [&extra]);
-    let actual: Vec<_> = batch_urls(&rotated, "check")
-        .into_iter()
-        .flatten()
+    assert_eq!(audited(&host, ACCOUNT, SITE)?, [extra.as_str()]);
+    let mut actual: Vec<_> = host.fetched()[offset..]
+        .iter()
+        .map(|request| request.url.clone())
+        .filter(|url| url.starts_with(&format!("{SITE}page-")) || url == &extra)
         .collect();
-    let expected: Vec<_> = std::iter::once(extra.as_str())
-        .chain(urls[..999].iter().map(String::as_str))
+    actual.sort_unstable();
+    let mut expected: Vec<_> = std::iter::once(extra.clone())
+        .chain(urls[..999].iter().cloned())
         .collect();
+    expected.sort_unstable();
     assert_eq!(actual, expected);
     let cursor: String = conn.query_row("SELECT cursor FROM reports", [], |row| row.get(0))?;
     assert_eq!(cursor, urls[998]);
     Ok(())
 }
 
-fn print_meters(scenario: &str, run: &Run, elapsed: Duration) {
-    let total = run.attempts.last().unwrap().meter;
+/// What each call of `audit` used; the host fails a call past its budget.
+fn within_budget(scenario: &str, audit: &Audit) {
+    let total = audit
+        .calls
+        .iter()
+        .fold(Meter::default(), |mut total, call| {
+            total += *call;
+            total
+        });
     println!(
-        "{scenario} workflow_ms={} invocations={} cpu_us={} rows_read={} rows_written={}",
-        elapsed.as_millis(),
-        total.calls,
+        "{scenario} calls={} cpu_us={} rows_read={} rows_written={}",
+        audit.calls.len(),
         total.cpu,
         total.read,
         total.written
     );
-    for (step, checkpoint) in &run.checkpoints {
-        let mut total = Meter::default();
-        for dispatch in checkpoint.items.iter().flat_map(|item| &item.dispatches) {
-            total += dispatch.meter;
-        }
+    for (index, call) in audit.calls.iter().enumerate() {
         println!(
-            "{scenario} {step} invocations={} cpu_us={} rows_read={} rows_written={}",
-            total.calls, total.cpu, total.read, total.written
+            "{scenario} call={index} cpu_us={} rows_read={} rows_written={}",
+            call.cpu, call.read, call.written
         );
     }
-    assert!(elapsed < Duration::from_secs(60));
 }

@@ -109,14 +109,7 @@ fn report(client: &Client, name: &str, deployed: &Deployed) -> Result<()> {
             client.secrets(name)
         )
     })?;
-    inspect::show(
-        &deployed.service,
-        Some(&running),
-        Some(&vars),
-        &terms,
-        None,
-        &running.workflows,
-    );
+    inspect::show(&deployed.service, Some(&running), Some(&vars), &terms, None);
     for broken in &deployed.breaks {
         println!("  breaks  {broken}");
     }

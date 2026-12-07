@@ -76,7 +76,7 @@ pub(crate) fn enter(commits: Commits, additional: Option<Enter>) -> Enter {
             .manifest
             .caller_storage
             .as_ref()
-            .filter(|_| !caller::scheduled(at))
+            .filter(|_| !caller::scheduled())
             .cloned();
         let id = service.storage_id.get().cloned();
         let at = at.clone();

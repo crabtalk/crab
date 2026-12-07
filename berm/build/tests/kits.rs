@@ -271,7 +271,7 @@ fn schedules_require_matching_cron_marks_and_no_tool_input() {
     for (schedule, expected) in [
         (
             "[schedules]\nmissing = \"* * * * *\"\n",
-            "names missing tool or workflow missing",
+            "names missing tool missing",
         ),
         (
             "[schedules]\nrun = \"* * * * *\"\n",
@@ -297,7 +297,7 @@ fn schedules_require_matching_cron_marks_and_no_tool_input() {
         ("", "needs a schedule in [schedules]"),
         (
             "[schedules]\nrun = { cron = \"* * * * *\", input = {} }\n",
-            "takes no input",
+            "cannot parse",
         ),
     ] {
         write(root, "clock/crab.toml", schedule);

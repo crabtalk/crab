@@ -8,10 +8,6 @@ use crate::{
     host,
     logo::Logo,
     skill::Skill,
-    workflow::{
-        config::{Config, Invalid, Spec},
-        graph::Entry,
-    },
 };
 use anyhow::{Context, Result, bail};
 use berm_abi::{
@@ -19,7 +15,10 @@ use berm_abi::{
     secrets::Id,
 };
 use regex::Regex;
-use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeOwned, Error},
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -28,7 +27,6 @@ use std::{
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
-    pub abi_version: u32,
     #[serde(default)]
     pub public: bool,
     #[serde(default)]
@@ -64,8 +62,6 @@ pub struct Manifest {
     pub skills: Vec<Skill>,
     /// By name.
     pub tools: Vec<ToolSpec>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub workflows: Vec<Spec>,
     #[serde(default)]
     pub crons: BTreeMap<String, String>,
     /// The most bytes a call's arguments, and a tool's result, may hold. The
@@ -98,7 +94,6 @@ pub struct Manifest {
 /// The [`SERVICE_SECTION`] the build appends: the service's own declarations,
 /// from its package and its `crab.toml`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServiceRecord {
     #[serde(default)]
     pub public: bool,
@@ -136,8 +131,6 @@ pub struct ServiceRecord {
     #[serde(default = "host::database_size")]
     pub database_size: u64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub workflows: BTreeMap<String, crate::project::Workflow>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub crons: BTreeMap<String, String>,
 }
 
@@ -148,6 +141,15 @@ pub struct ToolRecord {
     pub spec: ToolSpec,
     #[serde(default)]
     pub access: Access,
+}
+
+impl ToolRecord {
+    /// The tool as an accepted image declared it, checked by its deploy.
+    fn accepted(self) -> ToolSpec {
+        let mut tool = self.spec;
+        tool.set_access(Some(self.access));
+        tool
+    }
 }
 
 impl TryFrom<ToolRecord> for ToolSpec {
@@ -525,51 +527,18 @@ impl Manifest {
         kits.chain(own).collect()
     }
 
-    /// Refuse a manifest of another ABI, with neither tools nor workflows, naming a kit twice,
+    /// Refuse a manifest with no tools, naming a kit twice,
     /// with a kit keeping tables and declaring no id, or
     /// with an id empty or named twice.
     fn checked(self) -> Result<Self> {
-        versioned(self.abi_version)?;
-        if self.tools.is_empty() && self.workflows.is_empty() {
-            bail!("service declares no tools or workflows");
+        if self.tools.is_empty() {
+            bail!("service declares no tools");
         }
         if !self.accepts_database_size(self.database_size) {
             bail!("default database size is outside the host limits");
         }
         for tool in &self.tools {
             tool.check_declaration()?;
-        }
-        let mut names = BTreeSet::new();
-        for spec in &self.workflows {
-            if !names.insert(&spec.entry.name) {
-                return Err(
-                    Invalid(anyhow::anyhow!("duplicate workflow {}", spec.entry.name)).into(),
-                );
-            }
-            spec.check().map_err(Invalid::from)?;
-            for node in &spec.entry.graph.nodes {
-                if let crate::workflow::graph::Kind::Step { call, .. } = &node.kind
-                    && let crate::workflow::graph::Target::Local { tool } = &call.target
-                {
-                    let target = self
-                        .tools
-                        .iter()
-                        .find(|candidate| candidate.name == *tool)
-                        .ok_or_else(|| {
-                            Invalid(anyhow::anyhow!(
-                                "{} targets missing local tool {tool}",
-                                node.id
-                            ))
-                        })?;
-                    call.check_schemas(&target.parameters, target.returns.as_ref())
-                        .map_err(|error| {
-                            Invalid(
-                                error
-                                    .context(format!("{} has an incompatible local call", node.id)),
-                            )
-                        })?;
-                }
-            }
         }
         self.deps.check_secret_declarations()?;
         for (id, credential) in &self.deps.credentials {
@@ -628,9 +597,9 @@ impl Manifest {
 
 /// What an image claims to be, read without compiling or running it.
 ///
-/// Tools and workflow declarations come from the ABI records.
+/// Tool declarations come from the ABI records.
 /// Refused when the image has no [`SERVICE_SECTION`], which a bare
-/// `cargo build` leaves out; when it declares neither tools nor workflows; when a tool record was
+/// `cargo build` leaves out; when it declares no tools; when a tool record was
 /// compiled in a crate other than the service's; when the service record
 /// names a tool the image lacks, or gives a cron or webhook tool
 /// access; and
@@ -639,62 +608,61 @@ impl TryFrom<&[u8]> for Manifest {
     type Error = anyhow::Error;
 
     fn try_from(image: &[u8]) -> Result<Self> {
+        Self::read(image, true)
+    }
+}
+
+impl Manifest {
+    /// An image a host already accepted, read to run it. A record kind or
+    /// field this host doesn't know is skipped, and nothing a deploy checks
+    /// is checked again.
+    pub fn accepted(image: &[u8]) -> Result<Self> {
+        Self::read(image, false)
+    }
+
+    /// `image`'s manifest, with every check a deploy makes when `deploying`.
+    fn read(image: &[u8], deploying: bool) -> Result<Self> {
         let image = Image(image);
         let abi = image.section(ABI_SECTION)?.unwrap_or_default();
         let abi =
             str::from_utf8(abi).with_context(|| format!("service's {ABI_SECTION} is not UTF-8"))?;
         let mut tools = Vec::new();
         let mut events = Vec::new();
-        let mut workflows = Vec::new();
         for record in serde_json::Deserializer::from_str(abi).into_iter::<serde_json::Value>() {
             let record =
                 record.with_context(|| format!("service's {ABI_SECTION} is not valid JSON"))?;
-            if record.get("workflow").is_some() {
-                let record: WorkflowRecord = serde_json::from_value(record).map_err(|error| {
-                    Invalid(anyhow::anyhow!("invalid workflow record: {error}"))
-                })?;
-                versioned(record.abi_version).map_err(Invalid::from)?;
-                workflows.push((record.workflow, record.config, record.krate));
-                continue;
+            let kind = |key: &str| record.get(key).is_some();
+            if deploying && (kind("tool") || kind("abi_version")) {
+                versioned(&record)?;
             }
-            match serde_json::from_value::<AbiRecord>(record)
-                .with_context(|| format!("service's {ABI_SECTION} is not valid"))?
-            {
-                AbiRecord::Event { event } => events.push(event),
-                AbiRecord::Tool {
-                    tool,
-                    abi_version,
-                    krate,
-                } => {
-                    versioned(abi_version)?;
+            if kind("tool") {
+                let ToolEntry { tool, krate, .. } = match decode(record, deploying, ABI_SECTION) {
+                    Ok(entry) => entry,
+                    Err(error) if deploying => return Err(error),
+                    Err(_) => continue,
+                };
+                if deploying {
                     tools.push((ToolSpec::try_from(*tool)?, krate));
+                } else {
+                    tools.push((tool.accepted(), krate));
                 }
-                AbiRecord::Service { abi_version } => {
-                    versioned(abi_version)?;
-                    bail!("service's {ABI_SECTION} holds a service record");
+            } else if kind("event") {
+                match decode::<EventEntry>(record, deploying, ABI_SECTION) {
+                    Ok(EventEntry { event }) => events.push(event),
+                    Err(error) if deploying => return Err(error),
+                    Err(_) => {}
                 }
+            } else if deploying {
+                bail!("service's {ABI_SECTION} holds a record this host doesn't know");
             }
         }
 
         let service = image.section(SERVICE_SECTION)?.with_context(|| {
             format!("service has no {SERVICE_SECTION} section, which `crab build` appends")
         })?;
-        let mut declarations: serde_json::Value = serde_json::from_slice(service)
+        let service: serde_json::Value = serde_json::from_slice(service)
             .with_context(|| format!("service's {SERVICE_SECTION} is not valid"))?;
-        let workflows = (
-            workflows,
-            declarations
-                .as_object_mut()
-                .and_then(|record| record.remove("workflows")),
-        );
-        let mut service: ServiceRecord = serde_json::from_value(declarations)
-            .with_context(|| format!("service's {SERVICE_SECTION} is not valid"))?;
-        let (workflows, configured) = workflows;
-        if let Some(configured) = configured {
-            service.workflows = serde_json::from_value(configured).map_err(|error| {
-                Invalid(anyhow::anyhow!("invalid workflow configuration: {error}"))
-            })?;
-        }
+        let service: ServiceRecord = decode(service, deploying, SERVICE_SECTION)?;
         let kits: Vec<Kit> = match image.section(KITS_SECTION)? {
             Some(kits) => serde_json::from_slice(kits)
                 .with_context(|| format!("service's {KITS_SECTION} is not valid"))?,
@@ -702,36 +670,9 @@ impl TryFrom<&[u8]> for Manifest {
         };
 
         let tools = tools.into_iter().map(|(tool, krate)| {
-            if krate != service.name { bail!("tool {:?} was compiled in {krate}, not in the service {}; a kit carries no tools", tool.name, service.name); }
+            if deploying && krate != service.name { bail!("tool {:?} was compiled in {krate}, not in the service {}; a kit carries no tools", tool.name, service.name); }
             Ok(tool)
         }).collect::<Result<Vec<_>>>()?;
-
-        let mut configured = std::mem::take(&mut service.workflows);
-        let workflows = workflows
-            .into_iter()
-            .map(|(entry, mut config, krate)| {
-                if krate != service.name {
-                    return Err(Invalid(anyhow::anyhow!(
-                        "workflow {} was compiled in {krate}, not {}",
-                        entry.name,
-                        service.name
-                    ))
-                    .into());
-                }
-                config.schedule = configured
-                    .remove(&entry.name)
-                    .and_then(|config| config.schedule);
-                Ok(Spec { entry, config })
-            })
-            .collect::<Result<Vec<_>>>()?;
-        if let Some(name) = configured.keys().next() {
-            return Err(
-                Invalid(anyhow::anyhow!("[schedules] names missing workflow {name}")).into(),
-            );
-        }
-        image
-            .check_workflow_exports(&workflows)
-            .map_err(Invalid::from)?;
 
         let ServiceRecord {
             public,
@@ -751,7 +692,6 @@ impl TryFrom<&[u8]> for Manifest {
             database,
             caller_storage,
             database_size,
-            workflows: _,
             crons,
         } = service;
         let content = image.section(SKILLS_SECTION)?.map_or(0, <[u8]>::len) as u64;
@@ -760,10 +700,13 @@ impl TryFrom<&[u8]> for Manifest {
             .flat_map(|skill| &skill.files)
             .map(|file| file.size)
             .sum();
-        if content != indexed {
+        if deploying && content != indexed {
             bail!("service's {SKILLS_SECTION} holds {content} bytes; its skills list {indexed}");
         }
-        for tool in tools.iter().filter(|tool| tool.webhook.is_some()) {
+        for tool in tools
+            .iter()
+            .filter(|tool| deploying && tool.webhook.is_some())
+        {
             for name in deps
                 .credentials
                 .keys()
@@ -779,7 +722,7 @@ impl TryFrom<&[u8]> for Manifest {
         }
         let own_credentials = deps.credentials.keys().cloned().collect::<Vec<_>>();
         for kit in &kits {
-            for (id, credential) in &kit.deps.credentials {
+            for (id, credential) in kit.deps.credentials.iter().filter(|_| deploying) {
                 if own_credentials.contains(id) {
                     bail!(
                         "credential `{id}` is declared by kit `{}`; set only `hosts`.",
@@ -794,17 +737,23 @@ impl TryFrom<&[u8]> for Manifest {
                     );
                 }
             }
-            deps.merge(&kit.deps, &credential_hosts)
-                .with_context(|| format!("linking kit {}", kit.name))?;
+            let merged = deps
+                .merge(&kit.deps, &credential_hosts)
+                .with_context(|| format!("linking kit {}", kit.name));
+            if deploying {
+                merged?;
+            }
         }
-        for id in credential_hosts.keys() {
+        for id in credential_hosts.keys().filter(|_| deploying) {
             if !kits.iter().any(|kit| kit.deps.credentials.contains_key(id)) {
                 bail!("credential `{id}` has no title or secrets, and no linked kit declares it.");
             }
         }
-        deps.add_signing(&tools)?;
+        let signing = deps.add_signing(&tools);
+        if deploying {
+            signing?;
+        }
         let mut manifest = Manifest {
-            abi_version: ABI_VERSION,
             public,
             remix,
             name,
@@ -818,7 +767,6 @@ impl TryFrom<&[u8]> for Manifest {
             logo,
             skills,
             tools,
-            workflows,
             crons,
             buffer,
             deps,
@@ -828,12 +776,13 @@ impl TryFrom<&[u8]> for Manifest {
             database_size,
             kits,
         };
-        manifest
-            .workflows
-            .sort_by(|a, b| a.entry.name.cmp(&b.entry.name));
         manifest.tools.sort_by(|a, b| a.name.cmp(&b.name));
         manifest.events.sort_by(|a, b| a.name.cmp(&b.name));
-        manifest.checked()
+        if deploying {
+            manifest.checked()
+        } else {
+            Ok(manifest)
+        }
     }
 }
 
@@ -849,47 +798,79 @@ impl FromStr for Manifest {
     }
 }
 
-/// Refuse `abi_version` unless it is the one this host speaks.
-fn versioned(abi_version: u32) -> Result<()> {
-    if abi_version != ABI_VERSION {
-        bail!(
-            "service was built against ABI version {abi_version}, this host speaks {ABI_VERSION}"
-        );
+/// Refuse a record whose `abi_version` isn't [`ABI_VERSION`], or that carries
+/// none.
+fn versioned(record: &serde_json::Value) -> Result<()> {
+    let version = record
+        .get("abi_version")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|version| u32::try_from(version).ok());
+    match version {
+        Some(ABI_VERSION) => Ok(()),
+        _ => Err(UnspokenAbi(version).into()),
     }
-    Ok(())
 }
+
+/// An image refused at deploy for an ABI version other than [`ABI_VERSION`],
+/// or for carrying none.
+#[derive(Debug)]
+pub struct UnspokenAbi(pub Option<u32>);
+
+impl fmt::Display for UnspokenAbi {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(version) => write!(
+                f,
+                "service was built against ABI version {version}, and this host deploys version {ABI_VERSION}; rebuild it with this crab"
+            ),
+            None => write!(
+                f,
+                "service was built with no ABI version; rebuild it with this crab"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for UnspokenAbi {}
 
 fn default_buffer() -> usize {
     DEFAULT_BUFFER
 }
 
-/// One record of the [`ABI_SECTION`].
+/// A tool's record in the [`ABI_SECTION`], naming the package it was
+/// compiled in.
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum AbiRecord {
-    Event {
-        event: EventSpec,
-    },
-    /// One per `#[tool]`, naming the package it was compiled in.
-    Tool {
-        tool: Box<ToolRecord>,
-        abi_version: u32,
-        #[serde(rename = "crate")]
-        krate: String,
-    },
-    /// The service record an image built against ABI version 4 or earlier
-    /// carries in its place.
-    Service {
-        abi_version: u32,
-    },
-}
-
-#[derive(Deserialize)]
-struct WorkflowRecord {
-    workflow: Entry,
-    #[serde(default)]
-    config: Config,
-    abi_version: u32,
+struct ToolEntry {
+    tool: Box<ToolRecord>,
+    /// Checked by [`versioned`] on the raw record, before decoding.
+    #[serde(default, rename = "abi_version")]
+    _abi_version: Option<u32>,
     #[serde(rename = "crate")]
     krate: String,
+}
+
+/// An event's record in the [`ABI_SECTION`].
+#[derive(Deserialize)]
+struct EventEntry {
+    event: EventSpec,
+}
+
+/// `value` read as `T`, refused when `deploying` and it holds a field `T`
+/// doesn't know, which an image built by a newer crab carries.
+fn decode<T: DeserializeOwned>(
+    value: serde_json::Value,
+    deploying: bool,
+    section: &str,
+) -> Result<T> {
+    let mut unknown = None;
+    let decoded: T = serde_ignored::deserialize(value, |path| {
+        unknown.get_or_insert_with(|| path.to_string());
+    })
+    .with_context(|| format!("service's {section} is not valid"))?;
+    if deploying && let Some(path) = unknown {
+        bail!(
+            "service's {section} declares `{path}`, which this host doesn't know; build it with this host's crab"
+        );
+    }
+    Ok(decoded)
 }

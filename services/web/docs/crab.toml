@@ -2,7 +2,6 @@
 site = "https://crabtalk.ai/docs/"
 
 [storage]
-migrations = "migrations"
 size = "128MiB"
 
 [schedules]

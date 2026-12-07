@@ -1,21 +1,19 @@
 use crate::{
     audit::{
-        MAX_PAGES,
         discovery::{web_url, within},
         markdown::SiteMarkdown,
         run::Run,
     },
     report::Report,
-    structured::Block,
 };
-use berm_lang::{Result, Schema, caller_storage, now, serde, serde_json, tool};
+use berm_lang::{Result, caller_storage, now, serde, serde_json};
 use scraper::Selector;
 use std::{
     collections::{BTreeMap, BTreeSet},
     io,
 };
 use url::Url;
-use webpage::page::Page;
+use webpage::{page::Page, structured::Block};
 
 #[derive(serde::Serialize)]
 #[serde(crate = "berm_lang::serde")]
@@ -109,29 +107,19 @@ impl io::Write for FieldHash {
     }
 }
 
-#[derive(Schema)]
-pub(crate) struct Selection {
-    pub site: String,
-    pub urls: Vec<String>,
-}
-
-/// Select pending sitemap pages
-///
-/// An audit step: picks up to `max` pages for this run, the pages the caller
-/// named first, then never-scanned pages, then changed pages with the most
-/// internal links, then the oldest scans.
-#[tool(
-    access = "internal",
-    budget(cpu = 100000, read = 1000000, written = 4, memory = 32)
-)]
-pub(crate) fn audit_select(site: String, pages: Vec<String>, max: usize) -> Result<Selection> {
-    Run::owns(&site)?;
-    let target = Url::parse(&site).map_err(|_| "Invalid audited site")?;
-    let max = max.min(MAX_PAGES);
+/// Picks up to the run's `max` pages to audit: the pages the caller named
+/// first, then never-scanned pages, then changed pages with the most internal
+/// links, then the oldest scans.
+pub(super) fn select(run: &Run) -> Result<Vec<String>> {
+    let site = &run.site;
+    let target = Url::parse(site).map_err(|_| "Invalid audited site")?;
+    let max = run.input.max;
     let mut seen = BTreeSet::new();
-    let pages: Vec<_> = pages
-        .into_iter()
-        .filter_map(|url| Url::parse(&url).ok().and_then(web_url))
+    let pages: Vec<_> = run
+        .input
+        .pages
+        .iter()
+        .filter_map(|url| Url::parse(url).ok().and_then(web_url))
         .filter(|url| within(&target, url) && seen.insert(url.clone()))
         .map(String::from)
         .collect();
@@ -157,33 +145,27 @@ pub(crate) fn audit_select(site: String, pages: Vec<String>, max: usize) -> Resu
                 WHEN i.links IS NOT NULL THEN 2 ELSE 3 END,
            p.position, i.links DESC, p.scanned_at, p.url
          LIMIT ?3",
-        &(&site, &pages, max),
+        &(site, &pages, max),
     )?
     .into_iter()
     .map(|(url,)| url)
     .collect();
-    Ok(Selection { site, urls })
+    Ok(urls)
 }
 
-/// Audit a batch of pending HTML pages
-///
-/// An audit step: saves a checked batch's fields as each page's latest scan,
-/// and, when the site's root offers Markdown, whether each page has a
-/// Markdown copy.
-#[tool(
-    access = "internal",
-    budget(cpu = 50000, read = 128, written = 16, memory = 16)
-)]
-pub(crate) fn audit_batch(site: String, urls: Vec<String>, checked: Vec<String>) -> Result<bool> {
-    let run = Run::owns(&site)?;
+/// Saves the checked fields of `urls` as each page's latest scan and, when the
+/// site's root offers Markdown, whether each page has a Markdown copy; pages
+/// in `checked` already had their copy probed by this run's check.
+pub(super) fn batch(run: &Run, urls: &[String], checked: &[&str]) -> Result<()> {
+    let site = &run.site;
     let mut coverage = BTreeMap::new();
-    if let Some(markdown) = SiteMarkdown::read(&site)? {
+    if let Some(markdown) = SiteMarkdown::read(site)? {
         let pages = caller_storage::rows::<(String,)>(
             "SELECT url FROM pages
              WHERE site = ?1 AND url IN (SELECT value FROM json_each(?2)) AND NOT blocked
                AND status = 200 AND checked_fields IS NOT NULL
                AND (scan_hash IS NULL OR url NOT IN (SELECT value FROM json_each(?3)))",
-            &(&site, &urls, &checked),
+            &(site, urls, checked),
         )?;
         let pages: Vec<_> = pages.iter().map(|(url,)| url.as_str()).collect();
         let results = markdown.coverage(&pages)?;
@@ -198,17 +180,17 @@ pub(crate) fn audit_batch(site: String, urls: Vec<String>, checked: Vec<String>)
          WHERE site = ?1 AND url IN (SELECT value FROM json_each(?2)) AND NOT blocked
              AND status = 200 AND checked_fields IS NOT NULL
          RETURNING url",
-        &(&site, &urls, &run.id, now(), &coverage),
+        &(site, urls, &run.id, now(), &coverage),
     )?;
     if changed.len() != urls.len() {
         let applied = caller_storage::rows::<(usize,)>(
             "SELECT count(*) FROM pages WHERE site = ?1 AND scanned_run = ?3
                  AND url IN (SELECT value FROM json_each(?2))",
-            &(&site, &urls, &run.id),
+            &(site, urls, &run.id),
         )?;
         if applied != [(urls.len(),)] {
             return Err("This page has no pending HTML check".into());
         }
     }
-    Ok(true)
+    Ok(())
 }

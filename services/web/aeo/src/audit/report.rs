@@ -1,20 +1,18 @@
 use crate::{
     audit::{
-        check::CheckRange,
         discovery::{allowed, request, web_url, within},
         run::Run,
     },
     crawlers::Robots,
     report::Code,
 };
-use berm_lang::{Result, Schema, caller_storage, deadline, http, now, serde, serde_json, tool};
+use berm_lang::{Result, Schema, caller_storage, deadline, http, now, serde, serde_json};
 use std::collections::{BTreeMap, BTreeSet};
 use url::Url;
 
 const MAX_TARGETS: usize = 100;
 const MAX_FINDINGS_BYTES: usize = 256 * 1024;
 const PAGE_BATCH: usize = 64;
-const SAVE_RETRY_MS: u64 = 120_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Schema)]
 enum Kind {
@@ -69,8 +67,8 @@ pub(crate) struct Report {
     fixed: Vec<Finding>,
     findings: Vec<Finding>,
     listed: usize,
-    checked: usize,
-    audited: usize,
+    pub checked: usize,
+    pub audited: usize,
     pending: usize,
     site: String,
     sitemap_complete: bool,
@@ -134,7 +132,7 @@ type PageRow = (
     u8,
 );
 
-fn pages(site: &str, run: &Run, checked: &[CheckRange]) -> Result<BTreeMap<String, Page>> {
+fn pages(site: &str, run: &Run, checked: &BTreeSet<&str>) -> Result<BTreeMap<String, Page>> {
     let mut pages = BTreeMap::new();
     let mut after = String::new();
     loop {
@@ -179,7 +177,7 @@ fn pages(site: &str, run: &Run, checked: &[CheckRange]) -> Result<BTreeMap<Strin
                 .and_then(|url| Url::parse(&url).ok().and_then(web_url))
                 .map(Into::into);
             after.clone_from(&url);
-            let checked = listed != 0 && checked.iter().any(|range| range.contains(&url));
+            let checked = listed != 0 && checked.contains(url.as_str());
             pages.insert(
                 url,
                 Page {
@@ -399,21 +397,14 @@ impl Analysis {
     }
 }
 
-/// Analyze audit findings
-///
-/// An audit step: compares the site's pages for duplicate titles and
-/// descriptions, canonical targets, broken internal links and pages missing
-/// from the sitemap, and what is new or fixed since the last audit.
-#[tool(
-    access = "internal",
-    budget(cpu = 100000, read = 1000000, written = 4, memory = 128)
-)]
-pub(crate) fn audit_analyze(
-    site: String,
-    checked: Vec<CheckRange>,
-    cursor: Option<String>,
-) -> Result<AuditSaveCall> {
-    let run = Run::owns(&site)?;
+/// Compares the site's pages for duplicate titles and descriptions, canonical
+/// targets, broken internal links and pages missing from the sitemap, and
+/// what is new or fixed since the last audit, and keeps the analysis on the
+/// run.
+pub(super) fn analyze(run: &Run) -> Result<()> {
+    let site = run.site.clone();
+    let checked: BTreeSet<&str> = run.plan().iter().map(String::as_str).collect();
+    let cursor = run.plan().last().cloned();
     let target = Url::parse(&site).map_err(|_| "Invalid audited site")?;
     let (robots, sitemap_complete, root_markdown) =
         caller_storage::rows::<(Option<String>, u8, u8)>(
@@ -424,7 +415,7 @@ pub(crate) fn audit_analyze(
         .ok_or("The audit run is missing")?;
     let robots = robots.as_deref().map(Robots::from);
     let sitemap_complete = sitemap_complete != 0;
-    let pages = pages(&site, &run, &checked)?;
+    let pages = pages(&site, run, &checked)?;
     let links = links(&site)?;
     let previous: Option<(Report, Vec<Finding>)> = caller_storage::rows::<(String, String)>(
         "SELECT report, unresolved FROM reports WHERE site = ?1",
@@ -616,45 +607,18 @@ pub(crate) fn audit_analyze(
         "UPDATE runs SET analysis = ?2 WHERE site = ?1",
         &(&site, serde_json::to_string(&analysis)?),
     )?;
-    Ok(AuditSaveCall {
-        site,
-        idempotency_key: run.id,
-    })
+    Ok(())
 }
 
-/// Save the audit report
-///
-/// The audit's last step: keeps the report as the site's latest and returns
-/// it. A retry within two minutes returns the same report.
-#[tool(
-    access = "internal",
-    idempotency = "2m",
-    budget(cpu = 100000, read = 64, written = 8, memory = 64)
-)]
-pub(crate) fn audit_save(site: String, idempotency_key: String) -> Result<Report> {
-    let run = Run::current_id()?;
-    if idempotency_key != run {
-        return Err("Audit save key does not match the workflow run".into());
-    }
-    let now = now();
-    let cutoff = now.saturating_sub(SAVE_RETRY_MS);
-    if let Some((Some(report),)) = caller_storage::rows::<(Option<String>,)>(
-        "SELECT CASE WHEN run = ?2 THEN report
-                    WHEN json_extract(receipts, '$.\"' || ?2 || '\".at') >= ?3
-                    THEN json_extract(receipts, '$.\"' || ?2 || '\".report') END
-         FROM reports WHERE site = ?1",
-        &(&site, &run, cutoff),
-    )?
-    .pop()
-    {
-        return Ok(serde_json::from_str(&report)?);
-    }
+/// Keeps the run's analysis as the site's latest report, ends the run and
+/// answers the report.
+pub(super) fn save(run: &Run) -> Result<Report> {
     let (analysis,) = caller_storage::rows::<(String,)>(
         "SELECT analysis FROM runs WHERE site = ?1 AND run = ?2",
-        &(&site, &run),
+        &(&run.site, &run.id),
     )?
     .pop()
-    .ok_or("This audit no longer holds the site")?;
+    .ok_or("The audit has no analysis")?;
     let Analysis {
         report,
         cursor,
@@ -662,31 +626,19 @@ pub(crate) fn audit_save(site: String, idempotency_key: String) -> Result<Report
     } = serde_json::from_str(&analysis)?;
     caller_storage::rows::<()>(
         "INSERT INTO reports (site, run, report, unresolved, saved_at, cursor)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?7)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (site) DO UPDATE SET run = excluded.run, report = excluded.report,
              unresolved = excluded.unresolved, saved_at = excluded.saved_at,
-             cursor = coalesce(excluded.cursor, reports.cursor),
-             receipts = (
-                 SELECT json_group_object(key, json(value)) FROM (
-                     SELECT key, value FROM json_each(reports.receipts) WHERE value ->> '$.at' >= ?6
-                     UNION ALL
-                     SELECT reports.run, json_object('at', reports.saved_at, 'report', json(reports.report))
-                     WHERE reports.saved_at >= ?6
-                 )
-             )",
+             cursor = coalesce(excluded.cursor, reports.cursor)",
         &(
-            &site,
-            &run,
+            &run.site,
+            &run.id,
             serde_json::to_string(&report)?,
             serde_json::to_string(&unresolved)?,
-            now,
-            cutoff,
+            now(),
             cursor,
         ),
     )?;
-    caller_storage::rows::<()>(
-        "DELETE FROM runs WHERE site = ?1 AND run = ?2",
-        &(&site, &run),
-    )?;
+    caller_storage::rows::<()>("DELETE FROM runs WHERE site = ?1", &(&run.site,))?;
     Ok(report)
 }

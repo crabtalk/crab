@@ -10,9 +10,9 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use axum::http::StatusCode;
-use berm::{Caller, Callsite, abi, bound::watchdog::Expired, database::Databases};
+use berm::{Caller, Callsite, bound::watchdog::Expired, database::Databases};
 use berm_api::{
-    Database as Migrations,
+    Database as Migrations, Sequence,
     host::User,
     storage::{Grant, GrantRequest, Identity, Key},
 };
@@ -45,16 +45,12 @@ pub(crate) fn authenticated_account() -> Option<String> {
     ACCOUNT.try_with(Clone::clone).ok().flatten()
 }
 
-pub(crate) fn scheduled(at: &Callsite) -> bool {
+pub(crate) fn scheduled() -> bool {
     SCHEDULED.try_with(|scheduled| *scheduled).unwrap_or(false)
-        || at
-            .run
-            .as_ref()
-            .is_some_and(|run| matches!(run.trigger, abi::workflow::Trigger::Schedule { .. }))
 }
 
 pub(crate) fn account(at: &Callsite) -> Option<String> {
-    let account = match &at.caller {
+    match &at.caller {
         Some(Caller::Account { id: account, .. } | Caller::App { account, .. }) => ACCOUNT
             .try_with(Clone::clone)
             .unwrap_or_else(|_| Some(account.to_string())),
@@ -68,17 +64,6 @@ pub(crate) fn account(at: &Callsite) -> Option<String> {
             }
         }
         None => None,
-    };
-    match at.run.as_ref().map(|run| &run.trigger) {
-        Some(abi::workflow::Trigger::Manual { account, .. })
-            if at.stack.first() == Some(&at.service) =>
-        {
-            ACCOUNT
-                .try_with(Clone::clone)
-                .unwrap_or_else(|_| Some(account.clone()))
-        }
-        Some(abi::workflow::Trigger::Schedule { .. }) => None,
-        _ => account,
     }
 }
 
@@ -242,6 +227,53 @@ impl Storage {
         .await?
     }
 
+    /// Rehearse `migrations` on every caller file the service `id` holds and,
+    /// when `apply`, then apply them to each, as a deploy does. Nothing is
+    /// applied when one fails to rehearse. The service's calls wait while it
+    /// runs.
+    pub(crate) async fn migrate(
+        &self,
+        id: &str,
+        migrations: &Migrations,
+        apply: bool,
+    ) -> Result<()> {
+        validate(id)?;
+        let _service = self.service(id).write_owned().await;
+        let (dir, id) = (self.directory(CALLERS, id), id.to_owned());
+        let names: Vec<String> = tokio::task::spawn_blocking(move || -> Result<Vec<String>> {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                return Ok(Vec::new());
+            };
+            let mut names = Vec::new();
+            for entry in entries {
+                let file = entry?.file_name();
+                if let Some(digest) = file.to_str().and_then(|file| file.strip_suffix(".sqlite")) {
+                    names.push(format!("{CALLERS}/{id}/{digest}"));
+                }
+            }
+            Ok(names)
+        })
+        .await??;
+        let sequences = vec![Sequence {
+            kit: String::new(),
+            migrations: migrations.migrations.clone(),
+        }];
+        for commit in [false, true].into_iter().filter(|commit| apply || !commit) {
+            for name in &names {
+                let database = self.databases.get(name)?;
+                let migrated = match commit {
+                    false => database.rehearse(sequences.clone()).await,
+                    true => database.migrate(sequences.clone()).await,
+                };
+                drop(database);
+                let _ = self.databases.close(name);
+                migrated
+                    .context("a caller's storage cannot take this image's caller migrations")?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn retain(&self, id: &str) -> Result<()> {
         validate(id)?;
         let _service = self
@@ -309,7 +341,7 @@ impl Storage {
             .get(&(at.chain, at.span))
             .cloned()
             .with_context(|| {
-                if scheduled(at) {
+                if scheduled() {
                     "scheduled runs have no caller storage"
                 } else {
                     "this service has no caller storage declaration"

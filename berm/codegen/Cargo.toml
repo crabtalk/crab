@@ -15,7 +15,6 @@ proc-macro = true
 
 [dependencies]
 humantime.workspace = true
-heck.workspace = true
 berm-api.workspace = true
 berm-abi.workspace = true
 proc-macro2.workspace = true

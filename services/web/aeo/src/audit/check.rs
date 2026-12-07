@@ -1,14 +1,13 @@
 use crate::{
     AGENT,
     audit::{
-        CHECK_TIMEOUT, FINISH_BUDGET_MS,
+        CHECK_TIMEOUT,
         discovery::{request, web_url},
         markdown::SiteMarkdown,
         page::PageScan,
-        run::Run,
     },
 };
-use berm_lang::{Result, Schema, caller_storage, deadline, http, serde_json, tool};
+use berm_lang::{Result, caller_storage, http, serde_json};
 use url::Url;
 use webpage::page::{MAX_HTML, Page};
 
@@ -26,24 +25,6 @@ type Candidate = (
     Option<u8>,
     u8,
 );
-
-#[derive(Schema)]
-pub(crate) struct CheckRange {
-    pub first: String,
-    pub last: String,
-}
-
-impl CheckRange {
-    pub fn contains(&self, url: &str) -> bool {
-        let first = self.first.as_str();
-        let last = self.last.as_str();
-        if first <= last {
-            first <= url && url <= last
-        } else {
-            first <= url || url <= last
-        }
-    }
-}
 
 #[derive(Default, PartialEq)]
 struct Observation {
@@ -153,23 +134,13 @@ impl Observation {
     }
 }
 
-/// Check for page changes
-///
-/// An audit step: fetches a batch of pages with their ETag and Last-Modified
-/// validators and records each page's status, redirect and SEO fields.
-#[tool(
-    access = "internal",
-    budget(cpu = 100000, read = 2000, written = 100, memory = 128)
-)]
-pub(crate) fn audit_check(site: String, urls: Vec<String>) -> Result<bool> {
-    Run::owns(&site)?;
-    if deadline() <= FINISH_BUDGET_MS {
-        return Ok(false);
-    }
+/// Fetches `urls` of `site` with their ETag and Last-Modified validators and
+/// records each page's status, redirect and SEO fields.
+pub(super) fn check(site: &str, urls: &[String]) -> Result<()> {
     let rows = caller_storage::rows::<Candidate>(
         "SELECT p.url, p.blocked, p.status, p.problem, p.redirect, p.etag, p.last_modified, p.hash, p.markdown, p.scan_hash IS NOT NULL
          FROM json_each(?2) j CROSS JOIN pages p ON p.site = ?1 AND p.url = j.value",
-        &(&site, &urls),
+        &(site, urls),
     )?;
     let mut outbound = Vec::new();
     for (url, blocked, status, problem, redirect, etag, last_modified, hash, markdown, scanned) in
@@ -187,7 +158,7 @@ pub(crate) fn audit_check(site: String, urls: Vec<String>) -> Result<bool> {
         if blocked == 0 {
             outbound.push((url, prior, scanned != 0));
         } else {
-            Observation::default().store(&site, &url, &prior, None)?;
+            Observation::default().store(site, &url, &prior, None)?;
         }
     }
 
@@ -229,15 +200,15 @@ pub(crate) fn audit_check(site: String, urls: Vec<String>) -> Result<bool> {
             }
         }
         if !pages.is_empty()
-            && let Some(markdown) = SiteMarkdown::read(&site)?
+            && let Some(markdown) = SiteMarkdown::read(site)?
         {
             for (index, coverage) in indices.into_iter().zip(markdown.coverage(&pages)?) {
                 observations[index].0.markdown = coverage;
             }
         }
         for ((url, prior, _), (check, fields)) in outbound.iter().zip(observations) {
-            check.store(&site, url, prior, fields)?;
+            check.store(site, url, prior, fields)?;
         }
     }
-    Ok(true)
+    Ok(())
 }

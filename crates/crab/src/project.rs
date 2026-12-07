@@ -44,7 +44,7 @@ pub struct Service {
 impl Service {
     pub fn read(dir: &Path) -> Result<Self> {
         let project = read(dir)?;
-        project.check_service()?;
+        project.check_service(dir)?;
         let manifest = dir.join("Cargo.toml");
         let package = if manifest.is_file() {
             Manifest::from_path(&manifest)

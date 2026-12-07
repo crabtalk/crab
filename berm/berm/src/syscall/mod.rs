@@ -10,7 +10,7 @@ use crate::{
     Call, Caller as Asking, Callsite, Invocation, Refused, Syscall, User, abi, engine, tape::Answer,
 };
 use anyhow::{Result, anyhow, bail};
-use berm_api::{host::split, workflow::run::Failure};
+use berm_api::{host::Failure, host::split};
 use ring::rand::{SecureRandom, SystemRandom};
 use std::{
     collections::HashMap,
@@ -64,6 +64,15 @@ pub(crate) fn table(syscalls: &[Syscall]) -> Result<Table> {
 /// A syscall that is refused when reached.
 pub(crate) fn refused(name: String) -> Syscall {
     let refusal = format!("{name} is not served here");
+    refusing(name, refusal)
+}
+
+/// A retired host call: refused when reached.
+pub(crate) fn retired(name: &str) -> Syscall {
+    refusing(name.to_owned(), format!("{name} is retired"))
+}
+
+fn refusing(name: String, refusal: String) -> Syscall {
     Syscall {
         name,
         call: Arc::new(move |_, _| {
@@ -204,17 +213,6 @@ fn builtins() -> Table {
                 None => Vec::new(),
             };
             Ok(stage(guest, Ok(reply)))
-        }),
-    );
-
-    table.insert(
-        abi::WORKFLOW_RUN.to_owned(),
-        reading(abi::WORKFLOW_RUN, |at| {
-            let reply = match &at.run {
-                Some(run) => serde_json::to_vec(&**run)?,
-                None => Vec::new(),
-            };
-            Ok(Answer::Done(reply))
         }),
     );
 

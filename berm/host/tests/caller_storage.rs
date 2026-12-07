@@ -49,12 +49,12 @@ fn image(extra: Option<&str>) -> Result<Vec<u8>> {
     if let Some(sql) = extra {
         migrations.push(json!({"name":"002.sql","sql":sql}));
     }
-    Ok(Image(&image).with_section(
+    Image(&image).with_section(
         SERVICE_SECTION,
         &serde_json::to_vec(&json!({
             "name":"counter","buffer":16384,"caller_storage":{"migrations":migrations}
         }))?,
-    )?)
+    )
 }
 
 fn identity(account: &str) -> Caller {
@@ -84,7 +84,7 @@ async fn count(host: &TestHost, service: &str, caller: &Caller, tool: &str) -> R
 }
 
 #[tokio::test]
-async fn files_are_isolated_migrate_lazily_and_survive_service_removal() -> Result<()> {
+async fn files_are_isolated_migrate_at_deploy_and_survive_service_removal() -> Result<()> {
     let host = TestHost::open(0).await?;
     let initial = image(None)?;
     let deployed = host.deploy("counter", &initial).await?;
@@ -135,24 +135,36 @@ async fn files_are_isolated_migrate_lazily_and_survive_service_removal() -> Resu
     assert_eq!(count(&host, "counter", &bob, "read").await?, 0);
     assert!(root.join(&filename).is_file());
 
-    host.deploy("counter", &image(Some("not a migration"))?)
-        .await?;
-    let error = host
-        .host
-        .call("counter", Some(&alice), "read", b"{}".to_vec(), true)
+    let refused = host
+        .deploy("counter", &image(Some("not a migration"))?)
         .await
-        .unwrap_err();
-    assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(error.explain, Some(storage::MIGRATION_FAILED));
-    host.flush().await?;
-    let logs = host.logs("counter", Some("caller_storage")).await?;
-    assert_eq!(logs.len(), 1);
-    assert!(logs[0].data.contains("not a migration"), "{logs:?}");
+        .err()
+        .expect("a refused deploy");
+    let refused = refused
+        .downcast_ref::<berm_host::Denied>()
+        .expect("a refusal");
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.explain, Some(storage::MIGRATION_FAILED));
+    assert_eq!(count(&host, "counter", &alice, "read").await?, 2);
 
     host.deploy("counter", &image(Some("UPDATE counter SET n = n + 10"))?)
         .await?;
+    let migrated: i64 = rusqlite::Connection::open(root.join(&filename))?.query_row(
+        "SELECT n FROM counter",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(migrated, 12);
     assert_eq!(count(&host, "counter", &alice, "read").await?, 12);
-    assert_eq!(count(&host, "counter", &alice, "read").await?, 12);
+    let stranded = host
+        .deploy("counter", &initial)
+        .await
+        .err()
+        .expect("a refused rollback");
+    let stranded = stranded
+        .downcast_ref::<berm_host::Denied>()
+        .expect("a refusal");
+    assert_eq!(stranded.explain, Some(storage::MIGRATION_FAILED));
     host.host.remove("counter").await?;
     assert!(!root.exists());
     assert!(retained.join(&filename).is_file());

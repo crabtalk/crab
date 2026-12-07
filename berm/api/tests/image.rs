@@ -3,7 +3,8 @@
 
 use berm_abi::{ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION};
 use berm_api::{
-    Access, Credential, CredentialSecret, Deps, Image, Kit, Manifest, ServiceRecord, host,
+    Access, Credential, CredentialSecret, Deps, Image, Kit, Manifest, ServiceRecord, UnspokenAbi,
+    host,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -49,7 +50,6 @@ fn service_record() -> Vec<u8> {
         database: None,
         caller_storage: None,
         database_size: host::DATABASE_SIZE,
-        workflows: BTreeMap::new(),
         crons: BTreeMap::new(),
     })
     .unwrap()
@@ -172,10 +172,53 @@ fn a_kit_named_twice_is_refused() {
 }
 
 #[test]
-fn an_image_of_another_abi_is_refused() {
-    let old = r#"{"abi_version":4,"tools":[]}"#;
-    let error = Manifest::try_from(&*image(old, Some(&service()), &[])).unwrap_err();
-    assert!(error.to_string().contains("ABI version 4"), "{error}");
+fn an_image_with_a_record_this_host_does_not_know_is_refused_at_deploy() {
+    let old = format!(
+        r#"{}{{"abi_version":{ABI_VERSION},"tools":[]}}"#,
+        tool("search", "demo")
+    );
+    assert!(Manifest::try_from(&*image(&old, Some(&service()), &[])).is_err());
+}
+
+#[test]
+fn an_image_of_an_abi_version_this_host_does_not_speak_is_refused_at_deploy_and_loads() {
+    let current = format!(r#""abi_version":{ABI_VERSION},"#);
+    for unspoken in [
+        format!(r#""abi_version":{},"#, ABI_VERSION - 1),
+        format!(r#""abi_version":{},"#, ABI_VERSION + 1),
+        String::new(),
+    ] {
+        let abi = tool("search", "demo").replace(&current, &unspoken);
+        let image = image(&abi, Some(&service()), &[]);
+        let refused = Manifest::try_from(image.as_slice()).unwrap_err();
+        assert!(refused.is::<UnspokenAbi>(), "{refused}");
+        let manifest = Manifest::accepted(image.as_slice()).unwrap();
+        assert_eq!(manifest.tools[0].name, "search");
+    }
+}
+
+#[test]
+fn an_accepted_image_loads_what_this_host_does_not_know() {
+    let mut record: Value = serde_json::from_slice(&service()).unwrap();
+    record["workflows"] = serde_json::json!({"audit": {"max_cost": 100000}});
+    let service = serde_json::to_vec(&record).unwrap();
+    let abi = format!(
+        r#"{}{{"workflow":{{"name":"audit"}},"crate":"demo"}}{}"#,
+        tool("search", "demo"),
+        tool("older", "demo").replace(
+            &format!(r#""abi_version":{ABI_VERSION}"#),
+            r#""abi_version":3"#
+        ),
+    );
+    let image = image(&abi, Some(&service), &[]);
+    assert!(Manifest::try_from(image.as_slice()).is_err());
+    let manifest = Manifest::accepted(image.as_slice()).unwrap();
+    let tools: Vec<_> = manifest
+        .tools
+        .iter()
+        .map(|tool| tool.name.as_str())
+        .collect();
+    assert_eq!(tools, ["older", "search"]);
 }
 
 #[test]

@@ -6,13 +6,13 @@
 
 use crate::{
     Berm, Caller, Callsite, Changes, Ended, Link, Meter, Pool, Refused, Service, Syscall, abi,
-    clock, service::Entry, syscall::Abort, wire,
+    clock, syscall::Abort, wire,
 };
 use anyhow::{Result, bail};
 use berm_api::{
     Output,
+    host::Failure,
     host::{self, Outcome},
-    workflow::run::Failure,
 };
 use std::{
     future::Future,
@@ -117,7 +117,6 @@ pub struct Calls {
     pub resolve: Resolve,
     pub named: Named,
     pub enter: Enter,
-    pub control_enter: Option<Enter>,
     pub now: Now,
     pub called: Reported,
     pub invoked: Invoked,
@@ -142,7 +141,6 @@ impl Calls {
             depth,
             resolve: Arc::new(|_, target, _| Ok(target.to_owned())),
             named: Arc::new(str::to_owned),
-            control_enter: None,
             enter: Arc::new(|_, _| Box::pin(async { Ok(Box::new(Unheld) as Box<dyn Scope>) })),
             now: Arc::new(clock::now),
             called: Arc::new(|_, _, _, _| {}),
@@ -160,7 +158,6 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
         resolve,
         named,
         enter: _,
-        control_enter: _,
         now: _,
         called,
         invoked: _,
@@ -255,7 +252,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                     .collect();
                 let invoked = target
                     .invoke(
-                        Entry::Tool(tool),
+                        tool,
                         args.as_bytes().to_vec(),
                         caller,
                         at.key.clone(),

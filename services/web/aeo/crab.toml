@@ -9,12 +9,6 @@ docs mcp server
 cron jobs for mcp server
 """
 
-[storage]
-migrations = "migrations"
-
-[storage.caller]
-migrations = "caller"
-
 [schedules]
 refresh = "0 6 * * *"
 

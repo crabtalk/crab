@@ -382,7 +382,7 @@ fn retains_duplicate_descriptions_and_bounds_image_evidence() {
 
 #[test]
 fn retains_robots_source_crawler_and_scope_across_combined_headers() {
-    use aeo::robots::Source;
+    use webpage::robots::Source;
     page(
         "<head><meta name=robots content=follow><meta name=googlebot-news content=noindex><meta name=bingbot content=none></head>",
         &[

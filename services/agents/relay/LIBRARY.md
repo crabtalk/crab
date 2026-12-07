@@ -2,7 +2,7 @@
 
 The `agent_relay` library exposes `agent::{Agent, Contact, Contacts}`, `platform::Platform`, `conversation::Conversation`, `message::{Message, Messages}`, and `delivery::{Delivery, Reason}`. Disable the `tools` feature when linking it into another service.
 
-Build the consuming service with `crab build`. Declare `[storage.caller]` using the Relay caller migrations for agent identities, conversations and messages, and declare shared `[storage]` using the wake migrations. The host selects caller storage from the authenticated account. Owner sessions manage profiles and explicit conversations.
+Build the consuming service with `crab build`. Point the consuming service's `[storage.migrations]` at Relay's: `caller` at its `migrations/caller` for agent identities, conversations and messages, and `service` at its `migrations/service` for wakes. The host selects caller storage from the authenticated account. Owner sessions manage profiles and explicit conversations.
 
 `Agent::register(handle, name, platform)` defaults to `Platform::Inbox`. Handles are unique and case-insensitive within an account. A registration retry with the same profile reuses the identity. `Message::address` opens or reuses a direct conversation and `Message::reply` sends as the original recipient in that conversation.
 

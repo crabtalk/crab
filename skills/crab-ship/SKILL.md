@@ -24,15 +24,15 @@ Sign in with `crab auth login --device`. The command prints a link and code, the
 - Personal Free accounts can deploy after GitHub verification while their compute grant lasts. Run `crab billing verify`. If it returns a link, the person connects GitHub to their account there. The default offer is a one-time $1 compute grant valid for 30 days, with storage included. The Cloud can configure the offer and retention. Monthly resets and plan changes never replenish the grant. Go enables hosting if verification fails. Organization Free accounts need a paid plan or a comped entitlement to host. See [Plans](https://crabtalk.ai/docs/guides/plans).
 - `crab billing plans` lists Cloud plans with the compute each includes a period, then the rates, the same on every plan. `crab billing` shows the plan's compute used of what it includes, any overage, prepaid and what of it expires soon, and when a held account's services are retired. Included usage pays compute only; Go's compute past it is charged to the card in $5 steps. Priced tools and rotating IPs are paid from prepaid, which Free cannot use.
 - To buy a plan or credit, run `crab billing plan <slug>` or `crab billing credit` with `--for` saying what it is for. The code lasts 30 minutes.
-- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab storage export OWNER/NAME` or Download in the service's Settings. The SQLite export contains SQL and key-value data and excludes workflow runs and checkpoints.
+- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab storage export OWNER/NAME` or Download in the service's Settings. The SQLite export contains SQL and key-value data.
 
 ## Deploying
 
-- `crab deploy [dir]` builds and deploys your own source, leaving out services whose `crab.toml` sets `deploy = false` unless their own directory or `-p` names them. Repeat `-p <name>` to select workspace services. On Cloud, the approval link lasts 15 minutes and a newer deploy of the same service replaces it.
+- `crab deploy [dir]` builds and deploys your own source, leaving out services whose `crab.toml` sets `deploy = false` unless their own directory or `-p` names them. Repeat `-p <name>` to select workspace services. On Cloud each service deploys into the account its `[image] name` names, whatever account the context selects; `--org` is refused, and one deploy's services must name one account. The approval link lasts 15 minutes and a newer deploy of the same service replaces it.
 - Personal CLI sessions always need browser approval. For direct deployment, the owner can grant the device key `deployments:write`. `--yes` requires an API key with `deployments:write`; use it only when the person asked you to deploy without their review. When asking through the API, the deploy request's `context` is one short sentence describing the change, at most 160 characters.
 - For pending approvals and recorded outcomes, use `crab-debug`.
 - When redeploying a remix on Cloud, the host keeps a compatible existing storage reservation. A source redeploy sends the reservation from its build. See `crab-build` for storage sizing and tool budgets.
-- `crab stop <service>` and `crab start <service>` stop and serve a service, keeping its data; `crab rm <service>` removes it and its data. A Cloud CLI session opens an owner approval request. An API key with `services:write` removes it directly. Stop only when the person asks.
+- `crab stop <service>` and `crab start <service>` stop and serve a service, keeping its data; `crab rm <service>` deletes it and its data permanently; a new service under the same name starts empty, and callers keep their own caller storage. It asks first, and refuses without a terminal unless given `--yes`: pass `--yes` only when the person asked to delete it. A Cloud CLI session opens an owner approval request. An API key with `services:write` deletes it directly. Stop only when the person asks.
 
 ## Secrets
 
@@ -45,7 +45,7 @@ Keep secret values out of chat and tool output. Read provisioning status by name
 
 ## Grants, prices and payouts
 
-- An owner grants a key access to another account's priced service. The key's budget for tool and workflow prices defaults to $5 per UTC day. Use any request link returned by a refusal, or ask in advance with `crab key ask --service <owner>/<name>` or `crab key ask --budget <usd>`. Use the subcommand's `--context` to explain the request. After approval, retry the refused call if the user still wants it.
+- An owner grants a key access to another account's priced service. The key's budget for tool prices defaults to $5 per UTC day. Use any request link returned by a refusal, or ask in advance with `crab key ask --service <owner>/<name>` or `crab key ask --budget <usd>`. Use the subcommand's `--context` to explain the request. After approval, retry the refused call if the user still wants it.
 
 - A deploy that sets prices is refused until the account has a payout account that can receive payouts, a US one. The account owner can start Stripe onboarding with `crab earnings connect`, which prints the URL and tries to open it in their browser. Deploy after Stripe enables payouts. `crab earnings` shows each month's revenue, cut, compute and net.
 - `crab sunset <service> <tool> <YYYY-MM-DD>` stops serving a deprecated tool from that UTC day; without a day it keeps serving it.

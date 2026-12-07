@@ -122,7 +122,14 @@ pub fn caller() -> Result<Caller, CallError> {
     }
 }
 
-pub use crate::abi::workflow::User;
+/// An end user as the host verified them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct User {
+    /// The identity provider or service that vouched for the user.
+    pub issuer: String,
+    /// Who they are to that issuer.
+    pub subject: String,
+}
 
 /// The service executing this invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]

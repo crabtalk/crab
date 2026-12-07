@@ -101,7 +101,6 @@ pub(crate) fn calls<E: Env>(
                 observe.invoked(at, call, &used);
             })
         },
-        control_enter: enter.clone(),
         enter: commit::enter(commits, enter),
         now,
         remote: {
@@ -124,13 +123,6 @@ pub(crate) fn calls<E: Env>(
                     scheduled: SCHEDULED.try_with(|scheduled| *scheduled).unwrap_or(false),
                     retained_until: None,
                     replay: None,
-                    accepted: None,
-                    run: None,
-                    workflow: at.workflow.clone(),
-                    operation: at
-                        .workflow
-                        .as_ref()
-                        .map(|_| uuid::Uuid::new_v4().to_string()),
                     caller: link.caller.and_then(|caller| match caller {
                         Caller::Service(name) => Some(name.to_string()),
                         _ => None,

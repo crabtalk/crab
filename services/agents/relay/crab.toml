@@ -5,11 +5,7 @@ secret_resources = true
 deploy = false
 
 [storage]
-migrations = "migrations"
 size = "64MiB"
-
-[storage.caller]
-migrations = "caller"
 
 [http]
 fetch = ["api2.cursor.sh"]

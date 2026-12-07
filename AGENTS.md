@@ -23,3 +23,14 @@
 
 - Cargo `workspace.default-members` defines the default CI test and Clippy scope. Keep generator coverage in `crab-openapi` and handwritten service behavior in the owning service tests.
 - Validate generated provider adapters explicitly when changing or publishing them; do not add per-provider Wasm export or schema snapshots to the default CI suite.
+
+# Runtime compatibility
+
+- A deployed image is production data its owner can't rebuild for us. An image of any ABI version from `MIN_ABI_VERSION` keeps loading and running.
+- Check what an image must meet when it is deployed. Loading an image that was already accepted refuses nothing it can run, and skips record kinds and fields it doesn't know.
+- Host calls are append-only: a call's name and meaning never change. New behaviour takes a new name. A retired call keeps its name and answers `REFUSED`.
+- A change that stops an old image from loading or running is a break. Fix the runtime, never the old image.
+- `berm_abi::ABI_VERSION` is the version of the image format, written into every tool record. A deploy accepts only `ABI_VERSION`. A host loads and runs every version from `MIN_ABI_VERSION`, and loading refuses none.
+- Bump `ABI_VERSION` only for a change an older image must be adapted to. The bump adds the adapter, and saves the new version's `fixture` and `keeper` images: copy each from `target/berm/` to `fixtures/fixture/compat/<sha256>.wasm` (git-ignored), add the version's row to `COMPAT` in `berm/build/src/fixture.rs`, and upload both files to the `compat` release with `gh release upload compat`.
+- Raise `MIN_ABI_VERSION` only when no deployment runs an image of that version. Its adapter and its `COMPAT` row go in the same change; its files stay on the `compat` release.
+- Run `cargo nextest run -p berm-fixture --test abi --test compat` and `cargo nextest run -p berm-api --test image` after touching `berm-abi`, `berm`, `berm-lang`, `berm-codegen` or `berm-api`'s manifest.

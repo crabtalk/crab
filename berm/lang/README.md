@@ -39,45 +39,11 @@ A tool without `access` is internal. `#[tool(access = "public")]` takes every si
 
 Off the guest's target this is an ordinary library, which is why the `cfg_attr` above is worth copying: tools then run under `cargo nextest run` with no wasm toolchain and no daemon. See `berm_lang::test`.
 
-## Call descriptors and branches
-
-`#[tool] fn compare(…)` also emits `CompareCall` beside the function, with the same visibility and public argument fields. It implements `workflow::Call`: `TARGET` is local, `Output` is the tool result type, and `CASES` describes union results. Type aliases preserve this contract. `declare_service!(mail)` adds `mail::SendCall` for its `send` tool; existing `mail::calls::send` and `mail::types` remain available. Imported descriptors retain the IDL's parameter and result schemas. An optional `idempotency_ms` on an imported tool declares its external redispatch window.
-
-`#[derive(Schema, Branch)]` accepts enums whose variants each wrap one distinct payload type. `workflow::Branch` supplies case metadata and the selected name. `workflow::Projection<Payload>::project(value)` consumes the enum and returns its payload only for that case. Imported union clients implement the same traits with distinct `<Enum><Variant>Payload` types in their `types` module; tuple payloads use a transparent wrapper.
-
-## Workflow graphs
-
-Use a unit struct and an inherent impl marked with `#[workflow]`. Every method has one `#[step]`, `#[branch]` or `#[output]`; there is exactly one output. Parameters name earlier producers, with `input` reserved for the common input type.
-
-```rust
-use berm_lang::workflow;
-
-struct EchoFlow;
-
-/// Echo an input
-#[workflow]
-impl EchoFlow {
-    #[step]
-    fn first(input: &str) -> EchoCall {
-        EchoCall { query: input.into(), page: None }
-    }
-
-    #[output]
-    fn done(first: &Echo) -> String {
-        first.query.clone()
-    }
-}
-```
-
-This uses the `EchoCall` and `Echo` from the tool above. A step returns a call descriptor, `Option<Call>`, or `Vec<Call>` with `#[step(each, max = N)]` (1–100). `#[step(price = N)]` charges the caller `N` USD micros per item of an `each` step, or per run of any other step, at least 100; its workflow needs caller access. A priced step is exact when its builder and guards read only the input and branches that do, so its count is known before the run, and bounded by `max` otherwise; `crab build`, `crab deploy` and `crab workflow inspect` print which. A branch returns a `Branch` enum. Any method may return the existing `Result<T>`. Dependencies are immutable references; each results use slices and optional dependencies use `Option<&T>`. String producers can be borrowed as `&str`; output methods returning `()` may omit the return type. Distinct branch payload types select cases. Required dependencies propagate guards; joins across exclusive paths and the final output use optional references. Failed or pending producers never become optional absence.
-
-The macro emits typed adapters, one `berm_workflow_<workflow>_<node>` export per method, and a versioned static record in `.berm.abi`. `EchoFlow::WORKFLOW` exposes that record as JSON bytes. Unused nodes, unknown/forward dependencies, impossible required joins and guarded outputs are compile errors. No method body analysis is performed. Declare workflow configuration on `#[workflow(...)]`: public access, free task price, host control budgets, `max_cost = 100_000` USD micros, `checkpoint_bytes = 8_388_608` and seven-day retention are the defaults. Only the deployment schedule and its input stay under `[schedules]` in `crab.toml`. Build/deploy validates graph records and schedules without running controls. Native hosts prepare and execute accepted graphs through [`berm-host`](../host/README.md).
-
 ## Durable event sources
 
 `berm_lang::key::id()` returns the API key ID authenticated by the host, or `None` when no key was supplied. It persists across nested calls and never contains a token. `caller()` identifies the immediate caller, whether it stands in the deployment's own account, and the verified end user an app call or a service carries.
 
-`workflow::run()?` gives a step tool the run and attempt IDs, its node and item index, and the manual caller or scheduled occurrence. Ordinary tools and calls made by the step tool receive `None`. `service()?` reads the deployment address and image digest, `deadline()` reads the milliseconds remaining in the chain, and `call_id()?` reads the call record ID (with the span for nested calls) or the process-local ID of an unrecorded call. These calls are available to tools. Workflow controls can read their inputs.
+`service()?` reads the deployment address and image digest, `deadline()` reads the milliseconds remaining in the chain, and `call_id()?` reads the call record ID (with the span for nested calls) or the process-local ID of an unrecorded call. These calls are available to tools.
 
 `#[tool(events = "message.created")]` marks a read-only history source. It takes `cursor: Option<String>` alongside its filters and returns `berm_lang::abi::events::Page<T>`, where `T: Schema` is the event payload. Declare its caller access on `#[tool]`; each read runs under that authorization.
 

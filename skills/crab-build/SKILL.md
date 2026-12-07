@@ -1,6 +1,6 @@
 ---
 name: crab-build
-description: Write or change CrabTalk service code and test it locally with the Crab CLI. Covers tools, crab.toml, storage, workflow declarations, library reuse and tool budget sizing.
+description: Write or change CrabTalk service code and test it locally with the Crab CLI. Covers tools, crab.toml, storage, library reuse and tool budget sizing.
 ---
 
 # Build a service
@@ -34,12 +34,8 @@ Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/d
 ## Storage
 
 - On Cloud a service reserves its `[storage] size`, 1GiB by default for shared storage. A service using caller storage alone reserves zero shared storage by default. The build records the reservation in the image. Size it to what the service holds and check the account's total against its plan.
-- Declare `[storage.caller]` with its migrations directory to use `berm_lang::caller_storage`. Caller files are separate from shared storage and count against the billed account's plan. See [Caller storage](https://crabtalk.ai/docs/development/caller-storage).
+- Keep the service database's `*.sql` migrations in `migrations/service` and each caller's in `migrations/caller`, or name other directories under `[storage.migrations]` as `service` and `caller`. Caller migrations are what `berm_lang::caller_storage` needs. Caller files are separate from shared storage and count against the billed account's plan. See [Caller storage](https://crabtalk.ai/docs/development/caller-storage). A deploy runs new caller migrations on every caller's storage and is refused with E0087 when one fails; keep each migration working with the previous code: give a new column a default, and remove a column or table only in a later deploy.
 - A tool reads its own pending storage writes during the call. Changes commit only on `Ok`; `Err`, a trap or an exceeded deadline discards them. Independent calls cannot read pending changes. HTTP actions and changes already committed by another service are outside the transaction. See [Transactions](https://crabtalk.ai/docs/development/data#transactions).
-
-## Workflows
-
-A `#[workflow]` impl compiles typed step, branch and output signatures into a graph. Its attributes declare access, task price, `max_cost`, `budget(...)`, `checkpoint_bytes`, `retain` and optional `prompt`. Defaults are internal access, free calls, host control budgets, 100,000 USD micros ($0.10) cumulative owner cost, 8 MiB checkpoints and seven-day retention. Only `[schedules]` stays in `crab.toml`. `crab build` validates the image without executing builders; `crab inspect .` builds and reads its complete declarations.
 
 ## Calling other services
 
