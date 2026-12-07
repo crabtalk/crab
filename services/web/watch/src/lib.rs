@@ -7,6 +7,7 @@ use berm_lang::{CallError, Result, Schema, tool};
 use change::{Change, Edit};
 use crawl::{Body, Crawler, Schedule};
 use list::Entry;
+use sitemap::Sitemap;
 use store::Version;
 use url::Url;
 use webpage::{
@@ -48,6 +49,9 @@ const CHANGES: usize = 10;
 /// The most versions `changes` reads a call.
 const SCAN: u64 = 50;
 
+/// Bytes a watched `.xml` URL, such as a sitemap, is read for.
+const XML_BYTES: usize = 4 << 20;
+
 /// The crawler: the pages some caller watches, and no other URL their sites'
 /// sitemaps list.
 pub struct Watch;
@@ -76,6 +80,20 @@ impl Crawler for Watch {
         let title = body.title().unwrap_or_else(|| String::from(url));
         let (head, markdown) = match body {
             Body::Markdown(markdown) | Body::Text(markdown) => (String::new(), markdown.clone()),
+            Body::Xml(xml) => {
+                let sitemap = Sitemap::parse(xml);
+                if !sitemap.complete {
+                    return Ok(0);
+                }
+                let mut lines: Vec<String> = sitemap
+                    .sitemaps
+                    .into_iter()
+                    .chain(sitemap.urls.into_iter().map(|(url, _)| url))
+                    .collect();
+                lines.sort();
+                lines.dedup();
+                (String::new(), lines.join("\n"))
+            }
             Body::Html(html) => match Url::parse(url)
                 .map_err(|error| berm_lang::Error::from(error.to_string()))
                 .and_then(|parsed| Page::try_from((parsed, html.as_str())))
@@ -198,7 +216,9 @@ fn want(url: &str, first: bool) -> Result<bool, CallError> {
         } else {
             crawl::watch(&domains)?;
         }
-        crawl::list::<Watch>(&domain, &[url.to_owned()], None)?;
+        let xml = Url::parse(url).is_ok_and(|parsed| parsed.path().ends_with(".xml"));
+        let bytes = xml.then_some(XML_BYTES);
+        crawl::list::<Watch>(&domain, &[url.to_owned()], bytes)?;
     }
     Ok(new)
 }

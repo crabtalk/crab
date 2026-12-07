@@ -1138,6 +1138,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
+ "crab-sitemap",
  "crabkit-crawl",
  "crabkit-webpage",
  "serde_json",

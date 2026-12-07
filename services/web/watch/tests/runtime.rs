@@ -2,8 +2,8 @@
 //! once a pass, whatever its sitemap's `lastmod` says, its changed sections
 //! answered to each caller as it watches them until acknowledged, pages
 //! without text, failing or disallowed shown as such, the limit on pages, a
-//! page no caller named for 30 days dropped, and a page's head and plain-text
-//! files compared as its text is.
+//! page no caller named for 30 days dropped, a page's head and plain-text
+//! files compared as its text is, and a sitemap compared as its URLs.
 
 use anyhow::{Result, bail};
 use berm::syscall::http::Response;
@@ -435,5 +435,94 @@ async fn a_pages_head_and_plain_text_files_are_compared() -> Result<()> {
         lines(listed, "added"),
         ["- [Pricing](https://rival.example/pricing)"]
     );
+    Ok(())
+}
+
+fn xml(body: &str) -> Response {
+    Response {
+        status: 200,
+        headers: vec![("content-type".into(), "application/xml".into())],
+        body: body.into(),
+    }
+}
+
+fn urlset(urls: &[&str], indent: bool) -> String {
+    let gap = if indent { "\n  " } else { "" };
+    let entries: String = urls
+        .iter()
+        .map(|url| format!("{gap}<url><loc>{url}</loc></url>"))
+        .collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{entries}{gap}</urlset>"#
+    )
+}
+
+#[tokio::test]
+async fn a_sitemap_is_compared_as_its_urls() -> Result<()> {
+    let host = open().await?;
+    let map = "https://rival.example/sitemap-pages.xml";
+    let index = "https://rival.example/sitemap-index.xml";
+    let (blog, docs, pricing) = (
+        "https://rival.example/blog",
+        "https://rival.example/docs",
+        "https://rival.example/pricing/enterprise",
+    );
+    host.fetch.respond(
+        "GET",
+        map,
+        xml(&urlset(&[docs, blog], true)),
+        Duration::ZERO,
+    );
+    host.fetch.respond(
+        "GET",
+        index,
+        xml(&format!(
+            r#"<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>{map}</loc></sitemap><sitemap><loc>https://rival.example/sitemap-blog.xml</loc></sitemap></sitemapindex>"#
+        )),
+        Duration::ZERO,
+    );
+    for url in [map, index] {
+        call(&host, "alice", "watch", json!({"url": url})).await?;
+    }
+    settle(&host).await?;
+    let read = call(&host, "alice", "read", json!({"page": map})).await?;
+    assert_eq!(read["markdown"], format!("{blog}\n{docs}"), "{read}");
+    let children = call(&host, "alice", "read", json!({"page": index})).await?;
+    assert_eq!(
+        children["markdown"],
+        format!("https://rival.example/sitemap-blog.xml\n{map}"),
+        "{children}"
+    );
+
+    // The same URLs, minified, are no change.
+    host.fetch.respond(
+        "GET",
+        map,
+        xml(&urlset(&[blog, docs], false)),
+        Duration::ZERO,
+    );
+    check(&host).await?;
+    let same = call(&host, "alice", "changes", json!({})).await?;
+    assert_eq!(same["changes"], json!([]), "{same}");
+
+    // A sitemap cut short writes no version.
+    let cut = urlset(&[blog, pricing], true);
+    host.fetch
+        .respond("GET", map, xml(&cut[..cut.len() - 12]), Duration::ZERO);
+    check(&host).await?;
+    let none = call(&host, "alice", "changes", json!({})).await?;
+    assert_eq!(none["changes"], json!([]), "{none}");
+
+    host.fetch.respond(
+        "GET",
+        map,
+        xml(&urlset(&[blog, pricing], true)),
+        Duration::ZERO,
+    );
+    check(&host).await?;
+    let changes = call(&host, "alice", "changes", json!({})).await?;
+    let pages = edit(&changes, map, "").unwrap_or_else(|| panic!("{changes}"));
+    assert_eq!(lines(pages, "added"), [pricing], "{changes}");
+    assert_eq!(lines(pages, "removed"), [docs], "{changes}");
     Ok(())
 }

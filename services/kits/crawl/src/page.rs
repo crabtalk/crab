@@ -87,8 +87,9 @@ fn read(answer: Response) -> Fetched {
         .map(|kind| kind.split(';').next().unwrap_or_default().trim());
     let is_markdown = media == Some("text/markdown");
     let is_text = media == Some("text/plain");
+    let is_xml = matches!(media, Some("application/xml" | "text/xml"));
     let is_html = kind.as_deref().is_none_or(|kind| kind.contains("html"));
-    if status != 200 || !(is_html || is_markdown || is_text) {
+    if status != 200 || !(is_html || is_markdown || is_text || is_xml) {
         return Fetched::Answered {
             status,
             etag,
@@ -101,6 +102,17 @@ fn read(answer: Response) -> Fetched {
     }
     let page = String::from_utf8(answer.body)
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+    if is_xml {
+        return Fetched::Answered {
+            status,
+            etag,
+            modified,
+            title: None,
+            description: None,
+            text: None,
+            body: Some(Body::Xml(page)),
+        };
+    }
     if is_markdown || is_text {
         let mut text = page.clone();
         text.truncate(text.floor_char_boundary(TEXT));

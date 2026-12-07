@@ -24,6 +24,7 @@ crab call {{service}} changes '{}'
 - Pages are compared as Markdown, section by section, cut at headings of level one to three. A line moved within a section, or a section moved within the page, is no change, and blank lines are ignored.
 - An HTML page's head is compared too, as a section with the anchor `head`: its `<title>`, meta description, the canonical that applies to it, its robots meta tags and its JSON-LD `@type`s, one `name: value` line each. Watch `…#head` to follow only those.
 - A plain-text file, such as `/robots.txt` or `/llms.txt`, is watched like a page: its lines are compared, and `#` headings in it cut sections as in Markdown.
+- A sitemap, such as `/sitemap.xml`, is watched as its sorted page URLs, one a line: a page the site adds is an added line, one it drops a removed line. A sitemap index answers its child sitemaps the same way; watch a child for its pages. A sitemap is read up to 4 MiB, a read that isn't a complete sitemap writes no version, and gzipped sitemaps are not read.
 - A section watched by its fragment reports only that section. Its anchor is the heading's own link fragment, else the heading lowercased with spaces as `-` and other punctuation dropped.
 
 ## Limits
