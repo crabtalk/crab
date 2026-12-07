@@ -74,9 +74,9 @@ pub trait Crawler {
     fn kind(domain: &str, url: &Url) -> Option<&'static str>;
 
     /// Read `body`, the page at `url` of `kind` on `domain`, fetched answering
-    /// `200` with HTML or Markdown, in the call that stored it. Answers the
-    /// bytes it stored, which count toward the tick's budget. Stores nothing
-    /// unless implemented.
+    /// `200` with HTML, Markdown, plain text or XML, in the call that stored
+    /// it. Answers the bytes it stored, which count toward the tick's budget.
+    /// Stores nothing unless implemented.
     fn read(_domain: &str, _url: &str, _kind: &str, _body: &Body) -> Result<usize, CallError> {
         Ok(0)
     }

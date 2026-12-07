@@ -22,10 +22,12 @@ pub enum Fetched {
         modified: Option<String>,
         title: Option<String>,
         description: Option<String>,
-        /// Its text, cut at [`TEXT`] bytes; `None` when it holds no text or
-        /// names a `Content-Type` other than HTML or Markdown.
+        /// Its text, cut at [`TEXT`] bytes; `None` when it holds no text, is
+        /// XML, or names a `Content-Type` other than HTML, Markdown or plain
+        /// text.
         text: Option<String>,
-        /// Its body, when it answered `200` with HTML or Markdown.
+        /// Its body, when it answered `200` with HTML, Markdown, plain text or
+        /// XML.
         body: Option<Body>,
     },
     /// Nothing was answered.
