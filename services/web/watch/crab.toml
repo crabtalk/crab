@@ -1,0 +1,9 @@
+[storage]
+size = "1GiB"
+
+[schedules]
+check = "0 */6 * * *"
+
+[image]
+name = "crabtalk/watch"
+public = true

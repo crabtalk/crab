@@ -137,6 +137,22 @@ impl Page {
     }
 }
 
+/// `html`, as a page at `url` answered it.
+impl TryFrom<(Url, &str)> for Page {
+    type Error = berm_lang::Error;
+
+    fn try_from((url, html): (Url, &str)) -> Result<Self> {
+        Self::try_from((
+            url,
+            Response {
+                status: 200,
+                headers: vec![("content-type".into(), "text/html".into())],
+                body: html.as_bytes().to_vec(),
+            },
+        ))
+    }
+}
+
 impl TryFrom<(Url, Response)> for Page {
     type Error = berm_lang::Error;
 

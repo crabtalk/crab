@@ -2,8 +2,8 @@
 //! the full-text index `docs_search`. Only pages the site's sitemaps still
 //! list are answered.
 
-use crate::section::Section;
 use berm_lang::{CallError, Schema, rows, serde::Serialize, serde_json};
+use webpage::section::Section;
 
 /// The most hits `search` answers.
 const HITS: u64 = 10;

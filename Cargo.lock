@@ -1129,6 +1129,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "crab-watch"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "berm-api",
+ "berm-build",
+ "berm-host",
+ "berm-lang",
+ "crabkit-crawl",
+ "crabkit-webpage",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "crabkit"
 version = "0.2.0"
 dependencies = [

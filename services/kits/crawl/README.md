@@ -28,7 +28,7 @@ pub fn crawl() -> Result<()> {
 
 ## A crawler
 
-Implement `Crawler` with a `Schedule`, its `User-Agent`, and the kind of each URL a sitemap lists that it fetches. `ACCEPT`, `text/html` unless set, is the `Accept` pages are fetched with:
+Implement `Crawler` with a `Schedule`, its `User-Agent`, and the kind of each URL a sitemap lists that it fetches. `ACCEPT`, `text/html` unless set, is the `Accept` pages are fetched with. `LASTMOD`, `true` unless set, lets a sitemap's `lastmod` decide when a page is fetched again; set to `false`, each page is fetched again by `refetch` or each pass, as a page with no `lastmod` is:
 
 ```rust,ignore
 use crabkit::crawl::{Crawler, Schedule};
@@ -56,7 +56,7 @@ impl Crawler for Pages {
 }
 ```
 
-- `watch(domains)` watches each domain; one already watched is left as it is. `watch_first(domains)` watches each to be read before the other sites due.
+- `watch(domains)` watches each domain; one already watched is left as it is. `watch_first(domains)` watches each to be read before the other sites due. `unwatch(domains)` drops each site with its URLs and pages, and `unlist(urls)` drops each URL and its page; a sitemap that lists one of a kind the crawler names keeps it again.
 - `list::<C>(domain, urls, bytes)` keeps each URL on a watched site that is of a kind `C` names, fetched as the site's sitemap URLs are once the site is read, each read for `bytes` of HTML when given. A sitemap read leaves it, and a robots.txt that disallows it drops it. `Crawler::read` may list the links of the page it is handed, in the same call.
 - Each request fails when nothing answered within `Schedule::timeout` milliseconds. A site that answered a page with nothing is fetched no more that tick.
 - A site is read every `recrawl`: its robots.txt, then the sitemaps it names, else `/sitemap.xml`, at most 12 sitemap files, `.gz` ones skipped. The URLs of a kind that robots.txt allows replace the site's last. robots.txt is read as RFC 9309 says, the group for the token before the `/` in `AGENT`, else `*`, its patterns matched against the URL's path and query percent-encoded, octets outside ASCII encoded and escapes in uppercase hex; a 4xx allows everything, and a 5xx or a failed request fails the read. A read whose sitemaps timed out or answered 5xx, none answering that names no sitemaps or lists URLs, keeps the site's last URLs and the failure as its error, and logs it in `Read`'s `sitemaps`; a sitemap answering anything else but 200 is absent, and a site whose sitemaps are all absent has no URLs. A failed read is tried again on a later tick until `failures` in a row, and then `recrawl` after the last. A site keeps its last error and when it failed, a page that answered nothing its last error.

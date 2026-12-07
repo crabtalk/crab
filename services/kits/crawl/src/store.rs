@@ -86,6 +86,39 @@ pub(crate) fn watch(domains: &[String], first: bool) -> Result<usize, CallError>
     Ok(new)
 }
 
+pub(crate) fn unwatch(domains: &[String]) -> Result<(), CallError> {
+    let domains: Vec<String> = domains
+        .iter()
+        .map(|domain| domain.to_ascii_lowercase())
+        .collect();
+    berm_lang::rows::<()>(
+        "DELETE FROM crawl_pages WHERE url IN (SELECT url FROM crawl_urls
+          WHERE domain IN (SELECT value FROM json_each(?)))",
+        &(&domains,),
+    )?;
+    berm_lang::rows::<()>(
+        "DELETE FROM crawl_urls WHERE domain IN (SELECT value FROM json_each(?))",
+        &(&domains,),
+    )?;
+    berm_lang::rows::<()>(
+        "DELETE FROM crawl_sites WHERE domain IN (SELECT value FROM json_each(?))",
+        &(&domains,),
+    )?;
+    Ok(())
+}
+
+pub(crate) fn unlist(urls: &[String]) -> Result<(), CallError> {
+    berm_lang::rows::<()>(
+        "DELETE FROM crawl_urls WHERE url IN (SELECT value FROM json_each(?))",
+        &(urls,),
+    )?;
+    berm_lang::rows::<()>(
+        "DELETE FROM crawl_pages WHERE url IN (SELECT value FROM json_each(?))",
+        &(urls,),
+    )?;
+    Ok(())
+}
+
 /// Up to `limit` sites never read or last read at `before` or earlier, with
 /// fewer than `failures` failed reads in a row, or more with the last failed
 /// at `before` or earlier: those watched first before the rest, each least

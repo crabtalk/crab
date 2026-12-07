@@ -1,4 +1,4 @@
-//! A docs page's Markdown, cut at its headings.
+//! A page's Markdown, cut at its headings.
 
 /// The text under one heading of a page, its heading line included. The text
 /// before a page's first heading has no anchor and takes the page's title.

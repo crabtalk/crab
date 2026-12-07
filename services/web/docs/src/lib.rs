@@ -2,14 +2,13 @@
 //! sitemaps list them, read into Markdown sections that `search`, `read` and
 //! `grep` answer from. `crawl` keeps them current.
 
-use berm_lang::{CallError, Result, http::Response, tool};
+use berm_lang::{CallError, Result, tool};
 use crawl::{Body, Crawler, Schedule};
 use std::sync::OnceLock;
 use store::{Document, Hit, Line};
 use url::Url;
 use webpage::{markdown, page::Page, reading::Reading};
 
-pub mod section;
 pub mod store;
 
 /// One day, in milliseconds.
@@ -92,19 +91,15 @@ impl Crawler for Docs {
         {
             return store::save(url, &title, &copy, berm_lang::now());
         }
-        let response = Response {
-            status: 200,
-            headers: vec![("content-type".into(), "text/html".into())],
-            body: html.as_bytes().to_vec(),
+        let reading = match Page::try_from((parsed, html.as_str()))
+            .and_then(|page| Reading::try_from(&page))
+        {
+            Ok(reading) => reading,
+            Err(error) => {
+                berm_lang::trace(&format!("{url}: {error}"));
+                return Ok(0);
+            }
         };
-        let reading =
-            match Page::try_from((parsed, response)).and_then(|page| Reading::try_from(&page)) {
-                Ok(reading) => reading,
-                Err(error) => {
-                    berm_lang::trace(&format!("{url}: {error}"));
-                    return Ok(0);
-                }
-            };
         store::save(url, &title, &reading.markdown, berm_lang::now())
     }
 }

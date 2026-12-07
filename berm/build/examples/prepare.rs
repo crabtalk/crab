@@ -19,6 +19,7 @@ const PACKAGES: &[&str] = &[
     "crab-agent-relay",
     "crab-agent-artifacts",
     "crab-docs",
+    "crab-watch",
     "crab-feedback",
     "berm-openapi",
     "berm-linked-services",

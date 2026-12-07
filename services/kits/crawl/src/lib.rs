@@ -63,6 +63,10 @@ pub trait Crawler {
     /// The `Accept` a page is fetched with. A page answered as
     /// `text/markdown` is handed to `read` as [`Body::Markdown`].
     const ACCEPT: &'static str = "text/html";
+    /// Whether a sitemap's `lastmod` decides when a page it lists is fetched
+    /// again. Without it, a page is fetched again each `refetch` or pass, with
+    /// `If-None-Match` and `If-Modified-Since`.
+    const LASTMOD: bool = true;
     /// The kind of `url`, listed by `domain`'s sitemaps, when it is a page
     /// fetched.
     fn kind(domain: &str, url: &Url) -> Option<&'static str>;
@@ -131,6 +135,17 @@ pub fn watch(domains: &[String]) -> Result<usize, CallError> {
 /// watched included. Answers how many were new.
 pub fn watch_first(domains: &[String]) -> Result<usize, CallError> {
     store::watch(domains, true)
+}
+
+/// Stop watching `domains`: their sites, URLs and pages are dropped.
+pub fn unwatch(domains: &[String]) -> Result<(), CallError> {
+    store::unwatch(domains)
+}
+
+/// Drop each of `urls` and its page; a sitemap that lists one keeps it again
+/// when its kind is named.
+pub fn unlist(urls: &[String]) -> Result<(), CallError> {
+    store::unlist(urls)
 }
 
 /// Keep each of `urls` on `domain`'s site, a site watched, that is of a kind

@@ -22,7 +22,9 @@ let markdown = Reading::try_from(&page)?;
 
 `Page::fetch` and `markdown::copy` send the `User-Agent` they are given. `markdown::copy(&url, agent, timeout, limit)` answers a page's Markdown copy at its URL with `.md` appended (`index.html.md` for a directory URL), and `None` when the site serves none there; `markdown::negotiated` checks an answer to `Accept: text/markdown` (`markdown::ACCEPT`), and `copy_url` and `has_copy` the `.md` copy.
 
-`Page` retains the final URL, resolved base URL, HTTP response and parsed HTML document with original link attributes. `Page::metas` returns matching meta elements, including empty declarations. `Reading` resolves or removes link and image URLs during Markdown conversion, leaving the page document unchanged.
+`Page::try_from((url, html))` parses HTML a service already holds, such as a crawler's, as the page at `url`. `Page` retains the final URL, resolved base URL, HTTP response and parsed HTML document with original link attributes. `Page::metas` returns matching meta elements, including empty declarations. `Reading` resolves or removes link and image URLs during Markdown conversion, leaving the page document unchanged.
+
+`section::Section::split(title, markdown)` cuts Markdown at its level one to three headings outside fenced code, each section with its heading and the anchor a site gives it: a heading's own link fragment, else the heading lowercased with spaces as `-` and other punctuation dropped (`section::anchor`). The text before the first heading takes the title and an empty anchor.
 
 ## Limits
 
