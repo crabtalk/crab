@@ -53,18 +53,6 @@ The audit keeps scans, the latest report and the unfinished audit for each site 
 
 Audits are free to run.
 
-## Search volumes
-
-`volumes` reports how many times a month Google is searched for each query in the var `queries`, one a line, in the United States, most searched first: the average of the last 12 months, and each month.
-
-```sh
-crab call crabtalk/aeo volumes '{}'
-```
-
-The figures come from DataForSEO through the `dataforseo` credential and are kept in the deployment's own database. `volumes` reads them, never calls DataForSEO, and is free to call. The cron `refresh` runs daily at 06:00 UTC and asks DataForSEO, in one request, only for the listed queries without a figure from the current month: once a month for an unchanged list, and the day after a query is added. `crab cron run crabtalk/aeo refresh` runs it at once. Queries are lowercased with their spaces collapsed, and `queries` lists at most 1,000. A query Google has no figure for reports none until the next month's refresh.
-
-A remix sets `queries` in `crab.remix.toml`, and the `dataforseo` credential to the Base64 of its DataForSEO `login:password`. Without the credential `refresh` fails and `volumes` reports no figures.
-
 ## Search Console
 
 Four tools read one Google Search Console property, the var `property`. On `crabtalk/aeo` it is `sc-domain:crabtalk.ai`: anyone can read crabtalk.ai's own search data.
@@ -92,4 +80,4 @@ Accepts at most 12,000 DOM nodes, 12,000 start tags, 12,000 total attributes, de
 
 Markdown coverage adds up to two GETs at the root and up to two per page the run audits or rechecks after a prior audit. The audit tries the method that worked at the root first, then falls back to the other: a `.md` URL (`index.html.md` for a trailing slash) or `Accept: text/markdown`.
 
-[Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md) · [Google metadata documentation](https://developers.google.com/search/docs/crawling-indexing/special-tags) · [Search Console API](https://developers.google.com/webmaster-tools/v1/api_reference_index) · [DataForSEO search volume](https://docs.dataforseo.com/v3/keywords_data/google_ads/search_volume/live/)
+[Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md) · [Google metadata documentation](https://developers.google.com/search/docs/crawling-indexing/special-tags) · [Search Console API](https://developers.google.com/webmaster-tools/v1/api_reference_index)

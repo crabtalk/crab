@@ -25,10 +25,6 @@ path = "audit.rs"
 name = "inspect"
 path = "inspect.rs"
 
-[[test]]
-name = "volumes"
-path = "volumes.rs"
-
 [dev-dependencies]
 anyhow.workspace = true
 berm.workspace = true

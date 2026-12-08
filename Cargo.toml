@@ -48,7 +48,6 @@ cloudflare-analytics = { package = "crabkit-cloudflare-analytics", path = "servi
 crawl = { package = "crabkit-crawl", path = "services/kits/crawl", version = "0.2.1-pre.1" }
 github = { package = "crabkit-github", path = "services/kits/github", version = "0.2.1-pre.1" }
 webpage = { package = "crabkit-webpage", path = "services/kits/webpage", version = "0.2.1-pre.1" }
-dataforseo = { package = "crabkit-dataforseo", path = "services/kits/dataforseo", version = "0.2.1-pre.1" }
 lake = { package = "crabkit-lake", path = "services/kits/lake", version = "0.2.1-pre.1" }
 neon = { package = "crabkit-neon", path = "services/kits/neon", version = "0.2.1-pre.1" }
 search-console = { package = "crabkit-search-console", path = "services/kits/search-console", version = "0.2.1-pre.1" }

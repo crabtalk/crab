@@ -967,7 +967,6 @@ version = "0.2.1-pre.1"
 dependencies = [
  "berm-lang",
  "crab-sitemap",
- "crabkit-dataforseo",
  "crabkit-search-console",
  "crabkit-webpage",
  "http-link",
@@ -1154,7 +1153,6 @@ dependencies = [
  "crabkit-auth",
  "crabkit-cloudflare-analytics",
  "crabkit-crawl",
- "crabkit-dataforseo",
  "crabkit-github",
  "crabkit-lake",
  "crabkit-neon",
@@ -1190,13 +1188,6 @@ dependencies = [
  "crab-html",
  "crab-sitemap",
  "url",
-]
-
-[[package]]
-name = "crabkit-dataforseo"
-version = "0.2.1-pre.1"
-dependencies = [
- "berm-lang",
 ]
 
 [[package]]

@@ -8,8 +8,6 @@ pub use auth;
 pub use cloudflare_analytics;
 #[cfg(feature = "crawl")]
 pub use crawl;
-#[cfg(feature = "dataforseo")]
-pub use dataforseo;
 #[cfg(feature = "github")]
 pub use github;
 #[cfg(feature = "lake")]
