@@ -129,7 +129,7 @@ impl<E: Env> Host<E> {
 /// How a call ended.
 pub struct Invoked {
     pub result: Output,
-    /// The tool refused its caller; `result` is then [`Output::Failed`].
+    /// The tool refused the call; `result` is then [`Output::Failed`].
     pub denied: bool,
     /// What the chain used, over every service it reached.
     pub meter: Meter,

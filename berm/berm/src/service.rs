@@ -15,7 +15,7 @@ use crate::{
     tape::{Deck, Taping},
 };
 use anyhow::{Context, Result, bail};
-use berm_api::{Budget, Manifest, Output, Runtime, ToolSpec, digest, host};
+use berm_api::{Budget, Manifest, Output, Runtime, ToolSpec, digest, host, schema::Validator};
 use std::{
     collections::BTreeMap,
     error, fmt,
@@ -73,6 +73,8 @@ struct Tool {
     query: bool,
     /// What one invocation of it is held to.
     budget: Budget,
+    /// Its parameters' schema, for a public tool that declares parameters.
+    parameters: Option<Validator>,
 }
 
 pub(crate) enum Load {
@@ -129,6 +131,11 @@ impl Service {
                         budget: spec
                             .and_then(|spec| spec.budget)
                             .map_or(engine.budget, |limits| limits.over(engine.budget)),
+                        parameters: spec
+                            .filter(|spec| {
+                                spec.public && spec.parameters.get("properties").is_some()
+                            })
+                            .and_then(|spec| Validator::try_from(&spec.parameters).ok()),
                     },
                 );
             }
@@ -236,6 +243,28 @@ impl Service {
             .tools
             .iter()
             .any(|spec| spec.name == tool && spec.public)
+    }
+
+    /// Refuse `args` for `tool` before it runs: not JSON, or not what its
+    /// parameters' schema takes. A property given `null` counts as left out,
+    /// as the tool reads it, and no arguments as `{}`.
+    pub fn check(&self, tool: &str, args: &[u8]) -> Result<(), String> {
+        let Some(parameters) = self
+            .tools
+            .get(tool)
+            .and_then(|tool| tool.parameters.as_ref())
+        else {
+            return Ok(());
+        };
+        let mut args = match args {
+            [] => serde_json::Value::Object(Default::default()),
+            args => serde_json::from_slice(args)
+                .map_err(|error| format!("invalid arguments: not JSON: {error}"))?,
+        };
+        unset_nulls(&mut args);
+        parameters
+            .validate(&args)
+            .map_err(|error| format!("invalid arguments: {error}"))
     }
 
     /// Whether `tool` takes a call from outside with no caller.
@@ -481,6 +510,7 @@ impl Service {
         let Some(&Tool {
             query: declared,
             budget,
+            ..
         }) = self.tools.get(tool)
         else {
             bail!("service exports no tool named {tool:?}");
@@ -626,6 +656,18 @@ impl Service {
     }
 }
 
+/// Drop every object property set to `null`, at any depth.
+fn unset_nulls(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(object) => {
+            object.retain(|_, value| !value.is_null());
+            object.values_mut().for_each(unset_nulls);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(unset_nulls),
+        _ => {}
+    }
+}
+
 /// Close `scope` over what a done invocation kept on `held`, its own journal
 /// when it has one, or take back what it wrote to `journal` past `mark`.
 async fn settle(
@@ -701,7 +743,7 @@ pub struct Ended {
 pub struct Outcome {
     /// [`Output::Failed`] is the service's own reported failure.
     pub result: Output,
-    /// The service refused its caller through `berm.deny`; `result` is then
+    /// The service refused the call through `berm.deny`; `result` is then
     /// [`Output::Failed`].
     pub denied: bool,
     /// Empty when `result` is [`Output::Failed`].

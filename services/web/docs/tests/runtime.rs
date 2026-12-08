@@ -206,6 +206,15 @@ async fn reads_only_the_docs_paths_and_named_pages_into_searchable_sections() ->
         .await?;
     assert_eq!(pricing["markdown"], PRICING);
 
+    let missing = host
+        .call(
+            SERVICE,
+            "read",
+            br#"{"page":"gopher://127.0.0.1:6379/_INFO"}"#,
+        )
+        .await?;
+    assert!(missing.denied, "{:?}", missing.result);
+
     let lines = host
         .call_json(SERVICE, "grep", json!({"text": "CRAB DOMAIN ADD"}))
         .await?;

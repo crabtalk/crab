@@ -61,10 +61,10 @@ fn pages() -> &'static [String] {
 }
 
 /// The page `page` names: an absolute URL, or a path on the site.
-fn page_url(page: &str) -> Result<String, CallError> {
+fn page_url(page: &str) -> Result<String> {
     let url = site()?
         .join(page.trim())
-        .map_err(|_| CallError::Failed(format!("{page} is not a page URL or path")))?;
+        .map_err(|_| berm_lang::deny(&format!("{page} is not a page URL or path")))?;
     Ok(String::from(url))
 }
 
@@ -199,7 +199,12 @@ pub fn read(
     };
     let url = page_url(&page)?;
     store::read(&url, section.as_deref())?.ok_or_else(|| {
-        format!("no docs page at {url} with that section; search for it first").into()
+        berm_lang::deny(&match section {
+            Some(section) => {
+                format!("no docs page at {url} with a section {section:?}; search for it first")
+            }
+            None => format!("no docs page at {url}; search for it first"),
+        })
     })
 }
 
