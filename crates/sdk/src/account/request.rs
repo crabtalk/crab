@@ -263,6 +263,10 @@ pub struct AskedCredential {
     #[serde(default)]
     pub hosts: Vec<String>,
     pub secrets: Vec<AskedSecret>,
+    /// The Google OAuth scopes it asks for. A credential with any is set by
+    /// connecting a Google account, never by entering its secret.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub google: Vec<String>,
     /// Set through this request. The request completes once every one is.
     #[serde(default)]
     pub saved: bool,
@@ -299,6 +303,7 @@ impl AskedCredential {
                     set: false,
                 })
                 .collect(),
+            google: credential.google,
             saved: false,
         }
     }
