@@ -1,8 +1,11 @@
 //! Running a tool as the first link of a chain.
 
-use crate::{env::Env, host::Host};
+use crate::{Denied, InRunLogs, env::Env, host::Host};
 use anyhow::{Context, Result};
-use berm::{ByTool, Client, Ended, Meter, Meters, Outcome, Service, User, chain, tape::Taping};
+use berm::{
+    ByTool, Client, Ended, Meter, Meters, Outcome, Service, User, bound::cpu::Overrun, chain,
+    tape::Taping,
+};
 use berm_api::{Output, host::NestedCall};
 use std::sync::Arc;
 
@@ -79,7 +82,17 @@ impl<E: Env> Host<E> {
                 own
             });
         let meter = self.metered(meters);
-        let outcome = self.commit_outcome(outcome?).await?;
+        let ended = match outcome {
+            Ok(outcome) => self.commit_outcome(outcome).await,
+            Err(error) => Err(error),
+        };
+        let outcome = ended.map_err(|error| {
+            if !(Denied::internal(&error) || error.is::<Overrun>()) {
+                return error;
+            }
+            self.logs.failed(&deployed.name, call, &error);
+            error.context(InRunLogs)
+        })?;
         Ok(Invoked {
             result: outcome.result,
             denied: outcome.denied,
@@ -116,7 +129,7 @@ impl<E: Env> Host<E> {
 /// How a call ended.
 pub struct Invoked {
     pub result: Output,
-    /// The tool refused its caller; `result` is then [`Output::Failed`].
+    /// The tool refused the call; `result` is then [`Output::Failed`].
     pub denied: bool,
     /// What the chain used, over every service it reached.
     pub meter: Meter,

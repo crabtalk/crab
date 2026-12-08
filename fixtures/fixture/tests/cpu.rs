@@ -1,10 +1,13 @@
 //! A call's CPU time, metered and bounded.
 
 use anyhow::Result;
-use berm::{Berm, Calls, Callsite, Config, Engine, Meters, Syscall, abi, chain, tape::Taping};
+use berm::{
+    Berm, Calls, Callsite, Config, Engine, Meters, Syscall, abi, bound::cpu::Overrun, chain,
+    tape::Taping,
+};
 use berm_api::{Budget, Output};
 use berm_build::fixture;
-use berm_host::test::TestHost;
+use berm_host::{Denied, test::TestHost};
 use std::{sync::Arc, thread, time::Duration};
 use tokio::runtime::Builder;
 
@@ -21,6 +24,24 @@ async fn a_call_is_metered_the_cpu_it_spent() -> Result<()> {
     assert!(matches!(long.result, Output::Done(_)));
     assert!(long.meter.cpu > short.meter.cpu);
     assert!(long.meter.cpu > 1_000, "{}µs", long.meter.cpu);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_call_reads_the_cpu_it_has_left() -> Result<()> {
+    let host = TestHost::open(0).await?;
+    host.deploy("fixture", &fixture::image("berm-fixture")?)
+        .await?;
+
+    let called = host
+        .call("fixture", "spent", br#"{"rounds":50000000}"#)
+        .await?;
+    let Output::Done(result) = called.result else {
+        panic!("spent failed: {:?}", called.result);
+    };
+    let [before, after]: [u64; 2] = serde_json::from_str(&result)?;
+    assert!(before <= Budget::DEFAULT.cpu, "{before}µs");
+    assert!(after < before, "{before}µs then {after}µs");
     Ok(())
 }
 
@@ -45,15 +66,29 @@ async fn a_call_past_its_cpu_budget_is_stopped_on_a_fresh_thread() -> Result<()>
         Builder::new_current_thread()
             .enable_all()
             .build()?
-            .block_on(host.call("fixture", "spin", br#"{"rounds":1000000000000}"#))
+            .block_on(async {
+                let ran = host
+                    .call("fixture", "spin", br#"{"rounds":1000000000000}"#)
+                    .await;
+                Ok((host, ran))
+            })
     })
     .join()
     .expect("the CPU-budget worker panicked");
-    let error = format!("{:#}", ran.expect_err("the call is stopped"));
+    let (host, ran) = ran?;
+    let error = ran.expect_err("the call is stopped");
+    let message = format!("{error:#}");
     assert!(
-        error.contains("ran past its budget of 1000µs of CPU"),
-        "{error}"
+        message.contains("ran past its budget of 1000µs of CPU"),
+        "{message}"
     );
+    let denied = Denied::from(error);
+    assert_eq!(denied.status.as_u16(), 503);
+    assert_eq!(denied.explain, Some(Overrun::EXPLANATION));
+    host.flush().await?;
+    let logged = host.logs("fixture", Some("host")).await?;
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(logged[0].data.contains("ran past its budget"), "{logged:?}");
     Ok(())
 }
 

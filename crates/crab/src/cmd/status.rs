@@ -29,7 +29,7 @@ pub fn run(client: &Client, named: Option<&str>, json: bool) -> Result<()> {
     let contexts = Contexts::load()?;
     let context = named
         .or(contexts.current.as_deref())
-        .unwrap_or(context::DEFAULT)
+        .unwrap_or(context::TOKEN)
         .to_owned();
     let serving = runtime::wait(client.health()).unwrap_or(false);
     let credential = if client.owner.is_some() {

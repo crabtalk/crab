@@ -1,9 +1,10 @@
 //! What a call ran with: kept for a call that failed, held in memory and once
-//! written, and for no other.
+//! written, and for no other; arguments its tool's schema does not take
+//! refused before it runs.
 
 use anyhow::Result;
 use berm_api::{
-    digest,
+    Output, digest,
     host::{CallPage, Caller, Outcome, User},
 };
 use berm_build::fixture;
@@ -78,5 +79,83 @@ async fn a_failed_call_keeps_its_input_and_a_done_one_none() -> Result<()> {
         assert!(format!("{error:?}").contains("kept no input"), "{error:?}");
         assert!(host.host.call_input("acct/fixture", 999).await.is_err());
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn arguments_the_schema_does_not_take_are_refused_before_the_tool_runs() -> Result<()> {
+    let host = TestHost::open(0).await?;
+    let image = fixture::image("berm-fixture")?;
+    host.deploy("acct/fixture", &image).await?;
+    let caller = Caller {
+        account: None,
+        id: "acct".to_owned(),
+        app: None,
+        user: None,
+        client: None,
+        agent: None,
+        member: false,
+        key: None,
+    };
+    let call = |tool: &'static str, args: Vec<u8>| {
+        host.host
+            .call("acct/fixture", Some(&caller), tool, args, false)
+    };
+
+    for args in [
+        &br#"{"query":123}"#[..],
+        br#"{"query":["hi"]}"#,
+        br#"{"page":1}"#,
+        b"",
+        b"not json",
+    ] {
+        let refused = call("echo", args.to_vec()).await.unwrap_err();
+        assert_eq!(refused.status.as_u16(), 400, "{args:?}: {refused:?}");
+    }
+    for args in [
+        &br#"{"query":"hi","page":null}"#[..],
+        br#"{"query":"hi","unknown":1}"#,
+    ] {
+        let (_, output) = call("echo", args.to_vec()).await?;
+        assert!(matches!(output, Output::Done(_)), "{args:?}: {output:?}");
+    }
+    let (_, output) = call(
+        "invoke",
+        br#"{"service":"acct/fixture","tool":"echo","args":"{\"query\":1}"}"#.to_vec(),
+    )
+    .await?;
+    let Output::Failed(failure) = output else {
+        panic!("a nested call with arguments echo does not take is refused: {output:?}");
+    };
+    assert!(failure.contains("invalid arguments"), "{failure}");
+
+    host.flush().await?;
+    let (calls, _) = host
+        .host
+        .calls(
+            "acct/fixture",
+            CallPage {
+                service: None,
+                project: None,
+                tool: Some("echo".to_owned()),
+                event: None,
+                q: None,
+                outcome: None,
+                since: None,
+                until: None,
+                before: None,
+                limit: 20,
+            },
+        )
+        .await?;
+    let refused = calls
+        .iter()
+        .filter(|c| c.outcome == Outcome::Refused)
+        .count();
+    assert_eq!(refused, 5, "{calls:?}");
+    assert!(
+        calls.iter().all(|c| c.outcome != Outcome::Failed),
+        "{calls:?}"
+    );
     Ok(())
 }

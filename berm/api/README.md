@@ -16,7 +16,7 @@ for tool in &manifest.tools {
 
 `events::Source::try_from(&ToolSpec)` checks a durable event hook and extracts its filter and payload schemas. `Source::qualify` prefixes the external event name with its deployment address. `Source::page` decodes a source response and checks its resume framing. The cursor stays in the source's tool arguments and is excluded from subscription filters. Manifest loading rejects malformed sources and duplicate event names. These definitions do not implement MCP subscriptions or delivery.
 
-Tool responses carry `host::DENIED` (`berm-denied: 1`) when the tool refused its caller. The `Output::Failed` body remains unchanged.
+Tool responses carry `host::DENIED` (`berm-denied: 1`) when the tool refused the call, for its caller or what it asked. The `Output::Failed` body remains unchanged.
 
 `Service`, `ToolSpec` and `Output` are the control API's own shapes.
 `Output::Failed` is the service's own report and arrives with the same `200` a

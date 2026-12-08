@@ -7,7 +7,7 @@
 
 use crate::{
     Budget, Invocation, Meter, Pool, abi,
-    bound::{cpu::Clock, watchdog},
+    bound::{cpu::Overrun, watchdog},
     code::{Code, Resident},
     syscall::{self, Abort, Door, Table},
     tape::{self, Answer},
@@ -90,7 +90,7 @@ impl Default for Config {
             instances: 1_000,
             memory: 128 << 20,
             reserved: 0,
-            cpu: Duration::from_millis(100),
+            cpu: Duration::from_secs(300),
             read: 1_000_000,
             written: 1_000_000,
             budget: Budget::DEFAULT,
@@ -357,12 +357,13 @@ impl Image {
             .with_context(|| format!("service exports no entry named {export:?}"))?;
         let deadline = invocation.at.deadline;
         let cpu = invocation.cpu.clone();
+        let clock = invocation.clock.clone();
         let mut store = Store::new(&self.engine, invocation);
         store.limiter(|invocation| &mut invocation.held);
 
         // Checked at every tick: a guest past its deadline traps as interrupted,
-        // and one past its CPU budget is stopped and marked so.
-        let clock = Arc::new(Clock::default());
+        // one past its CPU budget is stopped and marked so, and any other
+        // yields its thread to the calls waiting for one.
         let over = Arc::new(AtomicBool::new(false));
         store.set_epoch_deadline(1);
         store.epoch_deadline_callback({
@@ -375,7 +376,7 @@ impl Image {
                     over.store(true, Ordering::Relaxed);
                     return Err(Trap::Interrupt.into());
                 }
-                Ok(UpdateDeadline::Continue(1))
+                Ok(UpdateDeadline::Yield(1))
             }
         });
 
@@ -416,10 +417,9 @@ impl Image {
             ..Meter::default()
         });
         if over.load(Ordering::Relaxed) || clock.spent() / 1_000 > cpu.load(Ordering::Relaxed) {
-            bail!(
-                "ran past its budget of {}µs of CPU",
-                cpu.load(Ordering::Relaxed)
-            );
+            bail!(Overrun {
+                budget: cpu.load(Ordering::Relaxed)
+            });
         }
         if Instant::now() >= deadline {
             bail!(watchdog::Expired);

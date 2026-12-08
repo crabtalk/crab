@@ -1,5 +1,5 @@
 use alloc::string::String;
-use berm_lang::{Caller, Result, caller, caller_storage, deny, random};
+use berm_lang::{Caller, Result, abi::secrets::Id, caller, caller_storage, deny, random, secret};
 
 const CLAIM_ACCOUNT: &str = "claim_account";
 
@@ -17,6 +17,11 @@ impl Account {
             member,
             claim_id: caller_storage::get(CLAIM_ACCOUNT)?,
         })
+    }
+
+    pub fn granted_secret<'a>(&self, id: &'a str, host: &str) -> Result<Option<Id<'a>>> {
+        let id = Id::try_from(id)?;
+        Ok(secret::owner(id.0, host)?.map(|_| id))
     }
 
     // The guest sees the API key's creator. Caller storage belongs to the key's account.

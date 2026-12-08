@@ -115,7 +115,7 @@ async fn opened(dir: &Path, config: &crate::Config, edges: Edges<Test>) -> Resul
 pub struct Ran {
     /// What the tool answered, or the failure it reported.
     pub result: Output,
-    /// The tool refused its caller; `result` is then [`Output::Failed`].
+    /// The tool refused the call; `result` is then [`Output::Failed`].
     pub denied: bool,
     /// What the chain used, over every service it reached.
     pub meter: Meter,

@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use std::os::unix::fs::PermissionsExt;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
-/// The context that is always there: the local host on this machine.
-pub const DEFAULT: &str = "default";
+/// The context `crab dev` keeps for the address it listens on.
+pub const DEV: &str = "dev";
 
-/// Where `crab dev` listens by default, and the `default` context talks.
+/// Where `crab dev` listens by default.
 pub const LOCAL: &str = "127.0.0.1:7777";
 
 /// The file, under `~/.crab`.
@@ -65,7 +65,7 @@ impl Context {
     }
 }
 
-/// Every context but [`DEFAULT`], and which one is in use.
+/// Every context, and which one is in use.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Contexts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -131,19 +131,40 @@ impl Contexts {
                 owner: Some(owner),
             });
         }
-        let name = name.or(self.current.as_deref()).unwrap_or(DEFAULT);
-        if name == DEFAULT {
-            return Ok(Context {
-                host: format!("http://{LOCAL}"),
-                token: None,
-                account_id: None,
-                owner: None,
-            });
-        }
+        let Some(name) = name.or(self.current.as_deref()) else {
+            bail!(
+                "no context in use: sign in to Cloud with `crab auth login`, or start the local host with `crab dev`"
+            );
+        };
         match self.contexts.get(name) {
             Some(context) => Ok(context.clone()),
             None => bail!("no context named {name:?}; `crab context ls` lists them"),
         }
+    }
+
+    /// The Cloud that prices the calls of context `name`, or of the one in
+    /// use, and explains error codes: [`Context::cloud`], or [`login::CLOUD`]
+    /// when no context is in use.
+    pub fn cloud(&self, name: Option<&str>) -> Result<Client> {
+        if name.is_none() && self.current.is_none() && env::var(TOKEN).is_err() {
+            return Ok(Client::new(login::CLOUD));
+        }
+        Ok(self.get(name)?.cloud())
+    }
+
+    /// Name context `old` `new`, keeping it in use when it was.
+    pub fn rename(&mut self, old: &str, new: &str) -> Result<()> {
+        if self.contexts.contains_key(new) {
+            bail!("a context named {new:?} already exists");
+        }
+        let Some(context) = self.contexts.remove(old) else {
+            bail!("no context named {old:?}; `crab context ls` lists them");
+        };
+        self.contexts.insert(new.to_owned(), context);
+        if self.current.as_deref() == Some(old) {
+            self.current = Some(new.to_owned());
+        }
+        Ok(())
     }
 }
 

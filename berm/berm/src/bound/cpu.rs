@@ -19,6 +19,25 @@ use std::{
 
 const IDLE: u64 = u64::MAX;
 
+/// An invocation ran past its budget of CPU.
+#[derive(Debug)]
+pub struct Overrun {
+    /// The budget, in microseconds.
+    pub budget: u64,
+}
+
+impl Overrun {
+    pub const EXPLANATION: &str = "E0120";
+}
+
+impl std::fmt::Display for Overrun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ran past its budget of {}µs of CPU", self.budget)
+    }
+}
+
+impl std::error::Error for Overrun {}
+
 thread_local! {
     /// CPU nanoseconds the invocations polled inside the current poll spent,
     /// theirs and their own callees' together.

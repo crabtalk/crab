@@ -56,6 +56,20 @@ pub fn spin(rounds: u64) -> Result<u64> {
     Ok(acc)
 }
 
+/// Spent
+///
+/// Loops `rounds` times, answering the CPU left before and after.
+#[tool(access = "public")]
+pub fn spent(rounds: u64) -> Result<Vec<u64>> {
+    let before = berm_lang::cpu_left();
+    let mut acc = 0u64;
+    for round in 0..rounds {
+        acc = core::hint::black_box(acc.wrapping_mul(31).wrapping_add(round));
+    }
+    core::hint::black_box(acc);
+    Ok(alloc::vec![before, berm_lang::cpu_left()])
+}
+
 /// Lowered
 ///
 /// Lowers this call's memory budget to `memory` bytes, `0` keeping it, then

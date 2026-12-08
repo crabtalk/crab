@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.2.1",
+    "date": "2026-12-08",
+    "summary": "A tool may declare up to 5 minutes of CPU a call, an overrun answers E0120 in its run logs, and arguments a tool's schema does not take are refused before it runs; contexts are now dev and the Cloud ones you sign in to, and aeo drops its DataForSEO search volumes.",
+    "new": [
+      "A tool may declare up to 300,000,000 µs (5 min) of CPU a call in budget(cpu = …); a tool that declares none still gets 100 ms",
+      "berm_lang::cpu_left() answers the CPU a call has left, for a tool that paces its own work",
+      "A call past its CPU budget answers 503 with E0120, and the failure is written to the service's run logs",
+      "A call whose arguments the tool's schema does not take is refused with 400 before it runs: it is recorded as refused, never failed, and costs nothing",
+      "analytics reports a zone's Cloudflare traffic with the caller's own Cloudflare credentials",
+      "docs keeps the pages its pages var names beside the docs path; crabtalk/docs reads crabtalk.ai's pricing page"
+    ],
+    "changed": [
+      "crab has no built-in default context: crab dev keeps the context dev and puts it in use when none is, crab auth login keeps a Cloud context, and with none in use a command says to sign in or start the local host",
+      "crab context rename renames a context",
+      "berm_lang::deny refuses the call for who made it or for what it asked, and the call is counted as denied; docs denies a read of a page it does not hold",
+      "A call's host failure and its caller storage failures are written to its run logs, not the node's",
+      "aeo's audit declares 30 s of CPU and paces its stages by the CPU each took",
+      "aeo's volumes tool, its refresh cron, its queries var and the dataforseo kit are removed"
+    ]
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-04",
     "summary": "Workflows are gone, and a long job is a tool called again until it finishes; a deploy migrates every caller's storage before it switches and goes to the account its image name names, and an image built by crab 0.1.14 keeps running on 0.2.0 hosts, with its workflows refused.",

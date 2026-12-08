@@ -126,6 +126,10 @@ async fn files_are_isolated_migrate_at_deploy_and_survive_service_removal() -> R
         .unwrap_err();
     assert_eq!(error.status, StatusCode::FORBIDDEN);
     assert_eq!(error.explain, Some(storage::ANONYMOUS));
+    host.flush().await?;
+    let logged = host.logs("counter", Some("caller_storage")).await?;
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(logged[0].data.contains("signed-in caller"), "{logged:?}");
     let (one, two) = tokio::try_join!(
         count(&host, "counter", &alice, "increment"),
         count(&host, "counter", &alice, "increment")

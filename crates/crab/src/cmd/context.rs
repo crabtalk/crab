@@ -1,7 +1,7 @@
 //! `crab context` — name the hosts `crab` talks to, and pick one.
 
 use crate::{
-    context::{self, Context, Contexts},
+    context::{Context, Contexts},
     terminal,
 };
 use anyhow::{Context as _, Result, bail};
@@ -34,12 +34,6 @@ pub fn add(
         }
         false => token.map(str::to_owned),
     };
-    if name == context::DEFAULT {
-        bail!(
-            "{:?} is this machine's local host and cannot be replaced",
-            context::DEFAULT
-        );
-    }
     if owner.is_some() != token.is_some() {
         bail!("a Cloud context takes both `--token` and `--org` or `--user`");
     }
@@ -80,14 +74,11 @@ struct Listed<'a> {
 
 pub fn ls(json: bool) -> Result<()> {
     let contexts = Contexts::load()?;
-    let current = contexts.current.as_deref().unwrap_or(context::DEFAULT);
-    let default = contexts.get(Some(context::DEFAULT))?;
-    let rows = std::iter::once((context::DEFAULT, &default)).chain(
-        contexts
-            .contexts
-            .iter()
-            .map(|(name, at)| (name.as_str(), at)),
-    );
+    let current = contexts.current.as_deref();
+    let rows = contexts
+        .contexts
+        .iter()
+        .map(|(name, at)| (name.as_str(), at));
     if json {
         let listed: Vec<Listed> = rows
             .map(|(name, at)| Listed {
@@ -95,13 +86,13 @@ pub fn ls(json: bool) -> Result<()> {
                 host: &at.host,
                 owner: &at.owner,
                 signed_in: at.token.is_some(),
-                current: name == current,
+                current: Some(name) == current,
             })
             .collect();
         return terminal::json(&listed);
     }
     for (name, at) in rows {
-        let mark = if name == current { "*" } else { " " };
+        let mark = if Some(name) == current { "*" } else { " " };
         match &at.owner {
             Some(Owner::Org(org)) => println!("{mark} {name}  {}  org {org}", at.host),
             Some(Owner::User(user)) => {
@@ -110,6 +101,15 @@ pub fn ls(json: bool) -> Result<()> {
             None => println!("{mark} {name}  {}", at.host),
         }
     }
+    Ok(())
+}
+
+/// Name context `old` `new`.
+pub fn rename(old: &str, new: &str) -> Result<()> {
+    let mut contexts = Contexts::load()?;
+    contexts.rename(old, new)?;
+    contexts.save()?;
+    eprintln!("renamed {old} to {new}");
     Ok(())
 }
 

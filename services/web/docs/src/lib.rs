@@ -1,5 +1,6 @@
-//! A site's documentation for agents: the pages under its `site` URL's path, as its
-//! sitemaps list them, read into Markdown sections that `search`, `read` and
+//! A site's documentation for agents: the pages under its `site` URL's path and
+//! those its `pages` var names, as its sitemaps list them, read into Markdown
+//! sections that `search`, `read` and
 //! `grep` answer from. `crawl` keeps them current.
 
 use berm_lang::{CallError, Result, tool};
@@ -41,15 +42,33 @@ fn prefix() -> &'static str {
     PREFIX.get_or_init(|| site().map_or_else(|_| String::from("/"), |url| url.path().to_owned()))
 }
 
+/// The paths of the pages kept beside the docs' path, from the `pages` var, read
+/// once a call.
+fn pages() -> &'static [String] {
+    static PAGES: OnceLock<Vec<String>> = OnceLock::new();
+    PAGES.get_or_init(|| {
+        let (Ok(site), Ok(pages)) = (site(), berm_lang::var("pages")) else {
+            return Vec::new();
+        };
+        pages
+            .lines()
+            .map(str::trim)
+            .filter(|page| !page.is_empty())
+            .filter_map(|page| site.join(page).ok())
+            .map(|url| url.path().to_owned())
+            .collect()
+    })
+}
+
 /// The page `page` names: an absolute URL, or a path on the site.
-fn page_url(page: &str) -> Result<String, CallError> {
+fn page_url(page: &str) -> Result<String> {
     let url = site()?
         .join(page.trim())
-        .map_err(|_| CallError::Failed(format!("{page} is not a page URL or path")))?;
+        .map_err(|_| berm_lang::deny(&format!("{page} is not a page URL or path")))?;
     Ok(String::from(url))
 }
 
-/// The crawler: the site's sitemap URLs under the docs' path. A page answered as
+/// The crawler: the site's sitemap URLs under the docs' path or named by `pages`. A page answered as
 /// Markdown costs about a millisecond of CPU to keep, and one read from HTML
 /// tens of milliseconds, so a run takes 20 pages and one page of HTML at most.
 pub struct Docs;
@@ -71,7 +90,7 @@ impl Crawler for Docs {
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         let path = url.path();
-        path.starts_with(prefix()).then_some(DOC)
+        (path.starts_with(prefix()) || pages().iter().any(|page| page == path)).then_some(DOC)
     }
 
     fn read(_domain: &str, url: &str, _kind: &str, body: &Body) -> Result<usize, CallError> {
@@ -180,7 +199,12 @@ pub fn read(
     };
     let url = page_url(&page)?;
     store::read(&url, section.as_deref())?.ok_or_else(|| {
-        format!("no docs page at {url} with that section; search for it first").into()
+        berm_lang::deny(&match section {
+            Some(section) => {
+                format!("no docs page at {url} with a section {section:?}; search for it first")
+            }
+            None => format!("no docs page at {url}; search for it first"),
+        })
     })
 }
 

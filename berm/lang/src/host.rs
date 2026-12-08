@@ -149,6 +149,14 @@ pub fn deadline() -> u64 {
     sys::DEADLINE(0, 0)
 }
 
+/// Microseconds of CPU this call has left of its budget.
+///
+/// Work inside host calls counts against it. A call that runs past its budget
+/// is stopped and commits nothing.
+pub fn cpu_left() -> u64 {
+    sys::CPU_LEFT(0, 0)
+}
+
 /// Fill `buffer` with bytes from the host's secure random source.
 pub fn random(buffer: &mut [u8]) {
     sys::RANDOM(buffer.as_mut_ptr() as usize, buffer.len());

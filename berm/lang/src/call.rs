@@ -233,8 +233,8 @@ pub fn client_ip() -> Result<Option<IpAddr>, CallError> {
     }
 }
 
-/// Refuse this call's caller with `message`: the tool fails, and the host
-/// counts the call as denied.
+/// Refuse this call, for who made it or for what it asked, with `message`: the
+/// tool fails, and the host counts the call as denied.
 pub fn deny(message: &str) -> crate::Error {
     host::deny();
     message.into()

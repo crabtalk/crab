@@ -141,6 +141,10 @@ impl<E: Env> Host<E> {
             ));
         }
         self.reaches(service, spec, caller.as_ref())?;
+        if let Err(message) = deployed.check(tool, &args) {
+            let invalid = deny(StatusCode::BAD_REQUEST, message);
+            return Err(self.record_outside_refusal(service, tool, caller.as_ref(), invalid));
+        }
         let call = Call {
             service: service.to_owned(),
             tool: tool.to_owned(),

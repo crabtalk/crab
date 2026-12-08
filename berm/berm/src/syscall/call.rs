@@ -243,6 +243,9 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                 if !target.public(tool) {
                     return refuse(format!("{service} has no public tool named {tool:?}"));
                 }
+                if let Err(message) = target.check(tool, args.as_bytes()) {
+                    return refuse(message);
+                }
 
                 let stack: Arc<[Arc<str>]> = at
                     .stack

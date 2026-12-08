@@ -32,6 +32,9 @@ pub(crate) fn syscall<E: Env>(host: &Weak<Inner<E>>) -> Syscall {
 }
 
 /// Logs not yet written.
+/// The topic a call's failure on the host is logged under.
+pub(crate) const HOST: &str = "host";
+
 pub(crate) struct Pending {
     pending: Mutex<Vec<Emitted>>,
     flight: Mutex<Flight<Emitted>>,
@@ -90,6 +93,18 @@ impl Pending {
             at: (self.now)(),
             topics: log.topics,
             data: log.data,
+        });
+    }
+
+    /// Keep `error`, the host's own failure of call `call` into `service`, as
+    /// one of its logs under [`HOST`], where the service's owner reads it.
+    pub(crate) fn failed(&self, service: &str, call: u64, error: &anyhow::Error) {
+        self.pending.lock().push(Emitted {
+            service: service.to_owned(),
+            call: Some(call),
+            at: (self.now)(),
+            topics: vec![HOST.into()],
+            data: format!("{error:#}").chars().take(1000).collect(),
         });
     }
 

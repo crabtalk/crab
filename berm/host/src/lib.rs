@@ -10,6 +10,7 @@ use axum::{
     http::{HeaderValue, Response as HttpResponse, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use berm::bound::cpu::Overrun;
 use berm_api::{Failed, UnspokenAbi, host::Failure};
 use serde_json::Value;
 use std::fmt;
@@ -130,6 +131,28 @@ impl fmt::Display for Denied {
 
 impl std::error::Error for Denied {}
 
+/// Marks a call's failure whose cause is already in that call's run logs.
+#[derive(Debug)]
+pub struct InRunLogs;
+
+impl fmt::Display for InRunLogs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the call failed on the host; its run logs say why")
+    }
+}
+
+impl Denied {
+    /// Whether `e` is the host's own failure, which converts to a bare
+    /// `internal error`, as opposed to a refusal its caller is told about.
+    pub(crate) fn internal(e: &anyhow::Error) -> bool {
+        !(e.is::<Failure>()
+            || e.is::<berm::bound::watchdog::Expired>()
+            || e.is::<berm::MemoryLimit>()
+            || e.is::<Overrun>()
+            || e.is::<Self>())
+    }
+}
+
 impl From<anyhow::Error> for Denied {
     fn from(e: anyhow::Error) -> Self {
         if let Some(failure) = e.downcast_ref::<Failure>() {
@@ -139,13 +162,19 @@ impl From<anyhow::Error> for Denied {
             return deny(StatusCode::GATEWAY_TIMEOUT, e.to_string())
                 .explained(berm::bound::watchdog::Expired::EXPLANATION);
         }
+        if e.is::<Overrun>() {
+            return deny(StatusCode::SERVICE_UNAVAILABLE, e.to_string())
+                .explained(Overrun::EXPLANATION);
+        }
         if e.is::<berm::MemoryLimit>() {
             return deny(StatusCode::TOO_MANY_REQUESTS, e.to_string()).explained(Self::MEMORY);
         }
         match e.downcast::<Self>() {
             Ok(denied) => denied,
             Err(e) => {
-                tracing::error!("host failed: {e:#}");
+                if !e.is::<InRunLogs>() {
+                    tracing::error!("host failed: {e:#}");
+                }
                 deny(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
             }
         }

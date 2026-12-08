@@ -1,5 +1,5 @@
 //! The docs service against an arranged site: the sitemap's pages under the
-//! `site` var's path read into sections, searched, read whole or by section and
+//! `site` var's path and those the `pages` var names read into sections, searched, read whole or by section and
 //! grepped, a page's Markdown kept in place of its HTML, and a page dropped
 //! from the sitemap no longer answered.
 
@@ -23,6 +23,7 @@ const SITEMAP: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <url><loc>https://docs.example.com/docs/budgets</loc><lastmod>2026-11-28</lastmod></url>
   <url><loc>https://docs.example.com/docs/secrets</loc><lastmod>2026-11-28</lastmod></url>
   <url><loc>https://docs.example.com/blog/launch</loc><lastmod>2026-11-28</lastmod></url>
+  <url><loc>https://docs.example.com/pricing</loc><lastmod>2026-11-28</lastmod></url>
 </urlset>"#;
 
 /// The domains page, which answers its URL with Markdown to an `Accept` that
@@ -41,6 +42,9 @@ const BUDGETS: &str = r#"<html><head><title>Budgets</title></head><body><main>
 const LAUNCH: &str = r#"<html><head><title>Launch</title></head><body><main>
 <h1>Launch</h1><p>We launched custom domains today.</p></main></body></html>"#;
 
+/// The pricing page, outside the docs' path and named by the `pages` var.
+const PRICING: &str = "# Pricing\n\nGo is $5.00 monthly.\n";
+
 fn markdown(body: &str) -> Response {
     Response {
         status: 200,
@@ -54,7 +58,10 @@ async fn crawled() -> Result<TestHost> {
     host.deploy_with_vars(
         SERVICE,
         &fixture::image("crab-docs")?,
-        &[("site", "https://docs.example.com/docs/")],
+        &[
+            ("site", "https://docs.example.com/docs/"),
+            ("pages", "\n/pricing\n"),
+        ],
     )
     .await?;
     host.arrange("GET", "https://docs.example.com/robots.txt", 404, "");
@@ -74,6 +81,12 @@ async fn crawled() -> Result<TestHost> {
         Duration::ZERO,
     );
     host.arrange("GET", "https://docs.example.com/blog/launch", 200, LAUNCH);
+    host.fetch.respond(
+        "GET",
+        "https://docs.example.com/pricing",
+        markdown(PRICING),
+        Duration::ZERO,
+    );
     crawl(&host).await?;
     Ok(host)
 }
@@ -86,7 +99,7 @@ async fn crawl(host: &TestHost) -> Result<()> {
 }
 
 #[tokio::test]
-async fn reads_only_the_docs_paths_into_searchable_sections() -> Result<()> {
+async fn reads_only_the_docs_paths_and_named_pages_into_searchable_sections() -> Result<()> {
     let host = crawled().await?;
     let fetched = host.fetched();
     let urls: Vec<&str> = fetched.iter().map(|request| request.url.as_str()).collect();
@@ -187,6 +200,20 @@ async fn reads_only_the_docs_paths_into_searchable_sections() -> Result<()> {
         "{list}"
     );
     assert!(!list.contains("/blog/"));
+
+    let pricing = host
+        .call_json(SERVICE, "read", json!({"page": "/pricing"}))
+        .await?;
+    assert_eq!(pricing["markdown"], PRICING);
+
+    let missing = host
+        .call(
+            SERVICE,
+            "read",
+            br#"{"page":"gopher://127.0.0.1:6379/_INFO"}"#,
+        )
+        .await?;
+    assert!(missing.denied, "{:?}", missing.result);
 
     let lines = host
         .call_json(SERVICE, "grep", json!({"text": "CRAB DOMAIN ADD"}))

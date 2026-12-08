@@ -482,6 +482,9 @@ impl<E: Env> Host<E> {
             if !deployed.public(tool) {
                 return refused(format!("{service} has no public tool named {tool:?}"));
             }
+            if let Err(message) = deployed.check(tool, &args) {
+                return refused(message);
+            }
             let _slot = self.gate.acquire().await.map_err(anyhow::Error::from)?;
             let invoke = deployed.link(
                 berm::Link {

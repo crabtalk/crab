@@ -618,6 +618,135 @@ async fn channels_report_first_and_last_touch_self_referrals_and_separate_curren
 }
 
 #[tokio::test]
+async fn cloudflare_traffic_uses_the_calling_accounts_connection_and_grant() -> Result<()> {
+    const HOST: &str = "api.cloudflare.com";
+    const API: &str = "https://api.cloudflare.com/client/v4/graphql";
+    const ZONE: &str = "aabbccddeeff00112233445566778899";
+    let analytics = Analytics::open().await?;
+    analytics
+        .host
+        .grant_resource(SERVICE, KEY, HOST, "acme", "cf_fixture");
+    analytics
+        .host
+        .grant_resource(SERVICE, PUBLISHER_KEY, HOST, "publisher", "cf_publisher");
+    let connection = json!({"zone_id": ZONE, "hostname": "www.example.com", "secret_id": KEY});
+    let window = json!({"since": 1795478400, "until": 1796083200});
+
+    assert!(
+        analytics
+            .as_account("bob", None, "connect_cloudflare", connection.clone())
+            .await
+            .is_err()
+    );
+    let mut publisher_connection = connection.clone();
+    publisher_connection["secret_id"] = json!(PUBLISHER_KEY);
+    assert!(
+        analytics
+            .as_account(
+                "publisher",
+                Some("acme"),
+                "connect_cloudflare",
+                publisher_connection
+            )
+            .await
+            .is_err()
+    );
+    let mut own_connection = connection.clone();
+    own_connection["secret_id"] = json!(PUBLISHER_KEY);
+    analytics
+        .as_account(
+            "maintainer",
+            Some("publisher"),
+            "connect_cloudflare",
+            own_connection,
+        )
+        .await?;
+    analytics
+        .as_account("alice", Some("acme"), "connect_cloudflare", connection)
+        .await?;
+    assert!(
+        analytics
+            .call("cloudflare_traffic", window.clone())
+            .await
+            .is_err()
+    );
+    assert!(analytics.host.fetched().is_empty());
+
+    let sampled = json!({"count": 14, "sum": {"visits": 8}, "avg": {"sampleInterval": 2}});
+    let bucket = |label: &str| {
+        let mut row = sampled.clone();
+        row["dimensions"] = json!({"label": label});
+        row
+    };
+    let response = json!({"data": {"viewer": {"zones": [{
+        "totals": [sampled.clone()],
+        "days": [bucket("2026-11-24")],
+        "paths": [bucket("/pricing")],
+        "referrers": [bucket("example.org"), bucket("")],
+    }]}}, "errors": null});
+    analytics
+        .host
+        .arrange("POST", API, 200, response.to_string());
+    let result = analytics
+        .as_account("bob", Some("acme"), "cloudflare_traffic", window.clone())
+        .await?;
+    assert_eq!(result["hostname"], json!("www.example.com"));
+    assert_eq!(
+        result["totals"],
+        json!({"page_views": 14, "visits": 8, "sampled": true})
+    );
+    assert_eq!(result["days"][0]["label"], json!("2026-11-24"));
+    assert_eq!(result["paths"][0]["label"], json!("/pricing"));
+    assert_eq!(result["referrers"][1]["label"], json!("direct"));
+    let requests = analytics.host.fetched();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0]
+            .headers
+            .iter()
+            .any(|(name, value)| name.eq_ignore_ascii_case("authorization")
+                && value == "Bearer cf_fixture")
+    );
+    let request: Value = serde_json::from_slice(&requests[0].body)?;
+    assert_eq!(request["variables"]["zone"], json!(ZONE));
+    assert_eq!(
+        request["variables"]["filter"],
+        json!({
+            "clientRequestHTTPHost": "www.example.com",
+            "datetime_geq": "2026-11-24T00:00:00Z",
+            "datetime_lt": "2026-12-01T00:00:00Z",
+            "requestSource": "eyeball",
+            "edgeResponseContentTypeName": "html",
+            "edgeResponseStatus_geq": 200,
+            "edgeResponseStatus_lt": 300,
+        })
+    );
+
+    analytics.host.arrange(
+        "POST",
+        API,
+        200,
+        r#"{"data":null,"errors":[{"message":"zone is not authorized"}]}"#,
+    );
+    assert!(
+        analytics
+            .as_account("alice", Some("acme"), "cloudflare_traffic", window.clone())
+            .await
+            .is_err()
+    );
+    let requests = analytics.host.fetched().len();
+    analytics.host.revoke_resource(SERVICE, KEY, HOST);
+    assert!(
+        analytics
+            .as_account("alice", Some("acme"), "cloudflare_traffic", window)
+            .await
+            .is_err()
+    );
+    assert_eq!(analytics.host.fetched().len(), requests);
+    Ok(())
+}
+
+#[tokio::test]
 async fn stripe_resolves_a_cross_account_grant_pages_and_attributes_renewals_once() -> Result<()> {
     let analytics = Analytics::open().await?;
     let failure = analytics

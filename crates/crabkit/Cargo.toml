@@ -11,8 +11,8 @@ categories = ["wasm"]
 
 [features]
 auth = ["dep:auth"]
+cloudflare-analytics = ["dep:cloudflare-analytics"]
 crawl = ["dep:crawl"]
-dataforseo = ["dep:dataforseo"]
 github = ["dep:github"]
 lake = ["dep:lake"]
 neon = ["dep:neon"]
@@ -23,8 +23,8 @@ webpage = ["dep:webpage"]
 
 [dependencies]
 auth = { workspace = true, optional = true }
+cloudflare-analytics = { workspace = true, optional = true }
 crawl = { workspace = true, optional = true }
-dataforseo = { workspace = true, optional = true }
 github = { workspace = true, optional = true }
 lake = { workspace = true, optional = true }
 neon = { workspace = true, optional = true }

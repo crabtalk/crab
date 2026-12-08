@@ -47,6 +47,18 @@ crab call crabtalk/analytics funnel '{"steps":["/","/pricing*","signup"],"since"
 
 Single-page apps call `crabtalk.track()` on navigation. If the browser has no stored visitor ID, the service tries the host’s daily client key. CrabTalk Cloud supplies that key when it receives the app call’s client address. If the host supplies no key, visits without a visitor ID are refused.
 
+## Connect Cloudflare traffic
+
+1. Create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) with zone Analytics Read access for the zone you want to report on. [Grant it as a runtime secret](https://crabtalk.ai/docs/guides/secrets#runtime-secret-resources) for `api.cloudflare.com`.
+2. Call `connect_cloudflare` with the grant's `secret_id`, the Cloudflare `zone_id`, and the exact `hostname` to report on, such as `example.com` or `www.example.com`. The connection is stored for the calling account and a new connection replaces it.
+3. For example, read seven complete UTC days with the service:
+
+   ```sh
+   crab call {{service}} cloudflare_traffic '{"since":1795478400,"until":1796083200}'
+   ```
+
+`cloudflare_traffic` reads up to 31 days in one call, subject to the zone's Cloudflare limits. It reports successful HTML responses served through Cloudflare, their visits, daily counts, and up to ten paths and referrers. Cloudflare counts a visit when a page view arrives from a different hostname or directly, and sampled counts are marked in the report. Requests to a hostname outside Cloudflare's proxy are outside this report. Funnels and Stripe attribution use the Analytics tracker.
+
 ## Connect Stripe revenue
 
 1. Copy the browser IDs into Stripe metadata as `crabtalk_visitor_id` and `crabtalk_session_id`. For payment-mode Checkout, set both the session’s `metadata` and `payment_intent_data.metadata`. For subscription-mode Checkout, set both the session’s `metadata` and `subscription_data.metadata`.

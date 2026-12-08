@@ -57,8 +57,8 @@ Service code calls running deployments with `berm_lang::call("owner/service", to
 
 ## The local loop
 
-- `crab dev -d` starts the local host at `127.0.0.1:7777` in the background on the default address. `crab dev status` says whether it runs; `crab dev stop` stops it. Its output is `~/.crab/host/host.log`. Use `crab --context default auth status` to check the connection. The local loop needs no account or login.
-- `crab --context default up [dir]` starts the host if needed, then builds and deploys the service in `dir` (default `.`) or workspace services with a `crab.toml` beneath it. Repeat `-p <name>` to select services anywhere in the workspace. Run it again after a change.
+- `crab dev -d` starts the local host at `127.0.0.1:7777` in the background on the default address. `crab dev status` says whether it runs; `crab dev stop` stops it. Its output is `~/.crab/host/host.log`. It keeps the context `dev` on that address; use `crab --context dev auth status` to check the connection. The local loop needs no account or login.
+- `crab --context dev deploy [dir]` starts the host if needed, then builds and deploys the service in `dir` (default `.`) or workspace services with a `crab.toml` beneath it. Repeat `-p <name>` to select services anywhere in the workspace. Run it again after a change.
 - Use `crab` for local caller identities and `crab-ship` for local secret provisioning and service lifecycle commands.
 - Run Rust tests with `cargo nextest run`. Tests belong in each crate's `tests/` directory.
 

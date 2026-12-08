@@ -210,9 +210,17 @@ fn deploy_builds_local_source_when_an_image_is_declared() {
         "[image]\nname = \"connect/tinyfish\"\n",
     )
     .unwrap();
+    let home = fixture.root.path().join("home");
+    fs::create_dir_all(home.join(".crab")).unwrap();
+    fs::write(
+        home.join(".crab/contexts.toml"),
+        "[contexts.dev]\nhost = \"http://127.0.0.1:7777\"\n",
+    )
+    .unwrap();
     let output = fixture
         .command("deploy")
-        .args(["--context", "default"])
+        .args(["--context", "dev"])
+        .env("HOME", &home)
         .output()
         .unwrap();
     assert!(!output.status.success());

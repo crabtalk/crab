@@ -53,7 +53,7 @@ impl From<Busy> for Failure {
     }
 }
 
-/// Response header set to `1` when a tool refused its caller.
+/// Response header set to `1` when a tool refused the call.
 pub const DENIED: &str = "berm-denied";
 
 /// Header carrying the [`Caller`] a call to the local host is made as, as
@@ -365,7 +365,7 @@ pub struct Reply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launched: Option<bool>,
     pub result: Output,
-    /// The service refused its caller, through `berm.deny`.
+    /// The service refused the call, through `berm.deny`.
     pub denied: bool,
     /// What the call used, by each service it reached and the tool of it
     /// that ran.
@@ -407,15 +407,15 @@ pub enum Source {
 pub enum Outcome {
     Done,
     Failed,
-    /// The tool refused its caller.
+    /// The tool refused the call: its caller, or what it asked.
     Denied,
     /// The host refused it before the tool ran.
     Refused,
 }
 
 impl Outcome {
-    /// How a call that ran ended: `denied` is whether the tool refused its
-    /// caller.
+    /// How a call that ran ended: `denied` is whether the tool refused the
+    /// call.
     pub fn of(result: &Output, denied: bool) -> Self {
         match (result, denied) {
             (Output::Done(_), _) => Self::Done,

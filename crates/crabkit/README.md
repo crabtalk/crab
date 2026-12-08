@@ -10,8 +10,8 @@ crabkit = { version = "0.1", features = ["stripe"] }
 | Library | Crate | Does |
 | --- | --- | --- |
 | `auth` | [`crabkit-auth`](../../services/kits/auth/README.md) | Sign-in for a product's users: GitHub and Google logins as sessions kept in its own database |
+| `cloudflare-analytics` | [`crabkit-cloudflare-analytics`](../../services/kits/cloudflare-analytics/README.md) | Cloudflare zone page views, visits, top paths and referrers |
 | `crawl` | [`crabkit-crawl`](../../services/kits/crawl/README.md) | An incremental crawler: robots.txt, sitemaps, and the pages of the kinds a service names, recrawled when they change |
-| `dataforseo` | [`crabkit-dataforseo`](../../services/kits/dataforseo/README.md) | Monthly Google search volumes of keywords from DataForSEO |
 | `github` | [`crabkit-github`](../../services/kits/github/README.md) | GitHub repositories, issues, pull requests and releases, and OAuth sign-in |
 | `lake` | [`crabkit-lake`](../../services/kits/lake/README.md) | Feeds a source service follows: items and threads fetched on its schedule into its database, and RSS and Atom reading |
 | `neon` | [`crabkit-neon`](../../services/kits/neon/README.md) | Neon Postgres over HTTP: parameterized statements and transactions |
