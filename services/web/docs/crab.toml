@@ -1,5 +1,9 @@
 [vars]
 site = "https://crabtalk.ai/docs/"
+# Pages outside the docs' path to keep too, a URL or a path on the site a line.
+pages = """
+/pricing
+"""
 
 [storage]
 size = "128MiB"

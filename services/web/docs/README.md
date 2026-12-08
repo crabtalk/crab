@@ -26,7 +26,7 @@ All three read only and are free. It also serves a skill, `docs`, over MCP's ski
 
 ## Crawling
 
-The var `site` is the docs' URL, such as `https://docs.example.com/docs/`: its origin finds `robots.txt` and the sitemaps, and pages outside its path are skipped. A remix sets its own in `crab.remix.toml`.
+The var `site` is the docs' URL, such as `https://docs.example.com/docs/`: its origin finds `robots.txt` and the sitemaps, and pages outside its path are skipped unless the var `pages` names them, a URL or a path on the site a line, such as `/pricing`. A remix sets its own in `crab.remix.toml`.
 
 The service crawls its site once a day, at midnight UTC: it reads its `robots.txt` and sitemaps, then fetches every page that is new, changed or failed last time, a run after another until none is left. The first crawl reads every page; a site of a few hundred pages with Markdown copies fills in minutes. Everything it reads stays in the service's database.
 
