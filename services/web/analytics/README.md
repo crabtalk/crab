@@ -1,24 +1,28 @@
 # Analytics
 
-Analytics reports website traffic, funnels, acquisition, and Stripe revenue. A shared deployment buffers page views until your account next calls it. The service keeps your visits, events, and payments in your account’s caller storage and uses your granted Stripe key to sync revenue.
-
-When the service is running and accessible, call it with Crab or connect your agent through [MCP](https://crabtalk.ai/docs/guides/mcp). After verifying your domain and adding the snippet, this call moves buffered visits into your storage and returns visitor counts and conversion rates for the funnel.
+Analytics measures how people find and move through your websites, from the page they land on to a click such as Subscribe, and ties your Stripe payments to the visits that led to them. One deployment measures any number of your sites. `crabtalk/analytics` measures CrabTalk's own sites in the open; remix it to measure yours, with your own Stripe and Cloudflare.
 
 ```sh
-crab call crabtalk/analytics funnel '{"steps":["/","/pricing*","signup"],"since":0}'
+crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai"}'
 ```
 
-## Set up tracking
+## Set up a remix
 
-1. Register an app for the origin that serves the snippet. Include the `www.` prefix in the origin if the site uses it. Keep the app ID for the snippet.
+1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe and Cloudflare credentials; both are optional.
+2. Add each site, as the deployment's owner:
 
    ```sh
-   crab app create site-analytics --origin https://example.com --service crabtalk/analytics
+   crab call <you>/analytics add_site '{"domain":"example.com"}'
    ```
 
-2. Call `claim` for your domain. Publish the returned token as plain text at `https://example.com/.well-known/crabtalk-analytics` and call `claim` again. The bare domain and its `www.` version share one claim. The service checks the bare domain first, then the `www.` host, and returns the URL that served the token. If the bare domain redirects to `www.`, publish the token on the `www.` host. If you previously verified a claim keyed by the `www.` host, call `claim` again to verify the bare domain. If the domain already belongs to another account, the refusal carries a fresh token to publish on either host. A transfer clears visits that were still buffered for the former owner.
-3. Add the snippet to your site with the app ID filled in. The site owner manages consent for browser storage.
-4. Use an account API key on your backend to call `event` for actions such as signups. Pass the visitor and session IDs from the browser. The event inherits the visitor’s latest channel, or `direct` if the visitor has no earlier hits.
+   `remove_site` stops recording a site and keeps what it recorded; `sites` lists them. A domain is kept without `www.`, and visits to either host count for it.
+3. For each site, register an app for its origin, including `www.` when the site uses it:
+
+   ```sh
+   crab app create site-analytics --origin https://example.com --service <you>/analytics
+   ```
+
+4. Add the snippet to each site with its app's id. The site owner manages consent for browser storage.
 
 ```html
 <script>
@@ -28,7 +32,7 @@ crab call crabtalk/analytics funnel '{"steps":["/","/pricing*","signup"],"since"
   let visitor, session;
   try { visitor = id(localStorage, "crabtalk_vid"); session = id(sessionStorage, "crabtalk_sid"); } catch {}
   const q = new URLSearchParams(location.search);
-  const track = (extra = {}) => fetch("https://api.crabtalk.ai/services/crabtalk/analytics/tools/track", {
+  const track = (extra = {}) => fetch("https://api.crabtalk.ai/services/<you>/analytics/tools/track", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-App": app },
     body: JSON.stringify({
@@ -40,53 +44,31 @@ crab call crabtalk/analytics funnel '{"steps":["/","/pricing*","signup"],"since"
     keepalive: true,
   });
   track();
-  window.crabtalk = { track: (event, value, currency) => track({ event, value, currency }) };
+  window.crabtalk = { track: (event) => track({ event }) };
 })();
 </script>
 ```
 
-Single-page apps call `crabtalk.track()` on navigation. If the browser has no stored visitor ID, the service tries the host’s daily client key. CrabTalk Cloud supplies that key when it receives the app call’s client address. If the host supplies no key, visits without a visitor ID are refused.
+Single-page apps call `crabtalk.track()` on navigation, and `crabtalk.track("subscribe_click")` records a named event. An event name is 1 to 64 lowercase letters, digits, underscores or hyphens. Without a stored visitor id, the service uses the host's daily key for the browser; without either, the visit is refused. A visit to a domain not added is refused.
 
-## Connect Cloudflare traffic
+`event` records a named event, such as a signup, from your own backend, for the deployment's owner alone. Pass the visitor and session ids from the browser; the event takes the visitor's latest channel, or `direct`.
 
-1. Create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) with zone Analytics Read access for the zone you want to report on. [Grant it as a runtime secret](https://crabtalk.ai/docs/guides/secrets#runtime-secret-resources) for `api.cloudflare.com`.
-2. Call `connect_cloudflare` with the grant's `secret_id`, the Cloudflare `zone_id`, and the exact `hostname` to report on, such as `example.com` or `www.example.com`. The connection is stored for the calling account and a new connection replaces it.
-3. For example, read seven complete UTC days with the service:
+## Revenue
 
-   ```sh
-   crab call {{service}} cloudflare_traffic '{"since":1795478400,"until":1796083200}'
-   ```
+Revenue comes only from Stripe; no tool takes an amount. Copy the browser's ids into Stripe metadata as `crabtalk_visitor_id` and `crabtalk_session_id`: for payment-mode Checkout, both the session's `metadata` and `payment_intent_data.metadata`; for subscription-mode Checkout, both the session's `metadata` and `subscription_data.metadata`.
 
-`cloudflare_traffic` reads up to 31 days in one call, subject to the zone's Cloudflare limits. It reports successful HTML responses served through Cloudflare, their visits, daily counts, and up to ten paths and referrers. Cloudflare counts a visit when a page view arrives from a different hostname or directly, and sampled counts are marked in the report. Requests to a hostname outside Cloudflare's proxy are outside this report. Funnels and Stripe attribution use the Analytics tracker.
-
-## Connect Stripe revenue
-
-1. Copy the browser IDs into Stripe metadata as `crabtalk_visitor_id` and `crabtalk_session_id`. For payment-mode Checkout, set both the session’s `metadata` and `payment_intent_data.metadata`. For subscription-mode Checkout, set both the session’s `metadata` and `subscription_data.metadata`.
-2. Create a Stripe restricted key with read access to Checkout Sessions, PaymentIntents, Customers, and Invoices. Request a [runtime secret grant](https://crabtalk.ai/docs/guides/secrets#runtime-secret-resources) and approve it on the returned link.
-
-   ```sh
-   crab secret resource request crabtalk/analytics "Stripe analytics" --host api.stripe.com
-   ```
-
-3. Call `connect_stripe` with the approved `secret_id`. Use `sync_revenue` to import revenue or `channels` to sync and report together.
-
-Stripe sync reads newly created objects in bounded windows and saves progress after each completed window. For an initial import, call `sync_revenue` again while `has_more` is true. `synced_through` gives the oldest completed endpoint cursor in Unix seconds. If Stripe fails, `sync_revenue` includes the error and keeps the completed progress. `channels` still reports from storage and shows `revenue_synced_through` and `revenue_fully_synced` when Stripe is connected.
-
-A window with more than two Stripe pages is split. A single second with over 200 objects at one endpoint cannot be split further and leaves that endpoint's cursor unchanged. An object that completes or is paid after its creation timestamp passes the cursor can be missed. Revenue records gross payments and subscription renewals, excluding later refunds.
+The Stripe credential is a restricted key with Read on Checkout Sessions, PaymentIntents, Customers and Invoices. `sync_revenue` runs every hour, and again at once while more history is left. It reads newly created objects in bounded windows and keeps its progress; `channels` answers how far it has synced in `revenue_synced_through`. An object that completes or is paid after its creation time passes the cursor can be missed. Revenue records gross payments and subscription renewals, without later refunds.
 
 ## Reports
 
-`funnel`, `channels`, and `stats` take an inclusive `since` and an exclusive `until` in Unix seconds. Omit `until` to use the current time.
+`funnel`, `channels` and `stats` take an inclusive `since` and an exclusive `until` in Unix seconds; omit `until` for now. Each takes an optional `domain` for one site; without it they report every site together, and revenue counts toward a site through visitors who visited it.
 
-- `funnel` counts visitors who completed two to eight page or event steps in order within the window.
-- `channels` reports visitors, paying customers, and revenue by currency. Set `by` to `channel` (the default), `source`, `medium`, `campaign`, or `landing`. Each row's `channel` field holds the grouping value. First touch uses the earliest hit. Last touch uses the latest hit before the visitor's first payment in the window, or their latest hit if unpaid. For either model, `landing` uses the first page view in the window among eligible hits. Missing values and unmatched payments appear as `unattributed`.
-- `stats` compares totals with the immediately preceding period of equal length and returns populated UTC calendar buckets for the current window. Set `interval` to `day` (the default) or `week` (starting Monday). Visitors and payers are counted distinctly in each period. Conversion is paying customers divided by visitors, including payments without a visit. Revenue and revenue per visitor use minor units by currency. Bounce rate is the share of sessions that start in the period and have exactly one recorded page view, including views outside the period when checking that count. Rates with no denominator are omitted.
-- `journey` accepts a Stripe customer ID or a visitor ID in `customer`. It shows each visit's time, landing page, channel, and pages, along with payment records in chronological order. It reports elapsed days from the first visit to the first payment when both exist and the payment follows the visit. The report keeps the earliest 25 visits, 25 pages per visit, and 100 payments, with a flag for each list that was cut. Long lists of visits or payments can reach the response size limit sooner.
+- `funnel` counts visitors who completed two to eight page or event steps in order within the window. A step starting with `/` is a page, ending in `*` a page prefix; any other step is an event name.
+- `channels` reports visitors, paying customers and revenue by currency. Set `by` to `channel` (the default), `source`, `medium`, `campaign` or `landing`. First touch uses the earliest hit; last touch the latest hit before the visitor's first payment in the window, or their latest hit if unpaid. Missing values and unmatched payments appear as `unattributed`.
+- `stats` compares totals with the preceding period of equal length, with UTC buckets by `interval`, `day` (the default) or `week` (starting Monday). Conversion is paying customers divided by visitors. Revenue and revenue per visitor are in minor units by currency. Bounce rate is the share of sessions that start in the period with exactly one page view.
+- `journey` takes a Stripe customer id or a visitor id in `customer`, and answers each visit's time, landing page, channel and pages, and the payments, in order, with the days from the first visit to the first payment. It keeps the earliest 25 visits, 25 pages a visit and 100 payments, flagging each list that was cut.
+- `cloudflare_traffic` answers what Cloudflare served for a site: successful HTML responses, their visits, daily counts, and up to ten paths and referrers, for up to 31 days. The site's zone is found with the Cloudflare credential, a token with Zone Read and Analytics Read, the first time it is asked. Sampled counts are marked.
 
-Revenue reports use stored Stripe payments. Call `sync_revenue` before `stats` or `journey` to refresh them. `channels` runs a bounded sync when Stripe is connected.
+## Limits
 
-## Storage and limits
-
-The shared buffer keeps up to 10,000 visits per verified domain. Each owner call moves up to 5,000 rows. A retry after a partial commit cannot duplicate hits. Download and delete in **Storage** cover rows that have reached your caller file.
-
-Browser events can be forged. Keep conversion events you need to trust on your backend. Analytics tools are free to call. App calls and storage count toward the applicable account limits.
+Browser visits and events can be forged: anyone who reads a page can call `track` with its app id. Only added domains are counted, and the host limits each address per minute. Keep conversions you need to trust on Stripe or on your backend through `event`. The tools are free to call; storage counts toward the deployment owner's plan.

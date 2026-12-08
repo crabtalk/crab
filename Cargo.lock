@@ -1059,9 +1059,7 @@ dependencies = [
  "berm-lang",
  "berm-rusqlite",
  "crabkit-cloudflare-analytics",
- "hex",
  "serde_json",
- "sha2 0.11.0",
  "tokio",
  "url",
 ]

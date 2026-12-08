@@ -1,20 +1,20 @@
-use crate::account::Account;
 use alloc::{
     format,
     string::{String, ToString},
     vec::Vec,
 };
 use berm_lang::{
-    Result, Schema, caller_storage, deny, http, now, secret,
+    Result, Schema, get, http, now, rows,
     serde::{Deserialize, de::DeserializeOwned},
+    set,
 };
 use url::Url;
 
-const STRIPE_HOST: &str = "api.stripe.com";
 const STRIPE_API: &str = "https://api.stripe.com/v1";
 // This version exposes the payment intent on an invoice.
 const STRIPE_VERSION: &str = "2024-10-28.acacia";
-const SECRET_KEY: &str = "stripe_secret_id";
+// The deployment's Stripe credential, as its `crab.toml` declares it.
+const AUTHORIZATION: &str = "Bearer {secret:STRIPE_KEY}";
 const CHECKOUT_SESSIONS: &str = "checkout/sessions";
 const PAYMENT_INTENTS: &str = "payment_intents";
 const INVOICES: &str = "invoices";
@@ -23,8 +23,7 @@ const REQUESTS_PER_ENDPOINT: usize = 6;
 const PAGES_PER_WINDOW: usize = 2;
 const PAGE_SIZE: usize = 100;
 const PAGE_TIMEOUT_MS: u64 = 2_500;
-const SETUP: &str =
-    "Grant a Stripe restricted key for api.stripe.com and call connect_stripe with its secret ID";
+const SETUP: &str = "Set the deployment's Stripe credential to sync revenue";
 
 #[derive(Schema, Default)]
 pub struct Synced {
@@ -109,29 +108,11 @@ struct Payment<'a> {
     at: u64,
 }
 
-pub(crate) struct Stripe(String);
+pub(crate) struct Stripe;
 
 impl Stripe {
-    pub fn connect(account: &Account, id: &str) -> Result<()> {
-        account
-            .granted_secret(id, STRIPE_HOST)?
-            .ok_or_else(|| deny(SETUP))?;
-        caller_storage::set(SECRET_KEY, id)?;
-        Ok(())
-    }
-
-    pub fn connected() -> Result<Option<Self>> {
-        let Some(id) = caller_storage::get::<String>(SECRET_KEY)? else {
-            return Ok(None);
-        };
-        Ok(Some(Self(id)))
-    }
-
-    pub fn required() -> Result<Self> {
-        Self::connected()?.ok_or_else(|| deny(SETUP))
-    }
-
-    pub fn sync(&self) -> Result<Synced> {
+    /// Import a bounded part of Stripe history with the deployment's key.
+    pub fn sync() -> Result<Synced> {
         let through = (now() / 1000).saturating_sub(1);
         let synced_through = Self::synced_through()?;
         if synced_through >= through {
@@ -140,21 +121,7 @@ impl Stripe {
                 ..Synced::default()
             });
         }
-        let error = match secret::owner(&self.0, STRIPE_HOST) {
-            Ok(Some(_)) => None,
-            Ok(None) => Some(String::from(SETUP)),
-            Err(error) => Some(error.to_string()),
-        };
-        if error.is_some() {
-            return Ok(Synced {
-                synced_through,
-                has_more: true,
-                error,
-                ..Synced::default()
-            });
-        }
-
-        let checkout_sessions = self.import(
+        let checkout_sessions = Self::import(
             CHECKOUT_SESSIONS,
             Some("complete"),
             through,
@@ -165,7 +132,7 @@ impl Stripe {
                 ) else {
                     return Ok(false);
                 };
-                caller_storage::rows::<()>(
+                rows::<()>(
                     "INSERT OR IGNORE INTO customers (id, visitor) VALUES (?1, ?2)",
                     &(customer, visitor),
                 )?;
@@ -173,7 +140,7 @@ impl Stripe {
             },
         )?;
         let payment_intents =
-            self.import(PAYMENT_INTENTS, None, through, |row: &Record<Intent>| {
+            Self::import(PAYMENT_INTENTS, None, through, |row: &Record<Intent>| {
                 let intent = &row.fields;
                 if intent.status != "succeeded" {
                     return Ok(false);
@@ -195,7 +162,7 @@ impl Stripe {
                 Ok(true)
             })?;
         let renewal_invoices =
-            self.import(INVOICES, Some("paid"), through, |row: &Record<Invoice>| {
+            Self::import(INVOICES, Some("paid"), through, |row: &Record<Invoice>| {
                 let invoice = &row.fields;
                 if invoice.billing_reason.as_deref() != Some("subscription_cycle")
                     || invoice.amount_paid == 0
@@ -228,8 +195,10 @@ impl Stripe {
         })
     }
 
-    fn synced_through() -> Result<u64> {
-        let rows = caller_storage::rows::<(u64,)>(
+    /// The oldest completed Stripe endpoint cursor, in Unix seconds; 0 before
+    /// every endpoint was read once.
+    pub fn synced_through() -> Result<u64> {
+        let rows = rows::<(u64,)>(
             "SELECT CASE WHEN count(*) = 3 THEN min(created) ELSE 0 END
              FROM cursors WHERE kind IN (?1, ?2, ?3)",
             &(CHECKOUT_SESSIONS, PAYMENT_INTENTS, INVOICES),
@@ -238,25 +207,20 @@ impl Stripe {
     }
 
     fn import<T: DeserializeOwned>(
-        &self,
         kind: &str,
         status: Option<&str>,
         through: u64,
         mut keep: impl FnMut(&Record<T>) -> Result<bool>,
     ) -> Result<Imported> {
-        let mut cursor = caller_storage::rows::<(u64,)>(
-            "SELECT created FROM cursors WHERE kind = ?1",
-            &(kind,),
-        )?
-        .pop()
-        .map_or(0, |(created,)| created);
+        let mut cursor = rows::<(u64,)>("SELECT created FROM cursors WHERE kind = ?1", &(kind,))?
+            .pop()
+            .map_or(0, |(created,)| created);
         if cursor >= through {
             return Ok(Imported::default());
         }
 
-        let auth = format!("Bearer {{secret:{}}}", self.0);
         let headers = &[
-            ("Authorization", auth.as_str()),
+            ("Authorization", AUTHORIZATION),
             ("Stripe-Version", STRIPE_VERSION),
         ];
         let mut base = Url::parse(&format!("{STRIPE_API}/{kind}")).expect("valid Stripe endpoint");
@@ -266,7 +230,7 @@ impl Stripe {
 
         // Remember reductions when a dense range takes several calls to split.
         let key = format!("stripe_window/{kind}");
-        let previous_width = caller_storage::get::<u64>(&key)?.unwrap_or(WINDOW_SECS);
+        let previous_width = get::<u64>(&key)?.unwrap_or(WINDOW_SECS);
         let mut width = previous_width;
         let mut requests_left = REQUESTS_PER_ENDPOINT;
         let mut imported = Imported::default();
@@ -282,7 +246,7 @@ impl Stripe {
                         imported.count += u64::from(keep(record)?);
                     }
                     cursor = upper;
-                    caller_storage::rows::<()>(
+                    rows::<()>(
                         "INSERT INTO cursors (kind, created) VALUES (?1, ?2)
                          ON CONFLICT (kind) DO UPDATE SET created = excluded.created",
                         &(kind, cursor),
@@ -304,7 +268,7 @@ impl Stripe {
             }
         }
         if width != previous_width {
-            caller_storage::set(&key, &width)?;
+            set(&key, &width)?;
         }
         Ok(imported)
     }
@@ -337,6 +301,10 @@ impl Stripe {
             }])?
             .pop()
             .ok_or("Missing response")??;
+            // Stripe answers an unset key, left off the request, with 401.
+            if response.status == 401 {
+                return Err(SETUP.into());
+            }
             if !response.is_success() {
                 return Err(response.failure("HTTP"));
             }
@@ -370,7 +338,7 @@ impl Metadata {
 
 impl Payment<'_> {
     fn save(&self) -> Result<()> {
-        caller_storage::rows::<()>(
+        rows::<()>(
             "INSERT INTO payments (id, customer, visitor, session, amount, currency, at)
              VALUES (?1, ?2, COALESCE(?3, (SELECT visitor FROM customers WHERE id = ?2)), ?4, ?5, ?6, ?7)
              ON CONFLICT (id) DO UPDATE SET

@@ -1,17 +1,31 @@
+//! Analytics for one owner's websites: page views and named events from each
+//! site's snippet, Stripe revenue tied to the visits that led to it, and
+//! Cloudflare's own count of visits. A remix measures its owner's sites.
+
 #![no_std]
 
 extern crate alloc;
 
-mod account;
+use berm_lang::{Caller, Result, caller, deny};
+
 pub mod channels;
-pub mod claim;
 mod cloudflare;
-mod drain;
 pub mod funnel;
 pub mod journey;
 mod period;
+pub mod site;
 pub mod stats;
 pub mod stripe;
 #[cfg(feature = "tools")]
 pub mod tools;
 pub mod track;
+
+/// Refuse a caller that is not the deployment's owner.
+pub(crate) fn owner() -> Result<()> {
+    match caller()? {
+        Caller::Account { owner: true, .. }
+        | Caller::App { owner: true, .. }
+        | Caller::Service { owner: true, .. } => Ok(()),
+        _ => Err(deny("Only the deployment's owner may do this")),
+    }
+}

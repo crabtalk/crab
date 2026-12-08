@@ -1,8 +1,6 @@
 use alloc::{format, string::String, vec::Vec};
 use berm_lang::{
-    Result, Schema,
-    abi::secrets::Id,
-    http,
+    Result, Schema, http,
     serde::{Deserialize, Serialize},
     serde_json::{self, json},
     time,
@@ -12,6 +10,7 @@ use url::Host;
 pub const HOST: &str = "api.cloudflare.com";
 
 const API: &str = "https://api.cloudflare.com/client/v4/graphql";
+const ZONES: &str = "https://api.cloudflare.com/client/v4/zones";
 const MAX_TIMESTAMP: i64 = 253_402_300_799;
 const MAX_WINDOW: i64 = 31 * 24 * 60 * 60;
 const QUERY: &str = r#"
@@ -74,7 +73,47 @@ pub struct Bucket {
     pub counts: Counts,
 }
 
+#[derive(Deserialize)]
+#[serde(crate = "berm_lang::serde")]
+struct Zones {
+    result: Vec<Listed>,
+}
+
+#[derive(Deserialize)]
+#[serde(crate = "berm_lang::serde")]
+struct Listed {
+    id: String,
+}
+
 impl Site {
+    /// The zone that serves `hostname`, found with the token `secret` names:
+    /// the zone named `hostname`, else the one named by its parent domain,
+    /// else `None`. The token needs Zone Read access.
+    pub fn find(secret: &str, hostname: &str) -> Result<Option<Self>> {
+        let auth = format!("Bearer {{secret:{secret}}}");
+        let client = http::Client {
+            name: "Cloudflare",
+            headers: &[("Authorization", &auth)],
+        };
+        let mut name = hostname.trim().trim_end_matches('.');
+        loop {
+            let url = format!("{ZONES}?name={name}");
+            let zones: Zones = client.json("GET", &url, b"")?;
+            if let Some(zone) = zones.result.first() {
+                return Self::new(&zone.id, hostname).map(Some);
+            }
+            match name.split_once('.') {
+                Some((_, parent)) if parent.contains('.') => name = parent,
+                _ => return Ok(None),
+            }
+        }
+    }
+
+    /// The zone's id.
+    pub fn zone_id(&self) -> &str {
+        &self.zone_id
+    }
+
     pub fn new(zone_id: &str, hostname: &str) -> Result<Self> {
         let zone_id = zone_id.trim();
         if zone_id.len() != 32 || !zone_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -103,7 +142,9 @@ impl Site {
     }
 
     /// Reads proxied HTML page views and visits during the half-open UTC window.
-    pub fn traffic(&self, secret: Id<'_>, since: i64, until: i64) -> Result<Traffic> {
+    /// `secret` names the token in the request, as a declared secret's name or
+    /// a granted secret resource's id.
+    pub fn traffic(&self, secret: &str, since: i64, until: i64) -> Result<Traffic> {
         if since < 0 || until <= since || until - since > MAX_WINDOW {
             return Err("Use an increasing time window of at most 31 days".into());
         }
@@ -125,7 +166,7 @@ impl Site {
                 },
             },
         }))?;
-        let auth = format!("Bearer {{secret:{}}}", secret.0);
+        let auth = format!("Bearer {{secret:{secret}}}");
         let answer: Answer = http::Client {
             name: "Cloudflare Analytics",
             headers: &[
