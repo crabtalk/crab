@@ -221,7 +221,7 @@ impl Call {
                 at,
                 Log {
                     service: at.service.clone(),
-                    topics: vec!["caller_storage".into()],
+                    topics: vec![TOPIC.into()],
                     data: format!("{error:#}").chars().take(1000).collect(),
                 },
             );
@@ -309,15 +309,33 @@ impl Call {
         }
     }
 
-    fn remember<T>(&mut self, result: Result<T>) -> Result<T> {
-        if let Err(error) = &result
-            && let Some(denied) = error.downcast_ref::<Denied>()
-        {
-            self.failure = Some(denied.clone());
+    /// Keep a refusal for the rest of the call, and write any failure to the
+    /// run's logs under `caller_storage`, where the service's owner reads it.
+    /// A failed migration has logged its own cause.
+    fn remember<T>(&mut self, storage: &Storage, at: &Callsite, result: Result<T>) -> Result<T> {
+        if let Err(error) = &result {
+            let denied = error.downcast_ref::<Denied>();
+            if let Some(denied) = denied {
+                self.failure = Some(denied.clone());
+            }
+            if denied.is_some_and(|denied| denied.explain == Some(storage::MIGRATION_FAILED)) {
+                return result;
+            }
+            storage.logs.take(
+                at,
+                Log {
+                    service: at.service.clone(),
+                    topics: vec![TOPIC.into()],
+                    data: format!("{error:#}").chars().take(1000).collect(),
+                },
+            );
         }
         result
     }
 }
+
+/// The log topic a caller-storage failure is written under.
+const TOPIC: &str = "caller_storage";
 
 fn full(error: &anyhow::Error) -> bool {
     error
@@ -367,7 +385,7 @@ pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> Vec<Syscall> {
                     Ok(true)
                 }
                 .await;
-                call.remember(result)
+                call.remember(storage, &at, result)
             }
         },
     );
@@ -405,7 +423,7 @@ pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> Vec<Syscall> {
                     Ok(answer.json)
                 }
                 .await;
-                call.remember(result)
+                call.remember(storage, &at, result)
             }
         },
     ));

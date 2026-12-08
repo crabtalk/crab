@@ -1,6 +1,6 @@
 //! Running a tool as the first link of a chain.
 
-use crate::{env::Env, host::Host};
+use crate::{Denied, InRunLogs, env::Env, host::Host};
 use anyhow::{Context, Result};
 use berm::{ByTool, Client, Ended, Meter, Meters, Outcome, Service, User, chain, tape::Taping};
 use berm_api::{Output, host::NestedCall};
@@ -79,7 +79,17 @@ impl<E: Env> Host<E> {
                 own
             });
         let meter = self.metered(meters);
-        let outcome = self.commit_outcome(outcome?).await?;
+        let ended = match outcome {
+            Ok(outcome) => self.commit_outcome(outcome).await,
+            Err(error) => Err(error),
+        };
+        let outcome = ended.map_err(|error| {
+            if !Denied::internal(&error) {
+                return error;
+            }
+            self.logs.failed(&deployed.name, call, &error);
+            error.context(InRunLogs)
+        })?;
         Ok(Invoked {
             result: outcome.result,
             denied: outcome.denied,
