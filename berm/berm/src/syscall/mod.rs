@@ -10,7 +10,7 @@ use crate::{
     Call, Caller as Asking, Callsite, Invocation, Refused, Syscall, User, abi, engine, tape::Answer,
 };
 use anyhow::{Result, anyhow, bail};
-use berm_api::{host::Failure, host::split};
+use berm_api::host::{Failure, split};
 use ring::rand::{SecureRandom, SystemRandom};
 use std::{
     collections::HashMap,
@@ -237,6 +237,17 @@ fn builtins() -> Table {
     );
 
     table.insert(
+        abi::CPU_LEFT.to_owned(),
+        taped_reading(abi::CPU_LEFT, |guest| {
+            let invocation = guest.data();
+            let budget = invocation.cpu.load(Ordering::Relaxed);
+            Ok(Answer::Number(
+                budget.saturating_sub(invocation.clock.spent() / 1_000),
+            ))
+        }),
+    );
+
+    table.insert(
         abi::CALL_ID.to_owned(),
         reading(abi::CALL_ID, |at| {
             let id = match (at.record, at.span) {
@@ -377,8 +388,8 @@ fn taped_reading(
             }
         };
         match (name, answer) {
-            (abi::NOW | abi::DEADLINE, Answer::Number(number)) => Ok(number),
-            (abi::NOW | abi::DEADLINE, _) | (_, Answer::Number(_)) => {
+            (abi::NOW | abi::DEADLINE | abi::CPU_LEFT, Answer::Number(number)) => Ok(number),
+            (abi::NOW | abi::DEADLINE | abi::CPU_LEFT, _) | (_, Answer::Number(_)) => {
                 bail!("the tape answered {name} with the wrong kind of reading")
             }
             (_, answer) => Ok(stage(guest, answer.reply())),

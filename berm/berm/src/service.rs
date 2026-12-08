@@ -1,7 +1,9 @@
 //! One deployment and the state of one invocation of it.
 
 use crate::{
-    Caller, Callsite, Client, Deps, Meter, Meters, Syscall, User, abi, chain,
+    Caller, Callsite, Client, Deps, Meter, Meters, Syscall, User, abi,
+    bound::cpu::Clock,
+    chain,
     code::Source,
     engine::{self, Engine, Image},
     journal::{Changes, Journal, Mark},
@@ -561,6 +563,7 @@ impl Service {
         let buffer = self.manifest.buffer;
         let invocation = Invocation {
             cpu: Arc::new(AtomicU64::new(budget.cpu)),
+            clock: Arc::default(),
             limited: false,
             held: reserved,
             at,
@@ -723,6 +726,8 @@ pub struct Invocation {
     pub(crate) denied: bool,
     /// Its budget of CPU, in microseconds.
     pub(crate) cpu: Arc<AtomicU64>,
+    /// The CPU it has spent.
+    pub(crate) clock: Arc<Clock>,
     /// Set once `berm.limit` lowered its budget.
     pub(crate) limited: bool,
     /// Its part of its service's [`Running`].

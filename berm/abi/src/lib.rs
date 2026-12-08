@@ -259,6 +259,10 @@ macro_rules! host_calls {
             /// For unrecorded calls it is `local:chain.span`, scoped to the process.
             /// `(ptr, len) -> staged length`, ignored. The reply is one field.
             CALL_ID = "berm.call.id";
+
+            /// Microseconds of CPU this invocation has left of its budget, the
+            /// host's work inside its host calls counted. `(0, 0) -> micros`
+            CPU_LEFT = "berm.cpu.left";
         }
     };
 }

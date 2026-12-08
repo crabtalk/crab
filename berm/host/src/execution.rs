@@ -2,7 +2,10 @@
 
 use crate::{Denied, InRunLogs, env::Env, host::Host};
 use anyhow::{Context, Result};
-use berm::{ByTool, Client, Ended, Meter, Meters, Outcome, Service, User, chain, tape::Taping};
+use berm::{
+    ByTool, Client, Ended, Meter, Meters, Outcome, Service, User, bound::cpu::Overrun, chain,
+    tape::Taping,
+};
 use berm_api::{Output, host::NestedCall};
 use std::sync::Arc;
 
@@ -84,7 +87,7 @@ impl<E: Env> Host<E> {
             Err(error) => Err(error),
         };
         let outcome = ended.map_err(|error| {
-            if !Denied::internal(&error) {
+            if !(Denied::internal(&error) || error.is::<Overrun>()) {
                 return error;
             }
             self.logs.failed(&deployed.name, call, &error);

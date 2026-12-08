@@ -706,6 +706,40 @@ async fn thousand_page_fixture() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn a_large_site_finishes_across_calls() -> Result<()> {
+    let host = fixture::host().await?;
+    let urls: Vec<_> = (0..50_000)
+        .map(|index| format!("{SITE}page-{index:05}"))
+        .collect();
+    sitemap(&host, urls.iter().cloned());
+    host.arrange("GET", &format!("{SITE}robots.txt"), 404, "");
+    let links: String = urls[..120]
+        .iter()
+        .map(|url| format!("<a href='{url}'>Related guide</a>"))
+        .collect();
+    let text = "<p>A paragraph of a long guide that a real site serves.</p>".repeat(2_500);
+    for (index, url) in urls[..1_000].iter().enumerate() {
+        let body = match index < 50 {
+            true => format!("{links}{text}"),
+            false => String::new(),
+        };
+        respond(
+            &host,
+            url,
+            200,
+            html(&format!("Guide {index}"), &body),
+            Duration::ZERO,
+        );
+    }
+    let audit = run(&host, ACCOUNT, json!({"site": SITE})).await?;
+    assert_eq!(report(&audit)["listed"], 50_000);
+    assert_eq!(report(&audit)["checked"], 1_000);
+    assert_eq!(report(&audit)["audited"], 1_000);
+    within_budget("large", &audit);
+    Ok(())
+}
+
 /// What each call of `audit` used; the host fails a call past its budget.
 fn within_budget(scenario: &str, audit: &Audit) {
     let total = audit

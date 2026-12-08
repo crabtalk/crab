@@ -10,6 +10,7 @@ use axum::{
     http::{HeaderValue, Response as HttpResponse, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use berm::bound::cpu::Overrun;
 use berm_api::{Failed, UnspokenAbi, host::Failure};
 use serde_json::Value;
 use std::fmt;
@@ -147,6 +148,7 @@ impl Denied {
         !(e.is::<Failure>()
             || e.is::<berm::bound::watchdog::Expired>()
             || e.is::<berm::MemoryLimit>()
+            || e.is::<Overrun>()
             || e.is::<Self>())
     }
 }
@@ -159,6 +161,10 @@ impl From<anyhow::Error> for Denied {
         if e.is::<berm::bound::watchdog::Expired>() {
             return deny(StatusCode::GATEWAY_TIMEOUT, e.to_string())
                 .explained(berm::bound::watchdog::Expired::EXPLANATION);
+        }
+        if e.is::<Overrun>() {
+            return deny(StatusCode::SERVICE_UNAVAILABLE, e.to_string())
+                .explained(Overrun::EXPLANATION);
         }
         if e.is::<berm::MemoryLimit>() {
             return deny(StatusCode::TOO_MANY_REQUESTS, e.to_string()).explained(Self::MEMORY);

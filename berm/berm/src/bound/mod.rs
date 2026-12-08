@@ -7,5 +7,5 @@
 //! [`crate::Syscall`]: a syscall is something a guest reaches for, and these
 //! are conditions it runs under.
 
-pub(crate) mod cpu;
+pub mod cpu;
 pub mod watchdog;

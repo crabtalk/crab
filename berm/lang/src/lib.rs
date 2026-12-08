@@ -54,7 +54,7 @@ pub use call::{
 pub use emit::event as __event;
 pub use emit::{Event, emit};
 pub use error::{Error, Result};
-pub use host::{Refusal, args_len, deadline, now, random, trace};
+pub use host::{Refusal, args_len, cpu_left, deadline, now, random, trace};
 pub use schema::Schema;
 pub use serde_json::value::RawValue;
 pub use sql::{rows, sql};

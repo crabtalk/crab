@@ -2,7 +2,7 @@ use crate::audit::{
     report::Report,
     run::{Run, Stage},
 };
-use berm_lang::{Result, Schema, deadline, tool};
+use berm_lang::{Result, Schema, cpu_left, deadline, tool};
 use std::collections::BTreeSet;
 
 mod check;
@@ -19,24 +19,6 @@ const CHECK_BATCH: usize = 40;
 const MAX_URL_BYTES: usize = 512;
 const CHECK_TIMEOUT: u64 = 1_800;
 const FINISH_BUDGET_MS: u64 = 12_000;
-// Milliseconds of CPU one call spends on stages, of its 100: each stage's cost
-// is what it used on the 1,000-page fixture with every page changed
-// (2026-12-04).
-const CALL_WORK: u64 = 70;
-
-impl Stage {
-    fn cost(self) -> u64 {
-        match self {
-            Self::Discover => 5,
-            Self::Check(_) => 10,
-            Self::Select => 2,
-            Self::Audit(_) => 1,
-            Self::Analyze => 60,
-            Self::Save => 6,
-        }
-    }
-}
-
 #[derive(Schema)]
 pub(crate) struct Progress {
     /// The finished audit; absent while work remains.
@@ -56,7 +38,7 @@ pub(crate) struct Progress {
     access = "public",
     catalog = "web.seo",
     prompt = "audit every page of https://example.com for SEO problems and tell me what changed since last time",
-    budget(cpu = 100000, read = 1000000, written = 101000, memory = 128)
+    budget(cpu = 30000000, read = 1000000, written = 1000000, memory = 128)
 )]
 pub(crate) fn audit(
     /// Absolute HTTP or HTTPS URL. A path limits the audit to that section.
@@ -67,17 +49,21 @@ pub(crate) fn audit(
     max: Option<usize>,
 ) -> Result<Progress> {
     let mut run = Run::resume(&site, pages.unwrap_or_default(), max)?;
-    let mut spent = 0;
+    // The most CPU, in microseconds, one stage has taken in this call; the
+    // next runs while twice that is left.
+    let mut most = None;
     loop {
         let stage = run.stage();
-        if spent > 0 && (spent + stage.cost() > CALL_WORK || deadline() <= FINISH_BUDGET_MS) {
+        if let Some(most) = most
+            && (cpu_left() < most * 2 || deadline() <= FINISH_BUDGET_MS)
+        {
             return Ok(Progress {
                 report: None,
                 checked: (run.checked() * CHECK_BATCH).min(run.plan().len()),
                 audited: (run.audited() * AUDIT_BATCH).min(run.selection().len()),
             });
         }
-        spent += stage.cost();
+        let before = cpu_left();
         match stage {
             Stage::Discover => {
                 let plan = discovery::discover(&run)?;
@@ -117,5 +103,7 @@ pub(crate) fn audit(
                 });
             }
         }
+        let spent = before.saturating_sub(cpu_left());
+        most = Some(most.map_or(spent, |most: u64| most.max(spent)));
     }
 }
