@@ -19,7 +19,7 @@ const MAX_DOMAINS: usize = 1_000;
 /// found. A domain audited in the last ten minutes answers that audit.
 #[tool(
     access = "public",
-    catalog = "web.seo",
+    catalog = "ai-search.readiness",
     prompt = "score stripe.com for AI crawlers and agents",
     prompt = "audit example.com for answer engines and tell me what to fix first",
     budget(cpu = 30000000, read = 10, written = 10, memory = 128)
@@ -74,7 +74,7 @@ pub fn audit(
 #[tool(
     query,
     access = "public",
-    catalog = "web.seo",
+    catalog = "ai-search.readiness",
     prompt = "how many of these companies' sites have no llms.txt",
     prompt = "which sites score best for AI agents",
     budget(cpu = 200000, read = 200000, memory = 32)
