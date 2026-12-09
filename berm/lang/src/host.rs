@@ -162,7 +162,7 @@ pub fn random(buffer: &mut [u8]) {
     sys::RANDOM(buffer.as_mut_ptr() as usize, buffer.len());
 }
 
-/// Mark this invocation's failure as refusing its caller.
+/// Mark this invocation's failure as refusing the call.
 pub fn deny() {
     sys::DENY(0, 0);
 }

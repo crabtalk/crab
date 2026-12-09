@@ -40,21 +40,21 @@
           "positive": [
             {
               "description": "Task discovery without execution. Requires an authorized CrabTalk MCP connection. The public crabtalk/aeo deployment was verified during preparation; no upstream provider API key is required.",
-              "prompt": "Find a CrabTalk service that checks a web page's technical SEO. Show its available tool and any per-call price, but do not run it.",
+              "prompt": "Find a CrabTalk service that checks whether AI crawlers and agents can read a website. Show its available tool and any per-call price, but do not run it.",
               "tools_triggered": "search, then inspect with service crabtalk/aeo.",
-              "expected_behavior": "Use search to find crabtalk/aeo, then inspect it for its tools and prices. Name its check tool and explain its declared per-call price from the inspected prices. Do not call a tool or claim a page was checked."
+              "expected_behavior": "Use search to find crabtalk/aeo, then inspect it for its tools and prices. Name its audit tool and explain its declared per-call price from the inspected prices. Do not call a tool or claim a site was audited."
             },
             {
               "description": "Inspect an exact deployed service before calling it. Requires an authorized CrabTalk MCP connection. The public crabtalk/aeo deployment was verified during preparation; no upstream provider API key is required.",
-              "prompt": "What arguments does crabtalk/aeo need to check a page, what does it return, and what are its limits? Do not check a page yet.",
+              "prompt": "What arguments does crabtalk/aeo need to audit a site, what does it return, and what are its limits? Do not audit a site yet.",
               "tools_triggered": "inspect with service crabtalk/aeo.",
-              "expected_behavior": "Inspect crabtalk/aeo and read its README and the check tool's input schema. Explain the required url string and the returned metadata, headings, image-alt counts and robots directives. Describe only the documented HTML-only, no-JavaScript and size/timeout limits. Do not call the check tool."
+              "expected_behavior": "Inspect crabtalk/aeo and read its README and the audit tool's input schema. Explain the required site string and the returned issues, crawler rules, sitemaps, sample pages, discovery files and MCP server. Describe only the documented no-JavaScript, sampling and size/timeout limits. Do not call the audit tool."
             },
             {
               "description": "Execute a service and interpret its structured result. Requires an authorized CrabTalk MCP connection. The public crabtalk/aeo deployment was verified during preparation; no upstream provider API key is required.",
-              "prompt": "Check the basic technical SEO of https://example.com/ with CrabTalk. Tell me what it actually checked and any findings; do not give me a search-ranking score.",
-              "tools_triggered": "inspect with service crabtalk/aeo, then call with service crabtalk/aeo, tool check.",
-              "expected_behavior": "Inspect crabtalk/aeo, then call {\"service\":\"crabtalk/aeo\",\"tool\":\"check\",\"input\":{\"url\":\"https://example.com/\"}}. Explain findings supported by the returned metadata, h1 headings, image-alt counts and robots directives. Do not claim JavaScript rendering, crawling, indexing verification or ranking measurement."
+              "prompt": "Check whether AI crawlers and agents can read https://example.com/ with CrabTalk. Tell me what it actually checked and any issues; do not give me a search-ranking score.",
+              "tools_triggered": "inspect with service crabtalk/aeo, then call with service crabtalk/aeo, tool audit.",
+              "expected_behavior": "Inspect crabtalk/aeo, then call {\"service\":\"crabtalk/aeo\",\"tool\":\"audit\",\"input\":{\"site\":\"https://example.com/\"}}. Explain issues supported by the returned robots.txt rules, sitemaps, sample pages and discovery files. Do not claim JavaScript rendering, indexing verification, citations or ranking measurement."
             },
             {
               "description": "Handle an empty discovery result. Use the deliberately nonexistent service marker crabtalk-review-unlisted-7fc8a402.",

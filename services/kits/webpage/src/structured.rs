@@ -8,7 +8,7 @@ use berm_lang::{
 use scraper::Selector;
 use std::{collections::BTreeSet, sync::LazyLock};
 
-const JSON_LD: &str = "application/ld+json";
+pub(crate) const JSON_LD: &str = "application/ld+json";
 
 #[derive(Debug, Schema)]
 pub struct Block {

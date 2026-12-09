@@ -230,7 +230,7 @@ macro_rules! host_calls {
             /// IPv4 or IPv6 address.
             CLIENT_IP = "berm.client.ip";
 
-            /// Mark this invocation's failure as refusing its caller. `() -> 0`
+            /// Mark this invocation's failure as refusing the call. `() -> 0`
             DENY = "berm.deny";
 
             /// Lower this invocation's budget, once: `(ptr, len)` holds its CPU in

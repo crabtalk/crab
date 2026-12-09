@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Website traffic, funnels, and channel attribution for Stripe revenue"
+description = "Website traffic, funnels, channel attribution for Stripe revenue, and Google Search Console data"
 readme = "README.md"
 
 [lib]
@@ -19,8 +19,7 @@ tools = []
 [dependencies]
 berm-lang.workspace = true
 cloudflare-analytics.workspace = true
-hex = { workspace = true, features = ["alloc"] }
-sha2.workspace = true
+search-console.workspace = true
 url.workspace = true
 
 [dev-dependencies]

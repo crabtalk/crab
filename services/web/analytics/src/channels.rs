@@ -1,6 +1,6 @@
 use crate::period::Window;
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
-use berm_lang::{Result, Schema, caller_storage};
+use berm_lang::{Result, Schema, rows};
 
 #[derive(Schema)]
 pub enum Model {
@@ -21,9 +21,9 @@ pub enum By {
 #[derive(Schema, Default)]
 pub struct Channels {
     pub channels: Vec<Channel>,
-    /// Oldest completed Stripe endpoint cursor, in Unix seconds, if configured.
+    /// How far Stripe revenue is synced, in Unix seconds; none before it was
+    /// read once.
     pub revenue_synced_through: Option<u64>,
-    pub revenue_fully_synced: bool,
 }
 
 #[derive(Schema, Default)]
@@ -37,7 +37,14 @@ pub struct Channel {
 }
 
 impl Channels {
-    pub(crate) fn report(window: Window, model: Model, by: By) -> Result<Self> {
+    /// `domain`, normalized, keeps one site's hits and the payments of its
+    /// visitors; `None` keeps every site.
+    pub(crate) fn report(
+        window: Window,
+        model: Model,
+        by: By,
+        domain: Option<&str>,
+    ) -> Result<Self> {
         let dimension = match by {
             By::Channel => "channel",
             By::Source => "source",
@@ -45,7 +52,7 @@ impl Channels {
             By::Campaign => "campaign",
             By::Landing => "landing",
         };
-        let breakdown = caller_storage::rows::<(String, u64, u64, Option<String>, u64)>(
+        let breakdown = rows::<(String, u64, u64, Option<String>, u64)>(
             "WITH
              activity AS (
                SELECT h.visitor, h.at, h.id AS hit, (?4 <> 'landing' OR h.kind = 'view') AS can_touch,
@@ -57,10 +64,11 @@ impl Channels {
                         ELSE h.channel
                       END AS dimension,
                       NULL AS payer, NULL AS currency, NULL AS amount
-               FROM hits h WHERE h.at >= ?1 AND h.at < ?2
+               FROM hits h WHERE h.at >= ?1 AND h.at < ?2 AND (?5 IS NULL OR h.domain = ?5)
                UNION ALL
                SELECT visitor, at, NULL, 0, NULL, payer, currency, amount
-               FROM analytics_sales WHERE at >= ?1 AND at < ?2
+               FROM analytics_sales s WHERE at >= ?1 AND at < ?2 AND (?5 IS NULL OR EXISTS (
+                 SELECT 1 FROM hits h WHERE h.visitor = s.visitor AND h.domain = ?5))
              ),
              chronology AS (
                SELECT *, min(at) FILTER (WHERE hit IS NULL) OVER (PARTITION BY visitor) AS first_payment
@@ -86,7 +94,7 @@ impl Channels {
              UNION ALL
              SELECT channel, 0, 0, currency, sum(amount)
              FROM attributed WHERE currency IS NOT NULL GROUP BY channel, currency",
-            &(window.since, window.until, matches!(model, Model::Last), dimension),
+            &(window.since, window.until, matches!(model, Model::Last), dimension, domain),
         )?;
         let mut channels = BTreeMap::<String, Channel>::new();
         for (name, visitors, paying_customers, currency, amount) in breakdown {

@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.2.2",
+    "date": "2026-12-09",
+    "summary": "aeo scores a site on nine agent-readiness checks in one call and keeps each domain's latest audit for querying; analytics measures one owner's sites as a remix and takes over Google Search Console; watch denies reads of pages it has not read.",
+    "new": [
+      "aeo's audit scores a site out of nine checks of whether AI crawlers and agents can reach and read it: crawler rules, text without JavaScript, indexable pages, sitemaps, llms.txt, a Markdown copy, Link headers, agent discovery files and an MCP server, each with its issues and severity",
+      "aeo keeps each domain's latest audit and answers it again for ten minutes without reading the site; audits counts, ranks and filters the stored audits, by a list of domains or a failed check",
+      "analytics reads each measured site's Google Search Console data with search_queries, search_pages, search_inspect and search_sitemaps, through an optional Google credential",
+      "analytics adds, removes and lists the sites it measures with add_site, remove_site and sites",
+      "A credential request carries the Google scopes it asks for, and a service review says when approving it deletes something permanently"
+    ],
+    "changed": [
+      "aeo's check and ai_access tools and its paged sitemap audit are removed; audit takes a domain or URL and answers in one call",
+      "aeo's Search Console tools and its property var move to analytics, and aeo is no longer remixable",
+      "analytics keeps its sites, visits and revenue in service storage as one owner's remix, with Stripe and Cloudflare as the deployment's credentials; claim, connect_stripe and connect_cloudflare are removed",
+      "The webpage kit reads a page up to 4 MiB and applies its 512 KiB limit after removing scripts, styles, SVG and noscript",
+      "watch denies a read of a page not watched, not read yet or older than its first version",
+      "Each published service's README opens with what it does and a call per tool, with {{service}} in every example"
+    ]
+  },
+  {
     "version": "0.2.1",
     "date": "2026-12-08",
     "summary": "A tool may declare up to 5 minutes of CPU a call, an overrun answers E0120 in its run logs, and arguments a tool's schema does not take are refused before it runs; contexts are now dev and the Cloud ones you sign in to, and aeo drops its DataForSEO search volumes.",

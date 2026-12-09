@@ -1,13 +1,13 @@
 # Watch
 
-Watch public pages, such as a competitor's pricing, changelog or product pages, and ask what changed since you last asked: each changed section of a page, with the lines removed and added and when the change was read. It is free. The pages you watch and how far you have read are kept in your caller storage; the pages' versions are kept by the service, read once for everyone watching a page.
+Watch public pages, such as a site's sitemap, changelog or docs pages, and ask what changed since you last asked: each changed section of a page, with the lines removed and added and when the change was read. It is free. The pages you watch and how far you have read are kept in your caller storage; the pages' versions are kept by the service, read once for everyone watching a page.
 
 ## Call
 
-With Crab signed in, watch a page by its URL. A fragment watches only the section under that heading:
+With Crab signed in, watch a page by its URL. A sitemap answers the pages a site adds and drops; a fragment watches only the section under that heading:
 
 ```sh
-crab call {{service}} watch '{"url":"https://example.com/pricing#plans"}'
+crab call {{service}} watch '{"url":"https://crabtalk.ai/sitemap.xml"}'
 ```
 
 The page is read within minutes, and every six hours from then on. Ask what changed:

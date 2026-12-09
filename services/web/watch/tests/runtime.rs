@@ -7,7 +7,10 @@
 
 use anyhow::{Result, bail};
 use berm::syscall::http::Response;
-use berm_api::{Output, host::Caller};
+use berm_api::{
+    Output,
+    host::{Caller, DENIED},
+};
 use berm_build::fixture;
 use berm_host::test::TestHost;
 use serde_json::{Value, json};
@@ -66,7 +69,7 @@ async fn call(host: &TestHost, owner: &str, tool: &str, input: Value) -> Result<
         agent: None,
         member: false,
     };
-    let (_, output) = host
+    let (headers, output) = host
         .host
         .call(
             SERVICE,
@@ -79,6 +82,7 @@ async fn call(host: &TestHost, owner: &str, tool: &str, input: Value) -> Result<
     match output {
         Output::Done(value) if value.is_empty() => Ok(Value::Null),
         Output::Done(value) => Ok(serde_json::from_str(&value)?),
+        Output::Failed(error) if headers.contains_key(DENIED) => bail!("denied: {error}"),
         Output::Failed(error) => bail!("{error}"),
     }
 }
@@ -203,8 +207,26 @@ async fn changed_sections_reach_each_caller_until_acknowledged() -> Result<()> {
         before["markdown"].as_str().unwrap().contains("Pro: $10"),
         "{before}"
     );
+    let early = call(
+        &host,
+        "bob",
+        "read",
+        json!({"page": PRICING, "at": NOW - HOUR}),
+    )
+    .await;
+    assert!(
+        early
+            .as_ref()
+            .is_err_and(|error| error.to_string().starts_with("denied")),
+        "{early:?}"
+    );
     let unwatched = call(&host, "carol", "read", json!({"page": PRICING})).await;
-    assert!(unwatched.is_err(), "{unwatched:?}");
+    assert!(
+        unwatched
+            .as_ref()
+            .is_err_and(|error| error.to_string().starts_with("denied")),
+        "{unwatched:?}"
+    );
     Ok(())
 }
 

@@ -200,24 +200,54 @@ impl Robots {
                 content_signals: ContentSignals::default(),
             };
         }
-        let best = groups
-            .iter()
-            .flat_map(|(_, group)| &group.rules)
-            .filter(|(_, pattern)| matches(pattern, path))
-            .max_by_key(|(allow, pattern)| (pattern.len(), *allow));
         let mut content_signals = ContentSignals::default();
-        for (_, group) in groups {
+        for (_, group) in &groups {
             content_signals.merge(&group.content_signals);
         }
         Crawler {
             agent: agent.into(),
-            rule: match best {
-                Some((false, _)) => Rule::Blocked,
-                _ => Rule::Allowed,
-            },
+            rule: rule(&groups, path),
             group: Some(group.into()),
             content_signals,
         }
+    }
+
+    /// Each of `AGENTS` with the `pages` it is blocked from, each page a URL
+    /// and the path and query its rules match.
+    pub fn blocked<'a>(&self, pages: &[(&'a str, &str)]) -> Vec<(&'static str, Vec<&'a str>)> {
+        let mut decided = BTreeMap::<Vec<usize>, Vec<&'a str>>::new();
+        AGENTS
+            .iter()
+            .map(|agent| {
+                let groups = self.groups_for(agent).1;
+                let indices = groups.iter().map(|(index, _)| *index).collect();
+                let blocked = decided
+                    .entry(indices)
+                    .or_insert_with(|| {
+                        pages
+                            .iter()
+                            .filter(|(_, path)| rule(&groups, path) == Rule::Blocked)
+                            .map(|(url, _)| *url)
+                            .collect()
+                    })
+                    .clone();
+                (*agent, blocked)
+            })
+            .collect()
+    }
+}
+
+/// What `groups` decide for `path`: the longest matching pattern wins, and
+/// `allow` wins a tie.
+fn rule(groups: &[(usize, &Group)], path: &str) -> Rule {
+    let best = groups
+        .iter()
+        .flat_map(|(_, group)| &group.rules)
+        .filter(|(_, pattern)| matches(pattern, path))
+        .max_by_key(|(allow, pattern)| (pattern.len(), *allow));
+    match best {
+        Some((false, _)) => Rule::Blocked,
+        _ => Rule::Allowed,
     }
 }
 
@@ -233,10 +263,9 @@ fn matches(pattern: &str, path: &str) -> bool {
     let Some(mut rest) = path.strip_prefix(first) else {
         return false;
     };
-    let parts: Vec<_> = parts.collect();
-    for (index, part) in parts.iter().enumerate() {
-        let last = index + 1 == parts.len();
-        if last && anchored {
+    let mut parts = parts.peekable();
+    while let Some(part) = parts.next() {
+        if anchored && parts.peek().is_none() {
             return rest.ends_with(part);
         }
         match rest.find(part) {

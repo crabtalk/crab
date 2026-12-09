@@ -2,4 +2,4 @@
 
 Read daily page views, visits, top paths and referrers for one Cloudflare zone hostname through the [GraphQL Analytics API](https://developers.cloudflare.com/analytics/graphql-api/tutorials/end-customer-analytics/).
 
-A consuming service enables `secret_resources = true` and passes a granted runtime secret ID to `traffic::Site::traffic`. The Cloudflare token needs zone Analytics Read access. The query accepts an inclusive start and exclusive end in Unix seconds, up to 31 days. Counts identify adaptive sampling when Cloudflare reports a sample interval above one.
+A consuming service passes the name of the secret holding a Cloudflare API token, a declared secret or a granted secret resource, to `traffic::Site::find`, which finds the zone serving a hostname, and to `Site::traffic`. The token needs Zone Read and zone Analytics Read access. The query accepts an inclusive start and exclusive end in Unix seconds, up to 31 days. Counts identify adaptive sampling when Cloudflare reports a sample interval above one.

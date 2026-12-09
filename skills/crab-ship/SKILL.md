@@ -52,9 +52,10 @@ Keep secret values out of chat and tool output. Read provisioning status by name
 
 ## Images
 
-- `[image] name = "owner/service"` names the service's image. `public` is the default visibility of its deployments; `remix = true`, which needs `public = true`, lets other accounts download and remix it while it is deployed and public. Both default to false, independently of tool access.
+- `[image] name = "owner/service"` names the service's image. `public` is the visibility of its own account's deployments; `remix = true`, which needs `public = true`, lets other accounts download and remix it while it is deployed and public. Both default to false, independently of tool access.
 - On Cloud, each deploy of a remixable service records its build as a version; a changed build under a recorded version is refused until the package version changes. Three versions remain available for download, and existing deployments keep their copies. Remixable images allow anonymous downloads. A local `crab remix` uses the stored image and pulls it if needed.
 - `crab remix owner/name [dir]` writes a remix's folder, `./name` by default: `crab.remix.toml` (its base image, its name, the vars to set, and the image's storage, schedules and tool text commented out), the publisher's `README.md` and its `skills/`. A remix's own skill files are text, 1 MiB at most together; a skill left as written keeps the publisher's. Edit them, then run `crab remix` in the folder: it sends only what differs from the image, waits for approval in the browser, and with `--yes` deploys using an API key holding `deployments:write`. It works on the local host and on Cloud.
+- On Cloud, a remix is private unless it sets `[remix] public = true`, from its folder, the browser or MCP: only its account, the account's members, keys and apps reach it; everyone else receives `404`.
 - See [Deploying](https://crabtalk.ai/docs/guides/deploy) and [Publishing](https://crabtalk.ai/docs/guides/publishing).
 
 ## Vars

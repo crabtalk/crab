@@ -1,5 +1,5 @@
 use alloc::{string::String, vec::Vec};
-use berm_lang::{Result, Schema, caller_storage, json};
+use berm_lang::{Result, Schema, json, rows};
 
 const VISIT_LIMIT: usize = 25;
 const PAGE_LIMIT: usize = 25;
@@ -46,7 +46,7 @@ pub struct Payment {
 
 impl Journey {
     pub(crate) fn report(customer: &str) -> Result<Self> {
-        let [(is_customer,)] = caller_storage::rows::<(u64,)>(
+        let [(is_customer,)] = rows::<(u64,)>(
             "SELECT EXISTS (SELECT 1 FROM customers WHERE id = ?1)
                  OR EXISTS (SELECT 1 FROM payments WHERE customer = ?1)",
             &(customer,),
@@ -54,7 +54,7 @@ impl Journey {
             return Err("Could not resolve the customer or visitor ID".into());
         };
 
-        let mut sessions = caller_storage::rows::<(String, String, String, u64)>(
+        let mut sessions = rows::<(String, String, String, u64)>(
             "WITH visitors(visitor) AS (
                SELECT visitor FROM customers WHERE ?2 AND id = ?1
                UNION
@@ -75,7 +75,7 @@ impl Journey {
         let mut visits = Vec::with_capacity(sessions.len());
         let mut visit_bytes = 0;
         for (visitor, domain, session, at) in sessions {
-            let views = caller_storage::rows::<(String, String)>(
+            let views = rows::<(String, String)>(
                 "SELECT path, channel FROM hits
                  WHERE kind = 'view' AND path IS NOT NULL
                    AND visitor = ?1 AND domain = ?2 AND session = ?3
@@ -108,7 +108,7 @@ impl Journey {
             visits.push(visit);
         }
 
-        let mut payments = caller_storage::rows::<Payment>(
+        let mut payments = rows::<Payment>(
             "SELECT id, customer, visitor, session, amount, currency, at
              FROM analytics_sales
              WHERE ?2 AND customer = ?1

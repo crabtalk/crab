@@ -1,40 +1,212 @@
-use crate::{AGENT, access::Access, report::Report};
-use berm_lang::{Result, tool};
-use webpage::page::Page;
+use crate::{
+    audit,
+    report::{Audits, CheckName, Failed, Listed, Report},
+};
+use berm_lang::{Result, rows, serde_json, tool};
+use url::Host;
 
-/// Check page SEO
+/// How long a domain's audit answers before the site is read again.
+const FRESH: u64 = 10 * 60 * 1000;
+const PAGE: u32 = 50;
+const MAX_PAGE: u32 = 200;
+const MAX_DOMAINS: usize = 1_000;
+
+/// Audit a site for agents
 ///
-/// Inspect returned HTML and headers for SEO and social preview findings.
-/// Does not render JavaScript, fetch linked resources or verify indexing.
+/// Score a site on nine checks of whether AI crawlers and agents can reach
+/// and read it: robots.txt, sitemaps, llms.txt, Link headers, five sample
+/// pages, agent discovery files and an MCP server, each with the issues it
+/// found. A domain audited in the last ten minutes answers that audit.
 #[tool(
     access = "public",
     catalog = "web.seo",
-    prompt = "check https://example.com for technical SEO issues and list what to fix first",
-    prompt = "check whether the title, description and social preview on my landing page are set",
-    budget(cpu = 50000, read = 1, written = 1, memory = 23)
+    prompt = "score stripe.com for AI crawlers and agents",
+    prompt = "audit example.com for answer engines and tell me what to fix first",
+    budget(cpu = 30000000, read = 10, written = 10, memory = 128)
 )]
-pub fn check(
-    /// Absolute HTTP or HTTPS URL, without embedded credentials.
-    url: String,
+pub fn audit(
+    /// The site's domain, such as `example.com`, or an HTTP or HTTPS URL; the
+    /// audit starts from its home page.
+    site: String,
 ) -> Result<Report> {
-    Report::try_from(&Page::fetch(&url, AGENT)?)
+    let now = berm_lang::now();
+    let given = audit::domain(&audit::home(&site)?);
+    if let Some((report,)) = rows::<(String,)>(
+        "SELECT report FROM audits WHERE domain = ?1 AND audited_at > ?2",
+        &(&given, now.saturating_sub(FRESH)),
+    )?
+    .pop()
+    {
+        let mut report: Report = serde_json::from_str(&report)?;
+        report.cached = true;
+        return Ok(report);
+    }
+    let report = Report::audit(&site, now)?;
+    let public = url::Url::parse(&report.site)
+        .ok()
+        .is_some_and(|url| matches!(url.host(), Some(Host::Domain(host)) if host.contains('.')));
+    if public {
+        rows::<()>(
+            "INSERT INTO audits (domain, score, passed, report, audited_at) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (domain) DO UPDATE SET score = excluded.score, passed = excluded.passed,
+             report = excluded.report, audited_at = excluded.audited_at",
+            &(
+                &report.domain,
+                report.score.passed,
+                report
+                    .checks
+                    .iter()
+                    .filter(|check| check.passed)
+                    .fold(0u32, |bits, check| bits | 1 << check.check as u32),
+                serde_json::to_string(&report)?,
+                report.audited_at,
+            ),
+        )?;
+    }
+    Ok(report)
 }
 
-/// Check AI crawler access
+/// Query the stored audits
 ///
-/// Read robots.txt rules and Content Signals for AI crawlers, check llms.txt,
-/// and inspect the root page for readable HTML, discovery links and Markdown.
+/// The latest audit of each domain audited, highest score first, with how
+/// many failed each check. `domains` keeps only those domains, such as a
+/// list of companies, and `failing` only the audits that failed a check.
 #[tool(
+    query,
     access = "public",
     catalog = "web.seo",
-    prompt = "check whether AI crawlers like GPTBot and ClaudeBot can read https://example.com",
-    prompt = "tell me if my site publishes llms.txt and Markdown pages for AI",
-    budget(cpu = 90000, read = 1, written = 1, memory = 32)
+    prompt = "how many of these companies' sites have no llms.txt",
+    prompt = "which sites score best for AI agents",
+    budget(cpu = 200000, read = 200000, memory = 32)
 )]
-pub fn ai_access(
-    /// Absolute HTTP or HTTPS URL of the site's root page, without embedded
-    /// credentials.
-    site: String,
-) -> Result<Access> {
-    Access::inspect(&site)
+pub fn audits(
+    /// Domains or URLs to keep, up to 1,000.
+    domains: Option<Vec<String>>,
+    /// Keep only the audits that failed this check.
+    failing: Option<CheckName>,
+    /// The `next` of the page before.
+    after: Option<String>,
+    /// Audits a page, 1 to 200. Defaults to 50.
+    limit: Option<u32>,
+) -> Result<Audits> {
+    let wanted = match domains {
+        Some(domains) if domains.len() > MAX_DOMAINS => {
+            return Err(format!("Pass at most {MAX_DOMAINS} domains").into());
+        }
+        Some(domains) => {
+            let mut wanted = Vec::new();
+            for given in &domains {
+                let domain = audit::domain(&audit::home(given)?);
+                if !wanted.contains(&domain) {
+                    wanted.push(domain);
+                }
+            }
+            Some(wanted)
+        }
+        None => None,
+    };
+    let list = wanted.as_ref().map(serde_json::to_string).transpose()?;
+    let bit = failing.map(|check| check as u32);
+    let limit = limit.unwrap_or(PAGE).clamp(1, MAX_PAGE);
+    let (score, domain) = match after.as_deref().map(|after| after.split_once(':')) {
+        None => (u8::MAX as u32 + 1, String::new()),
+        Some(Some((score, domain))) => (
+            score
+                .parse()
+                .map_err(|_| "Pass `after` as a page's `next`")?,
+            domain.to_owned(),
+        ),
+        Some(None) => return Err("Pass `after` as a page's `next`".into()),
+    };
+    // Audits the query matches, in table `t`.
+    let matched = |t: &str| {
+        format!(
+            "(?1 IS NULL OR {t}.domain IN (SELECT value FROM json_each(?1)))
+             AND (?2 IS NULL OR ({t}.passed >> ?2) & 1 = 0)"
+        )
+    };
+
+    let failed_sums: Vec<String> = CheckName::ALL
+        .iter()
+        .map(|&check| format!("coalesce(sum((a.passed >> {}) & 1 = 0), 0)", check as u32))
+        .collect();
+    let totals = rows::<Vec<serde_json::Value>>(
+        &format!(
+            "SELECT count(*), avg(a.score), {} FROM audits a WHERE {}",
+            failed_sums.join(", "),
+            matched("a")
+        ),
+        &(&list, bit),
+    )?
+    .pop()
+    .unwrap_or_default();
+    let number = |value: Option<&serde_json::Value>| {
+        value
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or_default() as u32
+    };
+    let count = number(totals.first());
+    let average = totals.get(1).and_then(serde_json::Value::as_f64);
+    let failed: Vec<u32> = (2..2 + CheckName::ALL.len())
+        .map(|column| number(totals.get(column)))
+        .collect();
+
+    let missing = match &wanted {
+        Some(wanted) => {
+            let stored: Vec<String> = rows::<(String,)>(
+                "SELECT domain FROM audits WHERE domain IN (SELECT value FROM json_each(?1))",
+                &(&list,),
+            )?
+            .into_iter()
+            .map(|(domain,)| domain)
+            .collect();
+            wanted
+                .iter()
+                .filter(|domain| !stored.contains(domain))
+                .cloned()
+                .collect()
+        }
+        None => Vec::new(),
+    };
+
+    let mut audits: Vec<Listed> = rows::<(u32, String, u8, u64)>(
+        &format!(
+            "SELECT (SELECT count(*) FROM audits b WHERE {} AND b.score > a.score) + 1,
+                    a.domain, a.score, a.audited_at
+             FROM audits a
+             WHERE {} AND (a.score < ?3 OR (a.score = ?3 AND a.domain > ?4))
+             ORDER BY a.score DESC, a.domain LIMIT ?5",
+            matched("b"),
+            matched("a")
+        ),
+        &(&list, bit, score, &domain, limit + 1),
+    )?
+    .into_iter()
+    .map(|(rank, domain, score, audited_at)| Listed {
+        rank,
+        domain,
+        score,
+        audited_at,
+    })
+    .collect();
+    let next = (audits.len() > limit as usize)
+        .then(|| {
+            audits.truncate(limit as usize);
+            audits
+                .last()
+                .map(|last| format!("{}:{}", last.score, last.domain))
+        })
+        .flatten();
+    Ok(Audits {
+        count,
+        missing,
+        average,
+        failed: CheckName::ALL
+            .iter()
+            .zip(failed)
+            .map(|(&check, failed)| Failed { check, failed })
+            .collect(),
+        audits,
+        next,
+    })
 }

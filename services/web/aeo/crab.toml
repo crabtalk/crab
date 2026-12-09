@@ -1,8 +1,6 @@
-[vars]
-# The Search Console property the Search Console tools read.
-property = "sc-domain:crabtalk.ai"
+[storage]
+size = "256MiB"
 
 [image]
 name = "crabtalk/aeo"
 public = true
-remix = true

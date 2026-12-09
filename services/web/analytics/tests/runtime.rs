@@ -1,6 +1,9 @@
+//! Analytics against an arranged host: the owner's sites, tracking and events
+//! on them, the reports, Stripe revenue tied to visits, and Cloudflare traffic.
+
 use anyhow::{Context, Result, bail};
 use berm::{Client, Service};
-use berm_api::{Output, host::Caller, storage::Identity};
+use berm_api::{Output, host::Caller};
 use berm_build::fixture;
 use berm_host::test::{self, TestHost};
 use rusqlite::Connection;
@@ -8,13 +11,11 @@ use serde_json::{Value, json};
 use std::sync::{Arc, OnceLock};
 
 const SERVICE: &str = "publisher/analytics";
-const PROOF: &str = "https://example.com/.well-known/crabtalk-analytics";
-const WWW_PROOF: &str = "https://www.example.com/.well-known/crabtalk-analytics";
+/// The deployment's owner, as the account its address names.
+const OWNER: &str = "publisher";
 const STRIPE: &str = "https://api.stripe.com/v1";
 const DAY: u64 = 24 * 60 * 60;
 const YEAR: u64 = 365 * DAY;
-const KEY: &str = "secret_11111111111111111111111111111111";
-const PUBLISHER_KEY: &str = "secret_22222222222222222222222222222222";
 
 struct Analytics {
     host: TestHost,
@@ -40,37 +41,29 @@ impl Analytics {
         Ok(Self { host, service })
     }
 
+    /// Call `tool` as the deployment's owner.
     async fn call(&self, tool: &str, input: Value) -> Result<Value> {
-        self.as_account("alice", None, tool, input).await
+        self.as_account(OWNER, tool, input).await
     }
 
-    async fn as_account(
-        &self,
-        member: &str,
-        account: Option<&str>,
-        tool: &str,
-        input: Value,
-    ) -> Result<Value> {
+    /// Call `tool` as account `account`.
+    async fn as_account(&self, account: &str, tool: &str, input: Value) -> Result<Value> {
         let caller = Caller {
-            id: member.into(),
-            account: account.map(Into::into),
-            key: account.map(|_| "backend-key".into()),
+            id: account.into(),
+            account: None,
+            key: None,
             app: None,
             user: None,
             client: None,
             agent: None,
             member: false,
         };
-        self.invoke(&caller, tool, input).await
-    }
-
-    async fn invoke(&self, caller: &Caller, tool: &str, input: Value) -> Result<Value> {
         let (_, result) = self
             .host
             .host
             .call(
                 SERVICE,
-                Some(caller),
+                Some(&caller),
                 tool,
                 serde_json::to_vec(&input)?,
                 false,
@@ -79,11 +72,12 @@ impl Analytics {
         output(result)
     }
 
+    /// `track` from a browser on `domain`, through the owner's app.
     async fn app(&self, domain: &str, input: Value) -> Result<Value> {
         let mut input = input;
         input["domain"] = json!(domain);
         let caller = Caller {
-            id: "alice".into(),
+            id: OWNER.into(),
             account: None,
             key: None,
             app: Some("site-app".into()),
@@ -92,43 +86,38 @@ impl Analytics {
             agent: Some("Test browser".into()),
             member: false,
         };
-        self.invoke(&caller, "track", input).await
+        let (_, result) = self
+            .host
+            .host
+            .call(
+                SERVICE,
+                Some(&caller),
+                "track",
+                serde_json::to_vec(&input)?,
+                false,
+            )
+            .await?;
+        output(result)
     }
 
-    async fn claim(&self, account: &str, domain: &str) -> Result<Value> {
-        let args = json!({"domain":domain});
-        let pending = self
-            .as_account(account, None, "claim", args.clone())
-            .await?;
-        self.host.arrange(
-            "GET",
-            pending["url"].as_str().unwrap(),
-            200,
-            pending["token"].as_str().unwrap().as_bytes(),
-        );
-        self.as_account(account, None, "claim", args).await
+    /// Measure `domain`.
+    async fn site(&self, domain: &str) -> Result<Value> {
+        self.call("add_site", json!({"domain": domain})).await
+    }
+
+    /// Run the Stripe sync once, as its schedule does.
+    async fn sync(&self) -> Result<Value> {
+        output(self.host.call(SERVICE, "sync_revenue", b"{}").await?.result)
+    }
+
+    /// Set the deployment's Stripe credential.
+    fn stripe_key(&self) {
+        self.host
+            .grant(SERVICE, "STRIPE_KEY", "api.stripe.com", "rk_fixture");
     }
 
     fn shared(&self) -> Result<Connection> {
         Ok(Connection::open(self.host.host.databases.path(SERVICE))?)
-    }
-
-    fn caller_file(&self, account: &str) -> Result<Connection> {
-        let identity = Identity {
-            account: account.into(),
-            user: None,
-        };
-        let storage_id = self.service.storage_id.get().expect("caller storage ID");
-        let name = format!("callers/{storage_id}/{}", identity.digest());
-        Ok(Connection::open(self.host.host.databases.path(&name))?)
-    }
-
-    async fn connect_stripe(&self) -> Result<()> {
-        self.host
-            .grant_resource(SERVICE, KEY, "api.stripe.com", "alice", "rk_fixture");
-        self.call("connect_stripe", json!({"secret_id":KEY}))
-            .await?;
-        Ok(())
     }
 
     fn stripe(
@@ -198,189 +187,64 @@ fn output(output: Output) -> Result<Value> {
 }
 
 #[tokio::test]
-async fn claim_verifies_a_public_host_and_requires_fresh_proof_for_transfer() -> Result<()> {
+async fn the_owner_alone_adds_and_removes_sites_and_tracking_follows_the_list() -> Result<()> {
     let analytics = Analytics::open().await?;
-    let pending = analytics
-        .call("claim", json!({"domain":"HTTPS://Example.COM:443/path"}))
-        .await?;
-    let token = pending["token"].as_str().unwrap();
-    assert_eq!(
-        pending,
-        json!({"domain":"example.com","url":PROOF,"token":token,"verified":false})
-    );
-    assert_eq!(token.len(), 32);
-    assert!(token.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    analytics
-        .host
-        .arrange("GET", PROOF, 200, b"wrong".as_slice());
-    assert_eq!(
-        analytics
-            .call("claim", json!({"domain":"example.com"}))
-            .await?,
-        pending
-    );
-    analytics
-        .host
-        .arrange("GET", PROOF, 200, format!("\n {token} \n"));
-    let verified = analytics
-        .call("claim", json!({"domain":"example.com"}))
-        .await?;
-    assert_eq!(verified["verified"], true);
-    assert_eq!(analytics.host.fetched().last().unwrap().url, PROOF);
-    let args = json!({"domain":"example.com"});
-    let refusal = analytics
-        .as_account("bob", None, "claim", args.clone())
-        .await
-        .unwrap_err()
-        .to_string();
-    let challenge = refusal
-        .split_once("Publish ")
-        .unwrap()
-        .1
-        .split_whitespace()
-        .next()
-        .unwrap();
-    assert!(refusal.contains("This domain is claimed by another account"));
-    assert_ne!(challenge, token);
-    analytics
-        .app(
-            "example.com",
-            json!({"visitor":"old","session":"s","path":"/private"}),
-        )
-        .await?;
-    analytics
-        .host
-        .arrange("GET", PROOF, 301, b"Moved permanently".as_slice());
-    analytics
-        .host
-        .arrange("GET", WWW_PROOF, 200, challenge.as_bytes());
-    let transferred = analytics
-        .as_account("bob", None, "claim", args.clone())
-        .await?;
-    assert_eq!(transferred["verified"], true);
-    assert_eq!(transferred["domain"], "example.com");
-    assert_eq!(transferred["url"], WWW_PROOF);
-    let buffer = analytics
-        .host
-        .sql(SERVICE, "SELECT count(*) FROM buffer", json!([]))
-        .await?;
-    assert_eq!(buffer["rows"], json!([[0]]));
+    let visit = json!({"visitor":"v","session":"s","path":"/"});
+    let refused = analytics.app("example.com", visit.clone()).await;
+    assert!(refused.is_err(), "{refused:?}");
+
+    let added = analytics.site("https://www.example.com/").await?;
+    assert_eq!(added["domain"], "example.com");
     assert!(
         analytics
-            .call("claim", args)
+            .as_account("alice", "add_site", json!({"domain":"other.example"}))
             .await
-            .unwrap_err()
-            .to_string()
-            .contains("claimed by another account")
+            .is_err()
     );
-
-    let pending = analytics
-        .call("claim", json!({"domain":"other.example"}))
-        .await?;
-    let replacement = analytics
-        .as_account("bob", None, "claim", json!({"domain":"other.example"}))
-        .await?;
-    assert_eq!(replacement["verified"], false);
-    assert_ne!(pending["token"], replacement["token"]);
-    Ok(())
-}
-
-#[tokio::test]
-async fn claim_verifies_on_www_when_the_bare_url_redirects() -> Result<()> {
-    let analytics = Analytics::open().await?;
-    let args = json!({"domain":"example.com"});
-    let pending = analytics.call("claim", args.clone()).await?;
-    let token = pending["token"].as_str().unwrap();
-    assert_eq!(pending["url"], PROOF);
-    assert_eq!(pending["verified"], false);
-    analytics
-        .host
-        .arrange("GET", PROOF, 301, b"Moved permanently".as_slice());
-    analytics
-        .host
-        .arrange("GET", WWW_PROOF, 200, token.as_bytes());
-
-    let verified = analytics.call("claim", args).await?;
-    assert_eq!(
-        verified,
-        json!({"domain":"example.com","url":WWW_PROOF,"token":token,"verified":true})
-    );
-    let requests = analytics.host.fetched();
-    assert_eq!(
-        requests
-            .iter()
-            .map(|request| request.url.as_str())
-            .collect::<Vec<_>>(),
-        [PROOF, WWW_PROOF]
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn www_visits_and_events_share_the_bare_domain_claim() -> Result<()> {
-    let analytics = Analytics::open().await?;
-    let claim = analytics.claim("alice", "www.example.com").await?;
-    assert_eq!(claim["domain"], "example.com");
-    assert_eq!(claim["url"], PROOF);
-    assert_eq!(claim["verified"], true);
-    assert_eq!(
-        analytics
-            .call("claim", json!({"domain":"example.com"}))
-            .await?,
-        claim
-    );
-
-    analytics
-        .app(
-            "www.example.com",
-            json!({"visitor":"v","session":"s","path":"/"}),
-        )
-        .await?;
+    analytics.app("www.example.com", visit.clone()).await?;
     analytics
         .call(
             "event",
-            json!({
-                "domain":"www.example.com","visitor":"v","session":"s","name":"signup"
-            }),
+            json!({"domain":"example.com","visitor":"v","session":"s","name":"signup"}),
         )
         .await?;
-    analytics.host.set_now(1_001_000);
-    let funnel = analytics
-        .call("funnel", json!({"steps":["/","signup"],"since":0}))
+    assert!(
+        analytics
+            .as_account(
+                "alice",
+                "event",
+                json!({"domain":"example.com","visitor":"v","session":"s","name":"signup"}),
+            )
+            .await
+            .is_err()
+    );
+
+    let removed = analytics
+        .call("remove_site", json!({"domain":"example.com"}))
         .await?;
-    assert_eq!(funnel["steps"][1]["visitors"], 1);
-    let domains: String = analytics.caller_file("alice")?.query_row(
-        "SELECT group_concat(DISTINCT domain) FROM hits",
-        [],
-        |row| row.get(0),
-    )?;
-    assert_eq!(domains, "example.com");
+    assert!(removed["removed_at"].is_u64(), "{removed}");
+    assert!(analytics.app("example.com", visit.clone()).await.is_err());
+    let sites = analytics.as_account("alice", "sites", json!({})).await?;
+    assert_eq!(sites[0]["domain"], "example.com");
+    assert!(sites[0]["removed_at"].is_u64(), "{sites}");
+    let kept: i64 = analytics
+        .shared()?
+        .query_row("SELECT count(*) FROM hits", [], |row| row.get(0))?;
+    assert_eq!(kept, 2, "a removed site keeps what it recorded");
+
+    analytics.site("example.com").await?;
+    analytics.app("example.com", visit).await?;
     Ok(())
 }
 
 #[tokio::test]
-async fn an_anonymous_app_gets_no_client_key_but_track_uses_one_when_supplied() -> Result<()> {
+async fn track_names_the_visitor_by_the_hosts_key_when_the_page_names_none() -> Result<()> {
     let analytics = Analytics::open().await?;
-    let input = json!({"session":"s","path":"/"});
-    let refusal = analytics
-        .app("example.com", input.clone())
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(refusal.contains("Verify this domain"));
-    analytics.claim("alice", "example.com").await?;
+    analytics.site("example.com").await?;
     let missing = analytics
-        .app("example.com", input)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(missing.contains("No visitor ID is available"));
-    let buffer = analytics
-        .host
-        .sql(SERVICE, "SELECT count(*) FROM buffer", json!([]))
-        .await?;
-    assert_eq!(buffer["rows"], json!([[0]]));
-
+        .app("example.com", json!({"session":"s","path":"/"}))
+        .await;
+    assert!(missing.is_err(), "{missing:?}");
     let args = serde_json::to_vec(&json!({"domain":"example.com","session":"s","path":"/"}))?;
     let ran = analytics
         .host
@@ -408,10 +272,9 @@ async fn an_anonymous_app_gets_no_client_key_but_track_uses_one_when_supplied() 
 }
 
 #[tokio::test]
-async fn track_validates_fields_and_caps_each_domain_at_ten_thousand_rows() -> Result<()> {
+async fn track_refuses_fields_past_their_limits() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    analytics.claim("bob", "other.example").await?;
+    analytics.site("example.com").await?;
     let input = json!({"visitor":"v","session":"s","path":"/"});
     let bad = [
         ("path", json!("/".repeat(2049))),
@@ -419,8 +282,6 @@ async fn track_validates_fields_and_caps_each_domain_at_ten_thousand_rows() -> R
         ("utm", json!({"campaign":"x".repeat(257)})),
         ("event", json!("x".repeat(65))),
         ("event", json!("Sign Up")),
-        ("value", json!(-1)),
-        ("currency", json!("us")),
         ("visitor", json!("")),
     ];
     for (field, invalid) in bad {
@@ -431,82 +292,16 @@ async fn track_validates_fields_and_caps_each_domain_at_ten_thousand_rows() -> R
     let max = json!({
         "visitor":"v","session":"s","path":"/".repeat(2048), "referrer":"x".repeat(2048),
         "utm":{"source":"x".repeat(256),"medium":"y".repeat(256),"campaign":"z".repeat(256)},
-        "event":"x".repeat(64),"value":0,"currency":"USD"
+        "event":"x".repeat(64)
     });
     analytics.app("example.com", max).await?;
-    analytics.app("other.example", input.clone()).await?;
-    analytics.shared()?.execute_batch(
-        "WITH RECURSIVE x(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM x WHERE n < 9999)
-         INSERT INTO buffer (domain,visitor,session,kind,path,at)
-         SELECT 'example.com','v','s','view','/seed',1000 FROM x;",
-    )?;
-    analytics.app("example.com", input).await?;
-    let result = analytics
-        .host
-        .sql(
-            SERVICE,
-            "SELECT domain, count(*), min(id), max(id) FROM buffer GROUP BY domain ORDER BY domain",
-            json!([]),
-        )
-        .await?;
-    assert_eq!(
-        result["rows"],
-        json!([["example.com", 10000, 3, 10002], ["other.example", 1, 2, 2]])
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn drain_retries_after_caller_commit_without_duplicates_and_obeys_the_limit() -> Result<()> {
-    let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    analytics
-        .app(
-            "example.com",
-            json!({"visitor":"v","session":"s","path":"/pricing"}),
-        )
-        .await?;
-    // Recreate the durable state left if the caller commit succeeds and the shared commit fails.
-    analytics.caller_file("alice")?.execute_batch(
-        "INSERT INTO hits (buffer_id,domain,visitor,session,kind,path,channel,at)
-         VALUES (1,'example.com','v','s','view','/pricing','direct',1000);",
-    )?;
-    analytics.shared()?.execute_batch(
-        "WITH RECURSIVE x(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM x WHERE n < 5000)
-         INSERT INTO buffer (domain,visitor,session,kind,path,at)
-         SELECT 'example.com','v','s','view','/seed',1000 FROM x;",
-    )?;
-    let report = json!({"steps":["/pricing","/seed"],"since":0});
-    analytics.call("funnel", report.clone()).await?;
-    let count: i64 =
-        analytics
-            .caller_file("alice")?
-            .query_row("SELECT count(*) FROM hits", [], |row| row.get(0))?;
-    assert_eq!(count, 5000);
-    let buffer = analytics
-        .host
-        .sql(SERVICE, "SELECT id FROM buffer", json!([]))
-        .await?;
-    assert_eq!(buffer["rows"], json!([[5001]]));
-    analytics.call("funnel", report.clone()).await?;
-    analytics.call("funnel", report).await?;
-    let count: i64 =
-        analytics
-            .caller_file("alice")?
-            .query_row("SELECT count(*) FROM hits", [], |row| row.get(0))?;
-    assert_eq!(count, 5001);
-    let buffer = analytics
-        .host
-        .sql(SERVICE, "SELECT count(*) FROM buffer", json!([]))
-        .await?;
-    assert_eq!(buffer["rows"], json!([[0]]));
     Ok(())
 }
 
 #[tokio::test]
 async fn funnel_matches_ordered_paths_prefixes_and_events_within_since() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
+    analytics.site("example.com").await?;
     for (index, (visitor, path, event)) in [
         ("a", "/landing", None),
         ("a", "/docs/install", None),
@@ -562,7 +357,7 @@ async fn funnel_matches_ordered_paths_prefixes_and_events_within_since() -> Resu
 async fn channels_report_first_and_last_touch_self_referrals_and_separate_currencies() -> Result<()>
 {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
+    analytics.site("example.com").await?;
     for (at, visitor, referrer, source) in [
         (1001, "a", "https://www.search.example/query", None),
         (1002, "b", "https://www.example.com/path", None),
@@ -585,7 +380,7 @@ async fn channels_report_first_and_last_touch_self_referrals_and_separate_curren
             json!({"domain":"example.com","visitor":"b","session":"s","name":"signup"}),
         )
         .await?;
-    analytics.caller_file("alice")?.execute_batch(
+    analytics.shared()?.execute_batch(
         "INSERT INTO payments (id,customer,visitor,amount,currency,at) VALUES
          ('pi_1','cus_a','a',100,'usd',1004),
          ('pi_2','cus_a','a',200,'eur',1005),
@@ -618,188 +413,25 @@ async fn channels_report_first_and_last_touch_self_referrals_and_separate_curren
 }
 
 #[tokio::test]
-async fn cloudflare_traffic_uses_the_calling_accounts_connection_and_grant() -> Result<()> {
-    const HOST: &str = "api.cloudflare.com";
-    const API: &str = "https://api.cloudflare.com/client/v4/graphql";
-    const ZONE: &str = "aabbccddeeff00112233445566778899";
+async fn stripe_pages_attributes_payments_to_visits_and_counts_renewals_once() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics
-        .host
-        .grant_resource(SERVICE, KEY, HOST, "acme", "cf_fixture");
-    analytics
-        .host
-        .grant_resource(SERVICE, PUBLISHER_KEY, HOST, "publisher", "cf_publisher");
-    let connection = json!({"zone_id": ZONE, "hostname": "www.example.com", "secret_id": KEY});
-    let window = json!({"since": 1795478400, "until": 1796083200});
-
-    assert!(
-        analytics
-            .as_account("bob", None, "connect_cloudflare", connection.clone())
-            .await
-            .is_err()
-    );
-    let mut publisher_connection = connection.clone();
-    publisher_connection["secret_id"] = json!(PUBLISHER_KEY);
-    assert!(
-        analytics
-            .as_account(
-                "publisher",
-                Some("acme"),
-                "connect_cloudflare",
-                publisher_connection
-            )
-            .await
-            .is_err()
-    );
-    let mut own_connection = connection.clone();
-    own_connection["secret_id"] = json!(PUBLISHER_KEY);
-    analytics
-        .as_account(
-            "maintainer",
-            Some("publisher"),
-            "connect_cloudflare",
-            own_connection,
-        )
-        .await?;
-    analytics
-        .as_account("alice", Some("acme"), "connect_cloudflare", connection)
-        .await?;
-    assert!(
-        analytics
-            .call("cloudflare_traffic", window.clone())
-            .await
-            .is_err()
-    );
-    assert!(analytics.host.fetched().is_empty());
-
-    let sampled = json!({"count": 14, "sum": {"visits": 8}, "avg": {"sampleInterval": 2}});
-    let bucket = |label: &str| {
-        let mut row = sampled.clone();
-        row["dimensions"] = json!({"label": label});
-        row
-    };
-    let response = json!({"data": {"viewer": {"zones": [{
-        "totals": [sampled.clone()],
-        "days": [bucket("2026-11-24")],
-        "paths": [bucket("/pricing")],
-        "referrers": [bucket("example.org"), bucket("")],
-    }]}}, "errors": null});
-    analytics
-        .host
-        .arrange("POST", API, 200, response.to_string());
-    let result = analytics
-        .as_account("bob", Some("acme"), "cloudflare_traffic", window.clone())
-        .await?;
-    assert_eq!(result["hostname"], json!("www.example.com"));
-    assert_eq!(
-        result["totals"],
-        json!({"page_views": 14, "visits": 8, "sampled": true})
-    );
-    assert_eq!(result["days"][0]["label"], json!("2026-11-24"));
-    assert_eq!(result["paths"][0]["label"], json!("/pricing"));
-    assert_eq!(result["referrers"][1]["label"], json!("direct"));
-    let requests = analytics.host.fetched();
-    assert_eq!(requests.len(), 1);
-    assert!(
-        requests[0]
-            .headers
-            .iter()
-            .any(|(name, value)| name.eq_ignore_ascii_case("authorization")
-                && value == "Bearer cf_fixture")
-    );
-    let request: Value = serde_json::from_slice(&requests[0].body)?;
-    assert_eq!(request["variables"]["zone"], json!(ZONE));
-    assert_eq!(
-        request["variables"]["filter"],
-        json!({
-            "clientRequestHTTPHost": "www.example.com",
-            "datetime_geq": "2026-11-24T00:00:00Z",
-            "datetime_lt": "2026-12-01T00:00:00Z",
-            "requestSource": "eyeball",
-            "edgeResponseContentTypeName": "html",
-            "edgeResponseStatus_geq": 200,
-            "edgeResponseStatus_lt": 300,
-        })
-    );
-
+    analytics.host.set_now(1_000_000);
     analytics.host.arrange(
-        "POST",
-        API,
-        200,
-        r#"{"data":null,"errors":[{"message":"zone is not authorized"}]}"#,
+        "GET",
+        &stripe_url("checkout/sessions", Some("complete"), (0, 999), None),
+        401,
+        "{}",
     );
+    let unset = analytics.sync().await?;
     assert!(
-        analytics
-            .as_account("alice", Some("acme"), "cloudflare_traffic", window.clone())
-            .await
-            .is_err()
+        unset["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("Stripe credential")),
+        "{unset}"
     );
-    let requests = analytics.host.fetched().len();
-    analytics.host.revoke_resource(SERVICE, KEY, HOST);
-    assert!(
-        analytics
-            .as_account("alice", Some("acme"), "cloudflare_traffic", window)
-            .await
-            .is_err()
-    );
-    assert_eq!(analytics.host.fetched().len(), requests);
-    Ok(())
-}
-
-#[tokio::test]
-async fn stripe_resolves_a_cross_account_grant_pages_and_attributes_renewals_once() -> Result<()> {
-    let analytics = Analytics::open().await?;
-    let failure = analytics
-        .call("sync_revenue", json!({}))
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(failure.contains("connect_stripe"));
-    analytics
-        .host
-        .grant_resource(SERVICE, KEY, "api.stripe.com", "alice", "rk_fixture");
-    analytics.host.grant_resource(
-        SERVICE,
-        PUBLISHER_KEY,
-        "api.stripe.com",
-        "publisher",
-        "publisher_key",
-    );
-    assert!(
-        analytics
-            .as_account("bob", None, "connect_stripe", json!({"secret_id":KEY}))
-            .await
-            .is_err()
-    );
-    assert!(
-        analytics
-            .call("connect_stripe", json!({"secret_id":PUBLISHER_KEY}))
-            .await
-            .is_err()
-    );
-    assert!(
-        analytics
-            .as_account(
-                "publisher",
-                Some("other-account"),
-                "connect_stripe",
-                json!({"secret_id":PUBLISHER_KEY})
-            )
-            .await
-            .is_err()
-    );
-    analytics
-        .as_account(
-            "publisher",
-            None,
-            "connect_stripe",
-            json!({"secret_id":PUBLISHER_KEY}),
-        )
-        .await?;
-    analytics
-        .call("connect_stripe", json!({"secret_id":KEY}))
-        .await?;
-    analytics.claim("alice", "example.com").await?;
+    analytics.stripe_key();
+    let unset_requests = analytics.host.fetched().len();
+    analytics.site("example.com").await?;
     analytics.host.set_now(101_000);
     analytics
         .app(
@@ -851,7 +483,7 @@ async fn stripe_resolves_a_cross_account_grant_pages_and_attributes_renewals_onc
         ]),
         false,
     );
-    let synced = analytics.call("sync_revenue", json!({})).await?;
+    let synced = analytics.sync().await?;
     assert_eq!(
         synced,
         json!({"checkout_sessions":1,"payment_intents":2,"renewal_invoices":1,"synced_through":999,"has_more":false})
@@ -867,8 +499,7 @@ async fn stripe_resolves_a_cross_account_grant_pages_and_attributes_renewals_onc
         ])
     );
     assert_eq!(report["revenue_synced_through"], 999);
-    assert_eq!(report["revenue_fully_synced"], true);
-    let requests = analytics.host.fetched();
+    let requests = analytics.host.fetched().split_off(unset_requests);
     assert_eq!(
         requests
             .iter()
@@ -886,12 +517,11 @@ async fn stripe_resolves_a_cross_account_grant_pages_and_attributes_renewals_onc
                 .any(|(name, value)| name.eq_ignore_ascii_case("authorization")
                     && value == "Bearer rk_fixture"))
     );
-    let count: i64 =
-        analytics
-            .caller_file("alice")?
-            .query_row("SELECT count(*) FROM payments", [], |row| row.get(0))?;
+    let count: i64 = analytics
+        .shared()?
+        .query_row("SELECT count(*) FROM payments", [], |row| row.get(0))?;
     assert_eq!(count, 2);
-    let visitor: String = analytics.caller_file("alice")?.query_row(
+    let visitor: String = analytics.shared()?.query_row(
         "SELECT visitor FROM payments WHERE id = 'pi_renewal'",
         [],
         |row| row.get(0),
@@ -903,7 +533,7 @@ async fn stripe_resolves_a_cross_account_grant_pages_and_attributes_renewals_onc
 #[tokio::test]
 async fn stripe_sync_finishes_an_empty_account_in_one_call() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.connect_stripe().await?;
+    analytics.stripe_key();
     let through = 56 * YEAR;
     analytics.host.set_now((through + 1) * 1000);
     let mut cursor = 0;
@@ -915,7 +545,7 @@ async fn stripe_sync_finishes_an_empty_account_in_one_call() -> Result<()> {
         cursor = upper;
     }
 
-    let synced = analytics.call("sync_revenue", json!({})).await?;
+    let synced = analytics.sync().await?;
     assert_eq!(
         synced,
         json!({
@@ -930,7 +560,7 @@ async fn stripe_sync_finishes_an_empty_account_in_one_call() -> Result<()> {
 #[tokio::test]
 async fn stripe_sync_finishes_a_large_history_over_several_calls() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.connect_stripe().await?;
+    analytics.stripe_key();
     const WINDOWS: u64 = 8;
     const PER_WINDOW: u64 = 131;
     analytics.host.set_now((WINDOWS * YEAR + 1) * 1000);
@@ -958,18 +588,18 @@ async fn stripe_sync_finishes_a_large_history_over_several_calls() -> Result<()>
 
     let mut imported = 0;
     for (windows, remaining) in [(3, true), (6, true), (8, false)] {
-        let synced = analytics.call("sync_revenue", json!({})).await?;
+        let synced = analytics.sync().await?;
         imported += synced["payment_intents"].as_u64().unwrap();
         assert_eq!(synced["synced_through"], windows * YEAR);
         assert_eq!(synced["has_more"], remaining);
         assert_eq!(imported, windows * PER_WINDOW);
     }
     let requests = analytics.host.fetched().len();
-    let synced = analytics.call("sync_revenue", json!({})).await?;
+    let synced = analytics.sync().await?;
     assert_eq!(synced["payment_intents"], 0);
     assert_eq!(synced["has_more"], false);
     assert_eq!(analytics.host.fetched().len(), requests);
-    let db = analytics.caller_file("alice")?;
+    let db = analytics.shared()?;
     let mut found = db.prepare("SELECT amount FROM payments ORDER BY amount")?;
     let amounts = found
         .query_map([], |row| row.get::<_, i64>(0))?
@@ -984,7 +614,7 @@ async fn stripe_sync_finishes_a_large_history_over_several_calls() -> Result<()>
 #[tokio::test]
 async fn stripe_shrinks_dense_windows_and_remembers_the_split_after_the_call_cap() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.connect_stripe().await?;
+    analytics.stripe_key();
     analytics.host.set_now(1_001_000);
     analytics.without_sessions_or_invoices((0, 1000));
     let mut rows: Vec<_> = (2..=301)
@@ -1007,25 +637,25 @@ async fn stripe_shrinks_dense_windows_and_remembers_the_split_after_the_call_cap
     analytics.payments((0, 1000), &rows);
     analytics.payments((0, 500), &rows[300..]);
 
-    let first = analytics.call("sync_revenue", json!({})).await?;
+    let first = analytics.sync().await?;
     assert_eq!(first["synced_through"], 500);
     assert_eq!(first["has_more"], true);
     assert_eq!(first["payment_intents"], 1);
-    let first_amount: i64 = analytics.caller_file("alice")?.query_row(
-        "SELECT sum(amount) FROM payments",
-        [],
-        |row| row.get(0),
-    )?;
+    let first_amount: i64 =
+        analytics
+            .shared()?
+            .query_row("SELECT sum(amount) FROM payments", [], |row| row.get(0))?;
     assert_eq!(first_amount, 1);
-    let second = analytics.call("sync_revenue", json!({})).await?;
+    let second = analytics.sync().await?;
     assert_eq!(second["synced_through"], 1000);
     assert_eq!(second["has_more"], false);
     assert_eq!(second["payment_intents"], 300);
-    let total: (i64, i64) = analytics.caller_file("alice")?.query_row(
-        "SELECT count(*), sum(amount) FROM payments",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
+    let total: (i64, i64) =
+        analytics
+            .shared()?
+            .query_row("SELECT count(*), sum(amount) FROM payments", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
     assert_eq!(total, (301, 301 * 302 / 2));
     Ok(())
 }
@@ -1033,7 +663,7 @@ async fn stripe_shrinks_dense_windows_and_remembers_the_split_after_the_call_cap
 #[tokio::test]
 async fn stripe_grows_windows_for_steady_sales_after_a_dense_period() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.connect_stripe().await?;
+    analytics.stripe_key();
     let dense_through = 2 * DAY;
     analytics.host.set_now((dense_through + 1) * 1000);
     analytics.without_sessions_or_invoices((0, dense_through));
@@ -1053,7 +683,7 @@ async fn stripe_grows_windows_for_steady_sales_after_a_dense_period() -> Result<
     analytics.payments((0, dense_through), &dense);
     analytics.payments((0, DAY), &dense[101..]);
     analytics.payments((DAY, dense_through), &dense[..101]);
-    let synced = analytics.call("sync_revenue", json!({})).await?;
+    let synced = analytics.sync().await?;
     assert_eq!(synced["payment_intents"], 201);
     assert_eq!(synced["synced_through"], dense_through);
     assert_eq!(synced["has_more"], false);
@@ -1078,11 +708,11 @@ async fn stripe_grows_windows_for_steady_sales_after_a_dense_period() -> Result<
     }
 
     let requests_before = analytics.host.fetched().len();
-    let first = analytics.call("sync_revenue", json!({})).await?;
+    let first = analytics.sync().await?;
     assert_eq!(first["payment_intents"], 63);
     assert_eq!(first["synced_through"], dense_through + 63 * DAY);
     assert_eq!(first["has_more"], true);
-    let last = analytics.call("sync_revenue", json!({})).await?;
+    let last = analytics.sync().await?;
     assert_eq!(last["payment_intents"], 302);
     assert_eq!(last["synced_through"], through);
     assert_eq!(last["has_more"], false);
@@ -1093,14 +723,14 @@ async fn stripe_grows_windows_for_steady_sales_after_a_dense_period() -> Result<
 #[tokio::test]
 async fn stripe_preserves_the_learned_width_across_a_short_final_window() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.connect_stripe().await?;
+    analytics.stripe_key();
     let first_through = YEAR + 5;
     analytics.host.set_now((first_through + 1) * 1000);
     for bounds in [(0, YEAR), (YEAR, first_through)] {
         analytics.without_sessions_or_invoices(bounds);
         analytics.stripe("payment_intents", None, bounds, None, json!([]), false);
     }
-    let first = analytics.call("sync_revenue", json!({})).await?;
+    let first = analytics.sync().await?;
     assert_eq!(first["synced_through"], first_through);
     assert_eq!(first["has_more"], false);
 
@@ -1110,7 +740,7 @@ async fn stripe_preserves_the_learned_width_across_a_short_final_window() -> Res
     analytics.without_sessions_or_invoices(bounds);
     analytics.payments(bounds, &[payment(1, through)]);
     let requests_before = analytics.host.fetched().len();
-    let next = analytics.call("sync_revenue", json!({})).await?;
+    let next = analytics.sync().await?;
     assert_eq!(next["payment_intents"], 1);
     assert_eq!(next["synced_through"], through);
     assert_eq!(next["has_more"], false);
@@ -1121,7 +751,7 @@ async fn stripe_preserves_the_learned_width_across_a_short_final_window() -> Res
 #[tokio::test]
 async fn channels_reports_stored_revenue_when_a_later_stripe_page_fails() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.connect_stripe().await?;
+    analytics.stripe_key();
     analytics.host.set_now((2 * YEAR + 1) * 1000);
     analytics.without_sessions_or_invoices((0, YEAR));
     analytics.without_sessions_or_invoices((YEAR, 2 * YEAR));
@@ -1148,22 +778,20 @@ async fn channels_reports_stored_revenue_when_a_later_stripe_page_fails() -> Res
         b"try again later".as_slice(),
     );
 
+    let failed = analytics.sync().await?;
+    assert_eq!(failed["synced_through"], YEAR);
+    assert_eq!(failed["has_more"], true);
+    assert!(failed["error"].as_str().unwrap().contains("503"));
     let report = analytics
         .call("channels", json!({"since":0,"model":"first"}))
         .await?;
     assert_eq!(report["revenue_synced_through"], YEAR);
-    assert_eq!(report["revenue_fully_synced"], false);
     assert_eq!(
         report["channels"],
         json!([
             {"channel":"unattributed","visitors":0,"paying_customers":1,"revenue":{"usd":7}}
         ])
     );
-    let failed = analytics.call("sync_revenue", json!({})).await?;
-    assert_eq!(failed["synced_through"], YEAR);
-    assert_eq!(failed["has_more"], true);
-    assert_eq!(failed["payment_intents"], 0);
-    assert!(failed["error"].as_str().unwrap().contains("503"));
 
     analytics.stripe(
         "payment_intents",
@@ -1173,116 +801,20 @@ async fn channels_reports_stored_revenue_when_a_later_stripe_page_fails() -> Res
         json!([payment(5, YEAR + 1)]),
         false,
     );
+    analytics.sync().await?;
     let repaired = analytics
         .call("channels", json!({"since":0,"model":"first"}))
         .await?;
     assert_eq!(repaired["revenue_synced_through"], 2 * YEAR);
-    assert_eq!(repaired["revenue_fully_synced"], true);
     assert_eq!(repaired["channels"][0]["revenue"], json!({"usd":23}));
-    Ok(())
-}
-
-#[tokio::test]
-async fn two_accounts_with_the_same_key_creator_cannot_read_or_write_each_others_rows() -> Result<()>
-{
-    let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    let pending = analytics
-        .as_account(
-            "alice",
-            Some("team"),
-            "claim",
-            json!({"domain":"team.example"}),
-        )
-        .await?;
-    analytics.host.arrange(
-        "GET",
-        pending["url"].as_str().unwrap(),
-        200,
-        pending["token"].as_str().unwrap().as_bytes(),
-    );
-    assert_eq!(
-        analytics
-            .as_account(
-                "teammate",
-                Some("team"),
-                "claim",
-                json!({"domain":"team.example"})
-            )
-            .await?["verified"],
-        true
-    );
-    analytics
-        .app(
-            "example.com",
-            json!({"visitor":"v","session":"s","path":"/private"}),
-        )
-        .await?;
-    analytics
-        .app(
-            "team.example",
-            json!({"visitor":"v","session":"s","path":"/team","utm":{"source":"team-news"}}),
-        )
-        .await?;
-    let event = json!({"domain":"example.com","visitor":"v","session":"s","name":"signup"});
-    assert!(
-        analytics
-            .as_account("alice", Some("team"), "event", event.clone())
-            .await
-            .is_err()
-    );
-    analytics
-        .as_account("alice", Some("alice"), "event", event)
-        .await?;
-    analytics
-        .as_account(
-            "teammate",
-            Some("team"),
-            "event",
-            json!({
-                "domain":"team.example","visitor":"v","session":"s","name":"signup"
-            }),
-        )
-        .await?;
-    analytics.host.set_now(1_001_000);
-    let args = json!({"steps":["/private","signup"],"since":0});
-    assert_eq!(
-        analytics.call("funnel", args.clone()).await?["steps"][1]["visitors"],
-        1
-    );
-    assert_eq!(
-        analytics
-            .as_account("alice", Some("team"), "funnel", args)
-            .await?["steps"][1]["visitors"],
-        0
-    );
-    assert_eq!(
-        analytics
-            .as_account(
-                "alice",
-                Some("team"),
-                "funnel",
-                json!({
-                    "steps":["/team","signup"],"since":0
-                })
-            )
-            .await?["steps"][1]["visitors"],
-        1
-    );
-    let event: (String, Option<i64>) = analytics.caller_file("team")?.query_row(
-        "SELECT channel,buffer_id FROM hits WHERE kind = 'event'",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    assert_eq!(event, ("team-news".into(), None));
     Ok(())
 }
 
 #[tokio::test]
 async fn funnel_until_is_exclusive_for_every_step_and_defaults_to_now() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    analytics.caller_file("alice")?.execute_batch(
+    analytics.site("example.com").await?;
+    analytics.shared()?.execute_batch(
         "INSERT INTO hits (domain,visitor,session,kind,path,channel,name,at) VALUES
          ('example.com','before','s','view','/start','direct',NULL,9),
          ('example.com','before','s','event',NULL,'direct','signup',10),
@@ -1312,8 +844,8 @@ async fn funnel_until_is_exclusive_for_every_step_and_defaults_to_now() -> Resul
 #[tokio::test]
 async fn channels_groups_touches_and_landing_within_the_range() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    analytics.caller_file("alice")?.execute_batch(
+    analytics.site("example.com").await?;
+    analytics.shared()?.execute_batch(
         "INSERT INTO hits (domain,visitor,session,kind,path,channel,source,medium,campaign,at) VALUES
          ('example.com','buyer','old','view','/before','old','old','old','old',9),
          ('example.com','buyer','first','view','/landing','search','engine','organic','spring',10),
@@ -1381,11 +913,11 @@ async fn channels_groups_touches_and_landing_within_the_range() -> Result<()> {
 #[tokio::test]
 async fn stats_compares_periods_and_reports_daily_and_weekly_activity() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
+    analytics.site("example.com").await?;
     let since = 11 * DAY;
     let until = 19 * DAY;
     let previous = 3 * DAY;
-    analytics.caller_file("alice")?.execute_batch(&format!(
+    analytics.shared()?.execute_batch(&format!(
         "INSERT INTO hits (domain,visitor,session,kind,path,channel,at) VALUES
          ('example.com','outside','s','view','/','direct',{before}),
          ('example.com','prior','s','view','/','direct',{previous}),
@@ -1500,8 +1032,8 @@ async fn stats_compares_periods_and_reports_daily_and_weekly_activity() -> Resul
 #[tokio::test]
 async fn journey_follows_customer_and_visitor_ids_in_time_order() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    analytics.caller_file("alice")?.execute_batch(&format!(
+    analytics.site("example.com").await?;
+    analytics.shared()?.execute_batch(&format!(
         "INSERT INTO hits (domain,visitor,session,kind,path,channel,at) VALUES
          ('example.com','old','s','event','/ignored','direct',10),
          ('example.com','old','s','view','/entry','search',11),
@@ -1553,8 +1085,8 @@ async fn journey_follows_customer_and_visitor_ids_in_time_order() -> Result<()> 
 #[tokio::test]
 async fn journey_reports_when_visits_pages_or_payments_are_truncated() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    analytics.caller_file("alice")?.execute_batch(
+    analytics.site("example.com").await?;
+    analytics.shared()?.execute_batch(
         "WITH RECURSIVE x(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM x WHERE n < 51)
          INSERT INTO hits (domain,visitor,session,kind,path,channel,at)
          SELECT 'example.com','visitor',CASE WHEN n <= 26 THEN 's' ELSE 's' || n END,
@@ -1576,7 +1108,7 @@ async fn journey_reports_when_visits_pages_or_payments_are_truncated() -> Result
     assert_eq!(report["payments"].as_array().unwrap().len(), 100);
     assert_eq!(report["payments_truncated"], true);
 
-    analytics.caller_file("alice")?.execute_batch(
+    analytics.shared()?.execute_batch(
         "WITH RECURSIVE x(n) AS (VALUES(0) UNION ALL SELECT n + 1 FROM x WHERE n < 99)
          INSERT INTO hits (domain,visitor,session,kind,path,channel,at)
          SELECT 'example.com','long-pages','s' || (n / 25), 'view',
@@ -1593,8 +1125,8 @@ async fn journey_reports_when_visits_pages_or_payments_are_truncated() -> Result
 #[tokio::test]
 async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
     let analytics = Analytics::open().await?;
-    analytics.claim("alice", "example.com").await?;
-    analytics.connect_stripe().await?;
+    analytics.site("example.com").await?;
+    analytics.stripe_key();
     let since = 1_700_000_000;
     let until = since + 60 * DAY;
     let cursor = since - DAY;
@@ -1610,7 +1142,7 @@ async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
         .collect();
     analytics.payments(stripe_window, &new_payments);
 
-    let caller = analytics.caller_file("alice")?;
+    let caller = analytics.shared()?;
     let shared = analytics.shared()?;
     caller.execute_batch(&format!(
         "INSERT INTO cursors (kind,created) VALUES
@@ -1633,6 +1165,15 @@ async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
          FROM x;"
     ))?;
 
+    shared.execute_batch(&format!(
+        "WITH RECURSIVE x(n) AS (VALUES(0) UNION ALL SELECT n + 1 FROM x WHERE n < 4999)
+         INSERT INTO hits (domain,visitor,session,kind,path,channel,source,medium,campaign,at)
+         SELECT 'example.com', 'visitor-' || (7500 + n / 6), 'recent-' || (n / 3),
+                'view', CASE WHEN n % 3 = 0 THEN '/entry/newsletter' ELSE '/docs/intro' END,
+                'newsletter', 'newsletter', 'email', 'summer', {until} - {DAY} + n FROM x;"
+    ))?;
+    analytics.sync().await?;
+
     for (tool, args) in [
         (
             "funnel",
@@ -1650,13 +1191,6 @@ async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
         ),
         ("journey", json!({"customer":"cus_0"})),
     ] {
-        shared.execute_batch(&format!(
-            "WITH RECURSIVE x(n) AS (VALUES(0) UNION ALL SELECT n + 1 FROM x WHERE n < 4999)
-             INSERT INTO buffer (domain,visitor,session,kind,path,source,medium,campaign,at)
-             SELECT 'example.com', 'visitor-' || (7500 + n / 6), 'buffer-' || (n / 3),
-                    'view', CASE WHEN n % 3 = 0 THEN '/entry/newsletter' ELSE '/docs/intro' END,
-                    'newsletter', 'email', 'summer', {until} - {DAY} + n FROM x;"
-        ))?;
         let result = analytics.call(tool, args).await;
         let meter = analytics
             .host
@@ -1681,7 +1215,6 @@ async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
                     .map(|channel| channel["visitors"].as_u64().unwrap())
                     .sum();
                 assert_eq!(visitors, 8320);
-                assert_eq!(report["revenue_fully_synced"], true);
             }
             "stats" => {
                 assert_eq!(report["totals"]["visitors"], 8320);
@@ -1703,7 +1236,207 @@ async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
         );
         let count: i64 = caller.query_row("SELECT count(*) FROM hits", [], |row| row.get(0))?;
         assert_eq!(count, 50_000);
-        caller.execute("DELETE FROM hits WHERE buffer_id IS NOT NULL", [])?;
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn cloudflare_traffic_finds_a_sites_zone_once_with_the_deployments_token() -> Result<()> {
+    const ZONES: &str = "https://api.cloudflare.com/client/v4/zones?name=example.com";
+    const GRAPHQL: &str = "https://api.cloudflare.com/client/v4/graphql";
+    const ZONE: &str = "aabbccddeeff00112233445566778899";
+    let analytics = Analytics::open().await?;
+    analytics.site("example.com").await?;
+    let window = json!({"domain":"example.com","since": 1795478400, "until": 1796083200});
+
+    analytics.host.arrange("GET", ZONES, 401, "{}");
+    let unset = analytics
+        .as_account("alice", "cloudflare_traffic", window.clone())
+        .await;
+    assert!(
+        unset
+            .as_ref()
+            .is_err_and(|error| error.to_string().contains("Cloudflare credential")),
+        "{unset:?}"
+    );
+
+    analytics.host.grant(
+        SERVICE,
+        "CLOUDFLARE_TOKEN",
+        "api.cloudflare.com",
+        "cf_fixture",
+    );
+    analytics.host.arrange(
+        "GET",
+        ZONES,
+        200,
+        json!({"result":[{"id":ZONE}]}).to_string(),
+    );
+    let counts = json!({"count": 14, "sum": {"visits": 8}, "avg": {"sampleInterval": 1}});
+    let bucket = |label: &str| {
+        let mut row = counts.clone();
+        row["dimensions"] = json!({"label": label});
+        row
+    };
+    analytics.host.arrange(
+        "POST",
+        GRAPHQL,
+        200,
+        json!({"data": {"viewer": {"zones": [{
+            "totals": [counts.clone()],
+            "days": [bucket("2026-11-24")],
+            "paths": [bucket("/pricing")],
+            "referrers": [bucket("example.org")],
+        }]}}, "errors": null})
+        .to_string(),
+    );
+    let traffic = analytics
+        .as_account("alice", "cloudflare_traffic", window.clone())
+        .await?;
+    assert_eq!(traffic["hostname"], "example.com");
+    assert_eq!(traffic["totals"]["visits"], 8);
+    let before = analytics.host.fetched().len();
+    analytics
+        .as_account("alice", "cloudflare_traffic", window)
+        .await?;
+    let fetched = analytics.host.fetched();
+    assert_eq!(fetched.len() - before, 1, "the zone is found once");
+    let query: Value = serde_json::from_slice(&fetched.last().unwrap().body)?;
+    assert_eq!(query["variables"]["zone"], ZONE);
+    assert!(
+        fetched
+            .last()
+            .unwrap()
+            .headers
+            .iter()
+            .any(|(name, value)| name.eq_ignore_ascii_case("authorization")
+                && value == "Bearer cf_fixture")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn reports_take_one_site_or_every_site() -> Result<()> {
+    let analytics = Analytics::open().await?;
+    analytics.site("crabtalk.ai").await?;
+    analytics.site("cydonia.sh").await?;
+    analytics.host.set_now(1_001_000);
+    for (domain, visitor) in [
+        ("crabtalk.ai", "a"),
+        ("crabtalk.ai", "b"),
+        ("cydonia.sh", "c"),
+    ] {
+        analytics
+            .app(
+                domain,
+                json!({"visitor":visitor,"session":"s","path":"/pricing"}),
+            )
+            .await?;
+    }
+    analytics.host.set_now(1_002_000);
+    let visitors = |report: &Value| report["totals"]["visitors"].clone();
+    let all = analytics
+        .as_account("alice", "stats", json!({"since":0}))
+        .await?;
+    assert_eq!(visitors(&all), 3);
+    let one = analytics
+        .as_account("alice", "stats", json!({"since":0,"domain":"cydonia.sh"}))
+        .await?;
+    assert_eq!(visitors(&one), 1);
+    let funnel = analytics
+        .as_account(
+            "alice",
+            "funnel",
+            json!({"steps":["/pricing","/pricing"],"since":0,"domain":"crabtalk.ai"}),
+        )
+        .await?;
+    assert_eq!(funnel["steps"][0]["visitors"], 2);
+    Ok(())
+}
+
+const INSPECT: &str = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect";
+const HOUR_MS: u64 = 3_600_000;
+const DAY_MS: u64 = 86_400_000;
+
+/// Analytics measuring example.com, with a Google credential whose
+/// inspections answer `PASS`.
+async fn search_console() -> Result<Analytics> {
+    let analytics = Analytics::open().await?;
+    analytics.site("example.com").await?;
+    analytics.host.grant(
+        SERVICE,
+        "SEARCH_CONSOLE",
+        "searchconsole.googleapis.com",
+        "ya29.a",
+    );
+    analytics.host.arrange(
+        "POST",
+        INSPECT,
+        200,
+        r#"{"inspectionResult":{"inspectionResultLink":"https://search.google.com/inspect","indexStatusResult":{"verdict":"PASS"}}}"#,
+    );
+    Ok(analytics)
+}
+
+fn inspected(analytics: &Analytics) -> usize {
+    analytics
+        .host
+        .fetched()
+        .iter()
+        .filter(|request| request.url == INSPECT)
+        .count()
+}
+
+#[tokio::test]
+async fn a_url_is_asked_of_google_at_most_once_an_hour() -> Result<()> {
+    let analytics = search_console().await?;
+    let inspect =
+        |url: &str| analytics.as_account("alice", "search_inspect", json!({ "url": url }));
+    let first = inspect("https://example.com/").await?;
+    assert_eq!(first["cached"], false);
+    assert_eq!(first["inspection"]["verdict"], "PASS");
+    let asked = analytics.host.fetched().pop().context("an inspection")?;
+    assert_eq!(
+        asked.body,
+        br#"{"inspectionUrl":"https://example.com/","siteUrl":"sc-domain:example.com"}"#
+    );
+
+    analytics.host.advance(HOUR_MS - 1);
+    let again = inspect("https://example.com/").await?;
+    assert_eq!(again["cached"], true);
+    assert_eq!(again["inspected_at"], first["inspected_at"]);
+    assert_eq!(inspected(&analytics), 1);
+
+    analytics.host.advance(1);
+    assert_eq!(inspect("https://example.com/").await?["cached"], false);
+    assert_eq!(inspected(&analytics), 2);
+
+    let elsewhere = inspect("https://example.org/").await;
+    assert!(elsewhere.is_err(), "{elsewhere:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn past_the_daily_quota_a_url_answers_from_the_cache_or_is_refused() -> Result<()> {
+    let analytics = search_console().await?;
+    let inspect =
+        |url: String| analytics.as_account("alice", "search_inspect", json!({ "url": url }));
+    for page in 0..2_000 {
+        inspect(format!("https://example.com/{page}")).await?;
+    }
+    analytics.host.advance(HOUR_MS);
+
+    assert_eq!(
+        inspect("https://example.com/0".into()).await?["cached"],
+        true
+    );
+    assert!(inspect("https://example.com/new".into()).await.is_err());
+    assert_eq!(inspected(&analytics), 2_000);
+
+    analytics.host.advance(DAY_MS - HOUR_MS);
+    assert_eq!(
+        inspect("https://example.com/new".into()).await?["cached"],
+        false
+    );
     Ok(())
 }

@@ -263,15 +263,15 @@ pub fn check() -> Result<()> {
 /// Watch a page
 ///
 /// Check a public page every six hours from now on, and report the sections
-/// that change through `changes`. A fragment, such as `/pricing#plans`, watches
+/// that change through `changes`. A fragment, such as `/docs/guides/plans#limits`, watches
 /// only the section under that heading. A caller watches up to 20 pages; a page
 /// is read within minutes of the first caller watching it, and checked until 30
 /// days after the caller last calls `watch` or `changes`.
 #[tool(
     access = "public",
     catalog = "web.watch",
-    prompt = "Keep an eye on https://example.com/pricing and tell me when it changes.",
-    prompt = "Watch the plans section of our competitor's pricing page.",
+    prompt = "Watch https://crabtalk.ai/sitemap.xml and tell me when pages are added or removed.",
+    prompt = "Tell me if a deploy ever drops pages from my sitemap.",
     budget(cpu = 50000, read = 20000, written = 1000, memory = 16)
 )]
 pub fn watch(
@@ -297,7 +297,7 @@ pub fn watch(
 #[tool(
     access = "public",
     catalog = "web.watch",
-    prompt = "Stop watching that pricing page.",
+    prompt = "Stop watching the crabtalk.ai sitemap.",
     budget(cpu = 20000, read = 100, written = 100, memory = 8)
 )]
 pub fn unwatch(
@@ -348,8 +348,8 @@ pub struct Changes {
 #[tool(
     access = "public",
     catalog = "web.watch",
-    prompt = "What did my competitors change on their sites since I last asked?",
-    prompt = "Has the pricing page changed this week?",
+    prompt = "Which pages did crabtalk.ai add or remove since I last asked?",
+    prompt = "Did any page drop out of my sitemap this week?",
     budget(cpu = 100000, read = 20000, written = 1000, memory = 64)
 )]
 pub fn changes(
@@ -428,8 +428,8 @@ pub struct Snapshot {
     query,
     access = "public",
     catalog = "web.watch",
-    prompt = "Show me the pricing section as it is now.",
-    prompt = "What did that page say last month?",
+    prompt = "List every page in the crabtalk.ai sitemap right now.",
+    prompt = "What did the crabtalk.ai sitemap list last month?",
     budget(cpu = 50000, read = 100, written = 1, memory = 16)
 )]
 pub fn read(
@@ -442,13 +442,23 @@ pub fn read(
     let (parsed, section) = Entry::parse(&page)?;
     let url = String::from(parsed);
     if !Entry::all()?.iter().any(|entry| entry.url == url) {
-        return Err(format!("{url} is not watched; watch it first").into());
+        return Err(berm_lang::deny(&format!(
+            "{url} is not watched; watch it first"
+        )));
     }
-    let version = Version::at(&url, at)?.ok_or_else(|| {
-        CallError::Failed(format!(
-            "{url} has no version read by then; `pages` shows its status"
-        ))
-    })?;
+    let version = match Version::at(&url, at)? {
+        Some(version) => version,
+        None if Version::at(&url, None)?.is_none() => {
+            return Err(berm_lang::deny(&format!(
+                "{url} is not read yet: a page is read within minutes of being watched; `pages` shows its status"
+            )));
+        }
+        None => {
+            return Err(berm_lang::deny(&format!(
+                "{url} has no version read by then; it is kept from when it was first watched"
+            )));
+        }
+    };
     let markdown = match section.as_str() {
         "" => version.markdown,
         anchor => version
@@ -456,7 +466,7 @@ pub fn read(
             .into_iter()
             .find(|found| found.anchor == anchor)
             .map(|found| found.body)
-            .ok_or_else(|| CallError::Failed(format!("{url} has no section #{anchor}")))?,
+            .ok_or_else(|| berm_lang::deny(&format!("{url} has no section #{anchor}")))?,
     };
     Ok(Snapshot {
         url,
