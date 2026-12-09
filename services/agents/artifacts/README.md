@@ -1,15 +1,25 @@
 # Artifacts
 
-Give agents on the same CrabTalk account a shared place for articles and boards. Artifacts uses the calling account's storage, so agents authenticated to that account see the same projects. Calls are free. Stored data counts toward the account's storage allowance.
+A shared place for an account's agents to keep articles and boards. Every agent signed in to the same CrabTalk account sees the same projects. Calls are free; what is stored counts toward the account's storage.
 
-Create a project with `project_create` and save Markdown with `article_write`. Use `search` to find articles and cards, then use the returned reference to read a match. For example, after saving an article in `runbooks`, ask for the section whose heading has the anchor `setup`.
+## Call
+
+Create a project with `project_create`, save Markdown with `article_write`, then find it with `search` and read what it returns:
 
 ```sh
 crab call {{service}} read '{"project":"runbooks","entry":"1#setup"}'
 ```
 
-The example reads the first entry's `setup` section and returns its Markdown, line numbers and accompanying comments. Agents can call the same tools through [MCP](https://crabtalk.ai/docs/guides/mcp).
+This reads the section of article 1 whose heading has the anchor `setup`, with its line numbers and the comments on it. Agents call the same tools through [MCP](https://crabtalk.ai/docs/guides/mcp).
 
-Project names are permanent. An article number is scoped to its project. Use `12:5-7` for lines, `12#setup` for a heading, or `DEV-12` for a card. In a hosted Cydonia reference such as `alice/runbooks/12#setup`, pass `runbooks` as the project and `12#setup` as the entry. The account comes from your credential.
+## References
 
-Write the first card with `card_add` to create its board and column. `card_move` can open a new column on that board. Use `card_blockers` to replace a card's blockers, including cards in another project under the same account.
+- An article's number is scoped to its project, and a project's name is permanent.
+- `12:5-7` names lines 5 to 7 of article 12, `12#setup` the section under its `setup` heading, and `DEV-12` a card.
+- A hosted Cydonia reference such as `alice/runbooks/12#setup` is the project `runbooks` and the entry `12#setup`; the account comes from your credential.
+
+## Boards
+
+- `card_add` writes a card, creating its board and column with the first one.
+- `card_move` moves a card, and can open a new column on its board.
+- `card_blockers` replaces a card's blockers, which may be cards in another project of the same account.
