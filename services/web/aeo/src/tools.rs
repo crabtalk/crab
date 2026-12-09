@@ -1,6 +1,6 @@
 use crate::{
     audit,
-    report::{Audits, CheckName, Failed, Listed, Report},
+    report::{Audits, CheckName, Failed, Listed, Report, Stored},
 };
 use berm_lang::{Result, rows, serde_json, tool};
 use url::Host;
@@ -64,6 +64,47 @@ pub fn audit(
         )?;
     }
     Ok(report)
+}
+
+/// Read a site's stored audit
+///
+/// A domain's latest audit of any age, without reading the site again; how
+/// many stored audits scored lower; and how many passed each of 0 to 9
+/// checks. None for a domain never audited.
+#[tool(
+    query,
+    access = "anonymous",
+    catalog = "ai-search.readiness",
+    prompt = "show the last agent readiness audit of example.com",
+    budget(cpu = 200000, read = 200000, memory = 32)
+)]
+pub fn report(
+    /// The site's domain, such as `example.com`, or an HTTP or HTTPS URL.
+    site: String,
+) -> Result<Option<Stored>> {
+    let domain = audit::domain(&audit::home(&site)?);
+    let Some((report,)) =
+        rows::<(String,)>("SELECT report FROM audits WHERE domain = ?1", &(&domain,))?.pop()
+    else {
+        return Ok(None);
+    };
+    let report: Report = serde_json::from_str(&report)?;
+    let mut scores = vec![0u32; CheckName::ALL.len() + 1];
+    for (score, count) in rows::<(usize, u32)>(
+        "SELECT score, count(*) FROM audits GROUP BY score",
+        &[(); 0],
+    )? {
+        if let Some(slot) = scores.get_mut(score) {
+            *slot = count;
+        }
+    }
+    let below = scores[..usize::from(report.score.passed)].iter().sum();
+    Ok(Some(Stored {
+        of: scores.iter().sum(),
+        below,
+        scores,
+        report,
+    }))
 }
 
 /// Query the stored audits

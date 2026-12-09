@@ -20,7 +20,15 @@ crab call {{service}} audits '{"domains":["stripe.com","vercel.com","figma.com"]
 
 It answers how many audits matched, their average score and how many failed each check, then the audits, highest score first, a page at a time. `domains` keeps a list of domains, such as a list of companies, and names those not yet audited; `failing` keeps the audits that failed one check.
 
-Agents call both through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
+Read one domain's stored audit, of any age, without reading the site:
+
+```sh
+crab call {{service}} report '{"site":"example.com"}'
+```
+
+It answers the stored `report`, how many stored audits scored `below` it and how many there are (`of`), and `scores`, how many passed each of 0 to 9 checks; null for a domain never audited. It needs no sign-in.
+
+Agents call all three through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
 
 ## The nine checks
 

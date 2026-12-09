@@ -183,6 +183,18 @@ pub struct Audits {
     pub next: Option<String>,
 }
 
+/// A domain's stored audit, placed among every stored audit.
+#[derive(Debug, Schema)]
+pub struct Stored {
+    pub report: Report,
+    /// Stored audits that scored lower.
+    pub below: u32,
+    /// Every stored audit.
+    pub of: u32,
+    /// How many stored audits passed each of 0 to 9 checks.
+    pub scores: Vec<u32>,
+}
+
 /// Checks passed: a check passes when it found no issue.
 #[derive(Debug, Schema)]
 pub struct Score {
