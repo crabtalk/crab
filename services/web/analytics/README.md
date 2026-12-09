@@ -1,6 +1,6 @@
 # Analytics
 
-Analytics measures how people find and move through your websites, from the page they land on to a click such as Subscribe, and ties your Stripe payments to the visits that led to them. One deployment measures any number of your sites. `crabtalk/analytics` measures CrabTalk's own sites in the open; remix it to measure yours, with your own Stripe and Cloudflare.
+Analytics measures how people find and move through your websites, from the page they land on to a click such as Subscribe, and ties your Stripe payments to the visits that led to them. One deployment measures any number of your sites. `crabtalk/analytics` is a demo that measures CrabTalk's own sites in the open: it is public, so anyone signed in can read its reports, revenue included. Remix it to measure yours, with your own Stripe and Cloudflare.
 
 ```sh
 crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai"}'
@@ -9,6 +9,8 @@ crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai
 ## Set up a remix
 
 1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe and Cloudflare credentials; both are optional.
+
+   A remix is private unless `crab.remix.toml` sets `public = true`: it answers only your account, its members, keys and apps; everyone else gets `404`. Your snippets still record visits, because each calls through one of your account's apps. Setting `public = true` lets anyone signed in read your reports and revenue, as with `crabtalk/analytics`.
 2. Add each site, as the deployment's owner:
 
    ```sh
