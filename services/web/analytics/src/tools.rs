@@ -5,6 +5,7 @@ use crate::{
     journey::Journey,
     owner,
     period::Window,
+    search::{self, Inspected},
     site::{self, Site},
     stats::{Interval, Stats},
     stripe::{Stripe, Synced},
@@ -13,6 +14,7 @@ use crate::{
 use alloc::{string::String, vec::Vec};
 use berm_lang::{Result, tool};
 use cloudflare_analytics::traffic::Traffic;
+use search_console::{Dimension, Performance, Sitemap};
 
 /// Add a site
 ///
@@ -176,6 +178,102 @@ pub fn cloudflare_traffic(
     until: Option<u64>,
 ) -> Result<Traffic> {
     Cloudflare::traffic(&domain, Window::new(since, until)?)
+}
+
+/// Search queries for a site
+///
+/// Clicks, impressions, click-through rate and average position in Google
+/// Search for each query that showed a measured site, most clicked first.
+/// Search Console data lags two to three days.
+#[tool(
+    query,
+    access = "public",
+    catalog = "google.search-console",
+    prompt = "What did people search to find crabtalk.ai this month?",
+    prompt = "Which searches show my pricing page but rarely get clicked?",
+    budget(cpu = 20000, memory = 16)
+)]
+pub fn search_queries(
+    domain: String,
+    /// Days back from today, 1 to 480. Defaults to 28.
+    days: Option<u32>,
+    /// Only searches that showed this page, as its full URL.
+    page: Option<String>,
+    /// Most rows, 1 to 1,000. Defaults to 100.
+    limit: Option<u32>,
+) -> Result<Vec<Performance>> {
+    search::report(
+        &domain,
+        Dimension::Query,
+        days,
+        page.map(|page| (Dimension::Page, page)),
+        limit,
+    )
+}
+
+/// Search performance by page
+///
+/// Clicks, impressions, click-through rate and average position in Google
+/// Search for each page of a measured site, most clicked first. Search
+/// Console data lags two to three days.
+#[tool(
+    query,
+    access = "public",
+    catalog = "google.search-console",
+    prompt = "Which of crabtalk.ai's pages get the most clicks from Google?",
+    prompt = "Which page ranks for the search hosting mcp server?",
+    budget(cpu = 20000, memory = 16)
+)]
+pub fn search_pages(
+    domain: String,
+    /// Days back from today, 1 to 480. Defaults to 28.
+    days: Option<u32>,
+    /// Only pages shown for this exact search query.
+    query: Option<String>,
+    /// Most rows, 1 to 1,000. Defaults to 100.
+    limit: Option<u32>,
+) -> Result<Vec<Performance>> {
+    search::report(
+        &domain,
+        Dimension::Page,
+        days,
+        query.map(|query| (Dimension::Query, query)),
+        limit,
+    )
+}
+
+/// Inspect a URL in Google's index
+///
+/// Whether Google indexed a page of a measured site and why, when it last
+/// crawled it, and the canonical Google chose. Google is asked about a URL at
+/// most once an hour, and 2,000 times a day across a site's URLs; between, the
+/// last answer is returned, marked cached, with when it updates next.
+#[tool(
+    access = "public",
+    catalog = "google.search-console",
+    prompt = "Is my new blog post on crabtalk.ai indexed by Google yet?",
+    budget(cpu = 20000, read = 8000, written = 4100, memory = 16)
+)]
+pub fn search_inspect(
+    /// The page's full URL, on a measured site.
+    url: String,
+) -> Result<Inspected> {
+    Inspected::url(&url)
+}
+
+/// Sitemaps submitted to Google
+///
+/// The sitemaps submitted for a measured site, when Google last read each, the
+/// URLs it lists, and its errors and warnings.
+#[tool(
+    query,
+    access = "public",
+    catalog = "google.search-console",
+    prompt = "Has Google read crabtalk.ai's sitemap, and did it find errors?",
+    budget(cpu = 20000, memory = 16)
+)]
+pub fn search_sitemaps(domain: String) -> Result<Vec<Sitemap>> {
+    search::sitemaps(&domain)
 }
 
 /// Report website traffic and Stripe revenue

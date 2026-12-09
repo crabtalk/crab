@@ -14,7 +14,7 @@ pub struct LlmsTxt {
     pub title: Option<String>,
     /// Markdown links in the file.
     pub links: usize,
-    /// Of the first ten links, those that did not answer 2xx.
+    /// Of the first ten links, those that answered 404 or 410.
     pub broken: Vec<String>,
 }
 

@@ -1,6 +1,7 @@
 //! Analytics for one owner's websites: page views and named events from each
-//! site's snippet, Stripe revenue tied to the visits that led to it, and
-//! Cloudflare's own count of visits. A remix measures its owner's sites.
+//! site's snippet, Stripe revenue tied to the visits that led to it,
+//! Cloudflare's own count of visits, and Google Search Console's data. A remix
+//! measures its owner's sites.
 
 #![no_std]
 
@@ -13,6 +14,7 @@ mod cloudflare;
 pub mod funnel;
 pub mod journey;
 mod period;
+pub mod search;
 pub mod site;
 pub mod stats;
 pub mod stripe;

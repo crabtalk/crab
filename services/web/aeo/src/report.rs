@@ -1,270 +1,293 @@
-use crate::{canonical, hreflang::Alternate, social::Social, structured};
-use berm_lang::{Result, Schema};
-use scraper::Selector;
-use std::io::{self, Write};
-use webpage::{
-    canonical::{Canonical, LinkHeader},
-    page::Page,
-    robots::Directive,
-    structured::Block,
-};
+//! What an audit answers: the site's score, its nine checks with the issues
+//! each found, and the evidence behind them.
 
-const MAX_HEADINGS: usize = 20;
-const MAX_IMAGE_SAMPLES: usize = 20;
-const MAX_REPORT: usize = 256 * 1024;
+use crate::{crawlers::ContentSignals, llms::LlmsTxt};
+use berm_lang::Schema;
 
-struct ReportLimit(usize);
+/// The most sample URLs an issue names.
+pub const SAMPLES: usize = 3;
 
-impl Write for ReportLimit {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > MAX_REPORT - self.0 {
-            return Err(io::Error::other(
-                "The page metadata exceeds the 256 KiB report limit",
-            ));
-        }
-        self.0 += bytes.len();
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Schema)]
+pub enum Level {
+    /// Keeps agents or answer engines from reaching or reading pages.
+    KeepsAgentsOut,
+    Fix,
+    Info,
 }
 
-#[derive(Debug, PartialEq, Eq, Schema)]
-pub enum Level {
-    Info,
-    Warning,
+/// The nine checks, in the order a report lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Schema)]
+pub enum CheckName {
+    CrawlerRules,
+    TextWithoutJs,
+    IndexablePages,
+    Sitemaps,
+    LlmsTxt,
+    MarkdownCopy,
+    LinkHeaders,
+    DiscoveryFiles,
+    McpServer,
+}
+
+impl CheckName {
+    pub const ALL: [Self; 9] = [
+        Self::CrawlerRules,
+        Self::TextWithoutJs,
+        Self::IndexablePages,
+        Self::Sitemaps,
+        Self::LlmsTxt,
+        Self::MarkdownCopy,
+        Self::LinkHeaders,
+        Self::DiscoveryFiles,
+        Self::McpServer,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Schema)]
 pub enum Code {
-    MissingTitle,
-    MultipleTitles,
-    MissingDescription,
-    MissingCanonical,
-    MultipleCanonicals,
-    InvalidCanonical,
-    MissingLanguage,
-    MissingH1,
-    MultipleH1,
-    MissingImageAlt,
+    RobotsUnreachable,
+    CrawlerBlocked,
+    ContentSignal,
+    ContentNeedsJavaScript,
+    PageNotOk,
     Noindex,
-    MultipleDescriptions,
-    InvalidLinkHeader,
-    CanonicalOutsideHead,
-    ConflictingCanonicals,
-    InvalidStructuredData,
-    MissingSocialMetadata,
-    InvalidSocialUrl,
-    InvalidTwitterCard,
-    ConflictingSocialMetadata,
-    InvalidHreflangLanguage,
-    InvalidHreflangUrl,
-    ConflictingHreflang,
+    CanonicalElsewhere,
+    MissingSitemap,
+    UnreadableSitemap,
+    SitemapNotInRobots,
+    MissingLlmsTxt,
+    InvalidLlmsTxt,
+    DeadLlmsTxtLinks,
+    MarkdownWithoutVary,
+    NoMarkdown,
+    MissingAgentLinks,
+    InvalidDiscoveryFile,
+    NoDiscoveryFiles,
+    NoMcpServer,
 }
 
-#[derive(Debug, Schema)]
-pub struct Finding {
-    pub code: Code,
-    pub level: Level,
-    pub message: String,
-}
-
-impl Finding {
-    pub(crate) fn new(code: Code, level: Level, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            level,
-            message: message.into(),
+impl Code {
+    /// The check that finds it.
+    pub fn check(self) -> CheckName {
+        match self {
+            Self::RobotsUnreachable | Self::CrawlerBlocked | Self::ContentSignal => {
+                CheckName::CrawlerRules
+            }
+            Self::ContentNeedsJavaScript => CheckName::TextWithoutJs,
+            Self::PageNotOk | Self::Noindex | Self::CanonicalElsewhere => CheckName::IndexablePages,
+            Self::MissingSitemap | Self::UnreadableSitemap | Self::SitemapNotInRobots => {
+                CheckName::Sitemaps
+            }
+            Self::MissingLlmsTxt | Self::InvalidLlmsTxt | Self::DeadLlmsTxtLinks => {
+                CheckName::LlmsTxt
+            }
+            Self::MarkdownWithoutVary | Self::NoMarkdown => CheckName::MarkdownCopy,
+            Self::MissingAgentLinks => CheckName::LinkHeaders,
+            Self::InvalidDiscoveryFile | Self::NoDiscoveryFiles => CheckName::DiscoveryFiles,
+            Self::NoMcpServer => CheckName::McpServer,
         }
     }
 }
 
 #[derive(Debug, Schema)]
-pub struct Image {
-    /// One-based position among all img elements.
-    pub index: usize,
-    pub src: Option<String>,
-    pub srcset: Option<String>,
+pub struct Issue {
+    pub code: Code,
+    pub level: Level,
+    /// The crawlers, signal, file or sitemap it is about, when it is about one.
+    pub subject: Option<String>,
+    /// What is wrong and how to fix it.
+    pub message: String,
+    /// Pages affected, of those the issue was checked on.
+    pub pages: usize,
+    /// Up to three affected URLs.
+    pub samples: Vec<String>,
+}
+
+impl Issue {
+    pub fn new(code: Code, level: Level, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            level,
+            subject: None,
+            message: message.into(),
+            pages: 0,
+            samples: Vec::new(),
+        }
+    }
+
+    pub fn about(self, subject: impl Into<String>) -> Self {
+        Self {
+            subject: Some(subject.into()),
+            ..self
+        }
+    }
+
+    /// `pages` affected, naming the first three of `urls`.
+    pub fn on<'a>(self, pages: usize, urls: impl IntoIterator<Item = &'a str>) -> Self {
+        Self {
+            pages,
+            samples: urls.into_iter().take(SAMPLES).map(Into::into).collect(),
+            ..self
+        }
+    }
 }
 
 #[derive(Debug, Schema)]
 pub struct Report {
+    /// The site's home page, after its redirects.
+    pub site: String,
+    /// Its host without `www.`: the key it is stored and ranked by.
+    pub domain: String,
+    /// When the site was read, in Unix milliseconds.
+    pub audited_at: u64,
+    /// Answered from the audit of the last ten minutes, not read again.
+    pub cached: bool,
+    pub score: Score,
+    /// All nine checks, in `CheckName` order.
+    pub checks: Vec<Check>,
+    pub evidence: Evidence,
+}
+
+/// One stored audit, placed among those the query matched.
+#[derive(Debug, Schema)]
+pub struct Listed {
+    /// Its place by score among the audits matched; equal scores share one.
+    pub rank: u32,
+    pub domain: String,
+    /// Checks its latest audit passed, of nine.
+    pub score: u8,
+    /// When it was audited, in Unix milliseconds.
+    pub audited_at: u64,
+}
+
+/// How many of the audits matched failed one check.
+#[derive(Debug, Schema)]
+pub struct Failed {
+    pub check: CheckName,
+    pub failed: u32,
+}
+
+#[derive(Debug, Schema)]
+pub struct Audits {
+    /// Stored audits the query matched.
+    pub count: u32,
+    /// Of the domains asked for, those with no stored audit.
+    pub missing: Vec<String>,
+    /// The matched audits' mean score; absent when none matched.
+    pub average: Option<f64>,
+    /// All nine checks, in `CheckName` order.
+    pub failed: Vec<Failed>,
+    /// A page of the matched audits, highest score first.
+    pub audits: Vec<Listed>,
+    /// Pass as `after` for the next page; absent on the last.
+    pub next: Option<String>,
+}
+
+/// Checks passed: a check passes when it found no issue.
+#[derive(Debug, Schema)]
+pub struct Score {
+    pub passed: u8,
+    pub of: u8,
+}
+
+#[derive(Debug, Schema)]
+pub struct Check {
+    pub check: CheckName,
+    pub passed: bool,
+    /// The worst level of its issues; absent when it passed.
+    pub severity: Option<Level>,
+    /// Most severe first.
+    pub issues: Vec<Issue>,
+}
+
+/// What the checks read.
+#[derive(Debug, Schema)]
+pub struct Evidence {
+    /// The status `/robots.txt` answered; absent when nothing answered.
+    pub robots: Option<u16>,
+    pub crawlers: Vec<Crawler>,
+    pub sitemaps: Vec<SitemapFile>,
+    /// Pages of the site the sitemaps read list.
+    pub pages: usize,
+    pub llms: LlmsTxt,
+    pub links: Vec<AgentLink>,
+    pub samples: Vec<Sample>,
+    pub discovery: Vec<Discovered>,
+    /// The MCP server found; absent when none answered.
+    pub mcp: Option<Mcp>,
+}
+
+/// What `robots.txt` lets one crawler do.
+#[derive(Debug, Schema)]
+pub struct Crawler {
+    pub agent: String,
+    /// Listed pages and the home page that `robots.txt` blocks it from.
+    pub blocked: usize,
+    pub content_signals: ContentSignals,
+}
+
+#[derive(Debug, Schema)]
+pub struct SitemapFile {
     pub url: String,
-    pub title: Option<String>,
-    pub description: Option<String>,
+    /// The status it answered; absent when nothing answered.
+    pub status: Option<u16>,
+    /// Pages of the site it lists.
+    pub pages: usize,
+    /// Sitemaps it names, as a sitemap index.
+    pub sitemaps: usize,
+    /// Whether a complete sitemap was read.
+    pub complete: bool,
+    /// Read only up to 8 MiB.
+    pub cut: bool,
+}
+
+#[derive(Debug, Schema)]
+pub struct AgentLink {
+    pub rel: String,
+    pub target: String,
+    pub media_type: Option<String>,
+}
+
+/// A page read as crawlers and agents read it.
+#[derive(Debug, Default, Schema)]
+pub struct Sample {
+    pub url: String,
+    /// The status its HTML answered; absent when nothing answered.
+    pub status: Option<u16>,
+    /// Characters of visible text in its HTML.
+    pub text: Option<usize>,
+    /// Script elements in its HTML, JSON-LD left out.
+    pub scripts: Option<usize>,
+    /// Whether it answers `Accept: text/markdown` with Markdown.
+    pub markdown: bool,
+    /// Whether that Markdown answer sends `Vary: Accept`.
+    pub vary_accept: bool,
+    pub noindex: bool,
+    /// The canonical it declares for itself.
     pub canonical: Option<String>,
-    pub language: Option<String>,
-    pub h1: Vec<String>,
-    pub h1_count: usize,
-    pub images: usize,
-    pub images_without_alt: usize,
-    pub robots: Vec<String>,
-    pub findings: Vec<Finding>,
-    pub descriptions: Vec<Option<String>>,
-    pub canonicals: Vec<Canonical>,
-    pub link_headers: Vec<LinkHeader>,
-    pub structured_data: Vec<Block>,
-    pub social: Social,
-    pub robots_directives: Vec<Directive>,
-    /// At most twenty examples, alongside images_without_alt's full count.
-    pub image_alt_samples: Vec<Image>,
-    pub hreflang: Vec<Alternate>,
+    /// Why its HTML could not be read.
+    pub error: Option<String>,
 }
 
-impl TryFrom<&Page> for Report {
-    type Error = berm_lang::Error;
-
-    fn try_from(page: &Page) -> Result<Self> {
-        let report = Self::inspect(page);
-        berm_lang::serde_json::to_writer(ReportLimit(0), &report)?;
-        Ok(report)
-    }
+#[derive(Debug, PartialEq, Eq, Schema)]
+pub enum State {
+    Found,
+    Absent,
+    /// Answered, but not as the file's format.
+    Invalid,
 }
 
-impl Report {
-    pub(crate) fn inspect(page: &Page) -> Self {
-        let title = page.title();
-        let description = page.meta("description").map(str::to_owned);
-        let titles = page.titles().count();
-        let descriptions = page
-            .metas("description")
-            .map(|element| element.value().attr("content").map(str::to_owned))
-            .collect::<Vec<_>>();
-        let mut findings = Vec::new();
-        let (canonicals, link_headers) = canonical::inspect(page, &mut findings);
-        let canonical = canonicals
-            .iter()
-            .find(|item| item.applies_to(page))
-            .and_then(|item| item.target.clone());
-        let structured_data = structured::inspect(page, &mut findings);
-        let social = Social::inspect(page, &mut findings);
-        let (robots, robots_directives) = Directive::inspect(page);
-        let hreflang = Alternate::inspect(page, &mut findings);
-        let image_alt_samples = page
-            .document
-            .select(&Selector::parse("img").expect("static selector"))
-            .enumerate()
-            .filter(|(_, element)| element.value().attr("alt").is_none())
-            .take(MAX_IMAGE_SAMPLES)
-            .map(|(index, element)| Image {
-                index: index + 1,
-                src: element.value().attr("src").map(str::to_owned),
-                srcset: element.value().attr("srcset").map(str::to_owned),
-            })
-            .collect();
-        let language = page
-            .document
-            .root_element()
-            .value()
-            .attr("lang")
-            .map(str::trim)
-            .filter(|lang| !lang.is_empty())
-            .map(str::to_owned);
-        let headings: Vec<_> = page
-            .document
-            .select(&Selector::parse("h1").expect("static selector"))
-            .map(|element| element.text().collect::<String>().trim().to_owned())
-            .collect();
-        let images = page
-            .document
-            .select(&Selector::parse("img").expect("static selector"))
-            .count();
-        let images_without_alt = page
-            .document
-            .select(&Selector::parse("img:not([alt])").expect("static selector"))
-            .count();
-        if title.is_none() {
-            findings.push(Finding {
-                code: Code::MissingTitle,
-                level: Level::Warning,
-                message: "The returned HTML has no nonempty page title.".into(),
-            });
-        }
-        if titles > 1 {
-            findings.push(Finding {
-                code: Code::MultipleTitles,
-                level: Level::Warning,
-                message: format!("The returned HTML contains {titles} title elements."),
-            });
-        }
-        if description.is_none() {
-            findings.push(Finding {
-                code: Code::MissingDescription,
-                level: Level::Info,
-                message: "No meta description was found in the returned HTML.".into(),
-            });
-        }
-        if descriptions.len() > 1 {
-            findings.push(Finding::new(
-                Code::MultipleDescriptions,
-                Level::Warning,
-                format!(
-                    "The returned HTML contains {} meta descriptions.",
-                    descriptions.len()
-                ),
-            ));
-        }
-        if language.is_none() {
-            findings.push(Finding {
-                code: Code::MissingLanguage,
-                level: Level::Info,
-                message: "The HTML element has no language declaration.".into(),
-            });
-        }
-        if headings.is_empty() || headings.iter().all(String::is_empty) {
-            findings.push(Finding {
-                code: Code::MissingH1,
-                level: Level::Info,
-                message: "No nonempty h1 heading was found.".into(),
-            });
-        } else if headings.len() > 1 {
-            findings.push(Finding {
-                code: Code::MultipleH1,
-                level: Level::Info,
-                message: format!(
-                    "The page has {} h1 headings; review its heading structure.",
-                    headings.len()
-                ),
-            });
-        }
-        if images_without_alt > 0 {
-            findings.push(Finding { code: Code::MissingImageAlt, level: Level::Info, message: format!("{images_without_alt} images have no alt attribute; empty alt attributes are retained for decorative images.") });
-        }
-        for directive in robots_directives
-            .iter()
-            .filter(|directive| directive.noindex())
-        {
-            findings.push(Finding::new(
-                Code::Noindex,
-                Level::Warning,
-                format!(
-                    "A robots directive declares noindex for {}; review whether that is intended.",
-                    directive.crawler.as_deref().unwrap_or("all crawlers")
-                ),
-            ));
-        }
-        Self {
-            url: page.url.to_string(),
-            title,
-            description,
-            canonical,
-            language,
-            h1_count: headings.len(),
-            h1: headings.into_iter().take(MAX_HEADINGS).collect(),
-            images,
-            images_without_alt,
-            robots,
-            findings,
-            descriptions,
-            canonicals,
-            link_headers,
-            structured_data,
-            social,
-            robots_directives,
-            image_alt_samples,
-            hreflang,
-        }
-    }
+/// An agent discovery file at its well-known path.
+#[derive(Debug, Schema)]
+pub struct Discovered {
+    pub name: String,
+    pub url: String,
+    pub state: State,
+}
+
+#[derive(Debug, Schema)]
+pub struct Mcp {
+    pub url: String,
+    /// Whether it asks for sign-in before it answers.
+    pub sign_in: bool,
 }

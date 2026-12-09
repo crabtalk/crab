@@ -1353,3 +1353,90 @@ async fn reports_take_one_site_or_every_site() -> Result<()> {
     assert_eq!(funnel["steps"][0]["visitors"], 2);
     Ok(())
 }
+
+const INSPECT: &str = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect";
+const HOUR_MS: u64 = 3_600_000;
+const DAY_MS: u64 = 86_400_000;
+
+/// Analytics measuring example.com, with a Google credential whose
+/// inspections answer `PASS`.
+async fn search_console() -> Result<Analytics> {
+    let analytics = Analytics::open().await?;
+    analytics.site("example.com").await?;
+    analytics.host.grant(
+        SERVICE,
+        "SEARCH_CONSOLE",
+        "searchconsole.googleapis.com",
+        "ya29.a",
+    );
+    analytics.host.arrange(
+        "POST",
+        INSPECT,
+        200,
+        r#"{"inspectionResult":{"inspectionResultLink":"https://search.google.com/inspect","indexStatusResult":{"verdict":"PASS"}}}"#,
+    );
+    Ok(analytics)
+}
+
+fn inspected(analytics: &Analytics) -> usize {
+    analytics
+        .host
+        .fetched()
+        .iter()
+        .filter(|request| request.url == INSPECT)
+        .count()
+}
+
+#[tokio::test]
+async fn a_url_is_asked_of_google_at_most_once_an_hour() -> Result<()> {
+    let analytics = search_console().await?;
+    let inspect =
+        |url: &str| analytics.as_account("alice", "search_inspect", json!({ "url": url }));
+    let first = inspect("https://example.com/").await?;
+    assert_eq!(first["cached"], false);
+    assert_eq!(first["inspection"]["verdict"], "PASS");
+    let asked = analytics.host.fetched().pop().context("an inspection")?;
+    assert_eq!(
+        asked.body,
+        br#"{"inspectionUrl":"https://example.com/","siteUrl":"sc-domain:example.com"}"#
+    );
+
+    analytics.host.advance(HOUR_MS - 1);
+    let again = inspect("https://example.com/").await?;
+    assert_eq!(again["cached"], true);
+    assert_eq!(again["inspected_at"], first["inspected_at"]);
+    assert_eq!(inspected(&analytics), 1);
+
+    analytics.host.advance(1);
+    assert_eq!(inspect("https://example.com/").await?["cached"], false);
+    assert_eq!(inspected(&analytics), 2);
+
+    let elsewhere = inspect("https://example.org/").await;
+    assert!(elsewhere.is_err(), "{elsewhere:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn past_the_daily_quota_a_url_answers_from_the_cache_or_is_refused() -> Result<()> {
+    let analytics = search_console().await?;
+    let inspect =
+        |url: String| analytics.as_account("alice", "search_inspect", json!({ "url": url }));
+    for page in 0..2_000 {
+        inspect(format!("https://example.com/{page}")).await?;
+    }
+    analytics.host.advance(HOUR_MS);
+
+    assert_eq!(
+        inspect("https://example.com/0".into()).await?["cached"],
+        true
+    );
+    assert!(inspect("https://example.com/new".into()).await.is_err());
+    assert_eq!(inspected(&analytics), 2_000);
+
+    analytics.host.advance(DAY_MS - HOUR_MS);
+    assert_eq!(
+        inspect("https://example.com/new".into()).await?["cached"],
+        false
+    );
+    Ok(())
+}

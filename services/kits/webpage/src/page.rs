@@ -1,3 +1,4 @@
+use crate::structured;
 use berm_lang::{
     Result,
     http::{self, Response},
@@ -8,6 +9,10 @@ use scraper::{ElementRef, Html, HtmlTreeSink, Selector};
 use std::collections::BTreeSet;
 use url::Url;
 
+/// The most bytes of a response read as a page.
+pub const MAX_SOURCE: usize = 4 * 1024 * 1024;
+/// The most bytes of HTML parsed, counted after scripts, styles, SVG and
+/// `noscript` are removed.
 pub const MAX_HTML: usize = 512 * 1024;
 pub const MAX_NODES: usize = 12_000;
 pub const MAX_DEPTH: usize = 128;
@@ -24,7 +29,11 @@ pub struct Page {
     pub url: Url,
     pub base: Url,
     pub response: Response,
+    /// The HTML parsed: the response's, without scripts other than JSON-LD,
+    /// styles, SVG and `noscript`.
     pub document: Html,
+    /// Script elements removed from the response's HTML.
+    pub scripts: usize,
 }
 
 impl Page {
@@ -69,7 +78,7 @@ impl Page {
                 headers: &[("User-Agent", agent), ("Accept", ACCEPT)],
                 body: &[],
                 timeout: Some(TIMEOUT),
-                limit: Some(MAX_HTML + 1),
+                limit: Some(MAX_SOURCE + 1),
             }])?
             .pop()
             .ok_or("The host returned no page response")??;
@@ -172,11 +181,19 @@ impl TryFrom<(Url, Response)> for Page {
         {
             return Err("The URL must return HTML (text/html or application/xhtml+xml)".into());
         }
-        if response.body.len() > MAX_HTML {
-            return Err("The page exceeds the 512 KiB HTML limit".into());
+        if response.body.len() > MAX_SOURCE {
+            return Err("The page exceeds the 4 MiB response limit".into());
         }
         let source =
             std::str::from_utf8(&response.body).map_err(|_| "The page is not UTF-8 HTML")?;
+        let (source, scripts) = strip(source)?;
+        if source.len() > MAX_HTML {
+            return Err(
+                "The page exceeds the 512 KiB HTML limit without its scripts, styles and SVG"
+                    .into(),
+            );
+        }
+        let source = source.as_str();
         let mut tags = 0;
         let mut attributes = 0;
         let mut validator = HtmlRewriter::new(
@@ -231,6 +248,38 @@ impl TryFrom<(Url, Response)> for Page {
             base,
             response,
             document,
+            scripts,
         })
     }
+}
+
+/// `source` without its scripts other than JSON-LD, styles, SVG and
+/// `noscript`, and the count of scripts removed.
+fn strip(source: &str) -> Result<(String, usize)> {
+    let mut html = Vec::with_capacity(source.len().min(MAX_HTML + 1));
+    let mut scripts = 0;
+    let mut rewriter = HtmlRewriter::new(
+        Settings::new()
+            .append_element_content_handler(element!("script", |element| {
+                let json_ld = element
+                    .get_attribute("type")
+                    .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(structured::JSON_LD));
+                if !json_ld {
+                    scripts += 1;
+                    element.remove();
+                }
+                Ok(())
+            }))
+            .append_element_content_handler(element!("style, svg, noscript", |element| {
+                element.remove();
+                Ok(())
+            })),
+        |chunk: &[u8]| html.extend_from_slice(chunk),
+    );
+    rewriter
+        .write(source.as_bytes())
+        .and_then(|()| rewriter.end())
+        .map_err(|error| format!("Cannot parse HTML: {error}"))?;
+    let html = String::from_utf8(html).map_err(|_| "The page is not UTF-8 HTML")?;
+    Ok((html, scripts))
 }

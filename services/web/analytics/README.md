@@ -1,6 +1,6 @@
 # Analytics
 
-Analytics measures how people find and move through your websites, from the page they land on to a click such as Subscribe, and ties your Stripe payments to the visits that led to them. One deployment measures any number of your sites. `crabtalk/analytics` is a demo that measures CrabTalk's own sites in the open: it is public, so anyone signed in can read its reports, revenue included. Remix it to measure yours, with your own Stripe and Cloudflare.
+Analytics measures how people find and move through your websites, from the page they land on to a click such as Subscribe, ties your Stripe payments to the visits that led to them, and reads how your sites do in Google Search. One deployment measures any number of your sites. `crabtalk/analytics` is a demo that measures CrabTalk's own sites in the open: it is public, so anyone signed in can read its reports, revenue and search data included. Remix it to measure yours, with your own Stripe, Cloudflare and Google accounts.
 
 ```sh
 crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai"}'
@@ -8,7 +8,7 @@ crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai
 
 ## Set up a remix
 
-1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe and Cloudflare credentials; both are optional.
+1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe, Cloudflare and Google Search Console credentials; each is optional.
 
    A remix is private unless `crab.remix.toml` sets `public = true`: it answers only your account, its members, keys and apps; everyone else gets `404`. Your snippets still record visits, because each calls through one of your account's apps. Setting `public = true` lets anyone signed in read your reports and revenue, as with `crabtalk/analytics`.
 2. Add each site, as the deployment's owner:
@@ -70,6 +70,21 @@ The Stripe credential is a restricted key with Read on Checkout Sessions, Paymen
 - `stats` compares totals with the preceding period of equal length, with UTC buckets by `interval`, `day` (the default) or `week` (starting Monday). Conversion is paying customers divided by visitors. Revenue and revenue per visitor are in minor units by currency. Bounce rate is the share of sessions that start in the period with exactly one page view.
 - `journey` takes a Stripe customer id or a visitor id in `customer`, and answers each visit's time, landing page, channel and pages, and the payments, in order, with the days from the first visit to the first payment. It keeps the earliest 25 visits, 25 pages a visit and 100 payments, flagging each list that was cut.
 - `cloudflare_traffic` answers what Cloudflare served for a site: successful HTML responses, their visits, daily counts, and up to ten paths and referrers, for up to 31 days. The site's zone is found with the Cloudflare credential, a token with Zone Read and Analytics Read, the first time it is asked. Sampled counts are marked.
+
+## Search Console
+
+With a Google account connected that can read a site's domain property, `sc-domain:<domain>` in Search Console, four tools read Google Search for each measured site. Connecting it approves read-only Search Console access; without it the four are refused.
+
+```sh
+crab call {{service}} search_queries '{"domain":"crabtalk.ai","days":28}'
+```
+
+- `search_queries`: clicks, impressions, click-through rate and average position for each search query, most clicked first. `page` keeps only searches that showed that page.
+- `search_pages`: the same figures for each page. `query` keeps only pages shown for that query.
+- `search_inspect`: whether Google indexed a URL of a measured site and why, its last crawl and the canonical Google chose. Google is asked about a URL at most once an hour, and at most 2,000 times in any 24 hours across a site's URLs, its daily quota per property. Between, the last answer returns with `cached` true, `inspected_at` and `next_update`; a URL never inspected is refused until the quota frees, the time named in the refusal. Answers are kept in the deployment's own database.
+- `search_sitemaps`: the sitemaps submitted for a site, when Google last read each, the URLs each lists and their errors and warnings.
+
+`days` runs 1 to 480 and defaults to 28; `limit` runs 1 to 1,000 and defaults to 100. Search Console data lags two to three days and goes back 16 months.
 
 ## Limits
 
