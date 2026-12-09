@@ -423,4 +423,7 @@ pub struct ServiceAction {
     pub approved_by: Option<String>,
     #[cfg_attr(feature = "utoipa", schema(value_type = Object))]
     pub result: Option<serde_json::Value>,
+    /// Approving it deletes what it names permanently.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub destructive: bool,
 }
