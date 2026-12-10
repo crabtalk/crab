@@ -5,6 +5,7 @@ mod agents;
 mod audit;
 pub mod crawlers;
 mod fetch;
+mod icon;
 pub mod llms;
 pub mod report;
 mod sample;

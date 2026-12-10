@@ -10,7 +10,7 @@ Audit a site by its domain or a URL:
 crab call {{service}} audit '{"site":"example.com"}'
 ```
 
-It answers a `score` out of nine, then each of the nine `checks` with whether it passed, its severity (`keeps_agents_out`, `fix` or `info`) and its issues, each saying what to fix and on which pages. `evidence` holds what the checks read. A check passes when it found no issue.
+It answers a `score` out of nine, then each of the nine `checks` with whether it passed, its severity (`keeps_agents_out`, `fix` or `info`) and its issues, each saying what to fix and on which pages. `evidence` holds what the checks read, and the `icon` the home page declares. A check passes when it found no issue.
 
 Query the audits stored, without reading any site:
 

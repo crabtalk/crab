@@ -215,6 +215,10 @@ pub struct Check {
 /// What the checks read.
 #[derive(Debug, Schema)]
 pub struct Evidence {
+    /// The icon the home page declares, an `apple-touch-icon` first, or
+    /// `/favicon.ico` when it declares none. Not fetched; absent in audits
+    /// stored before aeo recorded it.
+    pub icon: Option<String>,
     /// The status `/robots.txt` answered; absent when nothing answered.
     pub robots: Option<u16>,
     pub crawlers: Vec<Crawler>,
