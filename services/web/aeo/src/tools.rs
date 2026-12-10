@@ -9,7 +9,7 @@ use url::Host;
 const FRESH: u64 = 10 * 60 * 1000;
 const PAGE: u32 = 50;
 const MAX_PAGE: u32 = 200;
-const MAX_DOMAINS: usize = 1_000;
+const MAX_DOMAINS: usize = 5_000;
 
 /// Audit a site for agents
 ///
