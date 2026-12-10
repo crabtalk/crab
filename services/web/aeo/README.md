@@ -48,7 +48,7 @@ The sample pages are the home page and four the sitemaps list, at their start, a
 
 ## What it keeps
 
-The service keeps each domain's latest report, replacing it at each audit. A domain audited in the last ten minutes answers that report, with `cached` true, without reading the site again. Only a public domain name is kept; who asked is not.
+The service keeps each domain's latest report, replacing it at each audit. A domain audited in the last ten minutes answers that report, with `cached` true, without reading the site again. Only a public domain name is kept; who asked is not. On `crabtalk/aeo`, each audited domain's latest report is also served at `https://crabtalk.ai/use-cases/agent-readiness/{domain}` (and its Markdown twin at `.md`).
 
 ## Limits
 

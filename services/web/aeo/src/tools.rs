@@ -16,7 +16,9 @@ const MAX_PAGE: u32 = 200;
 /// Score a site on nine checks of whether AI crawlers and agents can reach
 /// and read it: robots.txt, sitemaps, llms.txt, Link headers, five sample
 /// pages, agent discovery files and an MCP server, each with the issues it
-/// found. A domain audited in the last ten minutes answers that audit.
+/// found. A domain audited in the last ten minutes answers that audit. On
+/// `crabtalk/aeo`, the result is served at
+/// `https://crabtalk.ai/use-cases/agent-readiness/<domain>`.
 #[tool(
     access = "public",
     catalog = "ai-search.readiness",
@@ -70,7 +72,9 @@ pub fn audit(
 ///
 /// A domain's latest audit of any age, without reading the site again; how
 /// many stored audits scored lower; and how many passed each of 0 to 9
-/// checks. None for a domain never audited.
+/// checks. None for a domain never audited. On `crabtalk/aeo`, the same
+/// audit is served at
+/// `https://crabtalk.ai/use-cases/agent-readiness/<domain>`.
 #[tool(
     query,
     access = "anonymous",
