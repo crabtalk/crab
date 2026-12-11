@@ -224,6 +224,16 @@ impl Budget {
         }
     }
 
+    /// Each key held to at most `most`'s.
+    pub fn under(&self, most: &Self) -> Self {
+        Self {
+            cpu: self.cpu.min(most.cpu),
+            read: self.read.min(most.read),
+            written: self.written.min(most.written),
+            memory: self.memory.min(most.memory),
+        }
+    }
+
     pub fn past(&self, most: &Self) -> Option<&'static str> {
         [
             ("cpu", self.cpu, most.cpu),

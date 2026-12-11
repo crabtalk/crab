@@ -94,6 +94,7 @@ impl Service {
         running: Arc<Running>,
     ) -> Result<Self> {
         let table = syscall::table(syscalls)?;
+        let restoring = !matches!(load, Load::Deploy);
         let (compiled, bytes) = match load {
             Load::Restore(bytes) => (None, bytes),
             load => {
@@ -104,6 +105,14 @@ impl Service {
         };
 
         let manifest = Manifest::accepted(image)?;
+        // A restored image compiles on its first call; its imports are checked at load.
+        if let Some(import) = manifest
+            .imports
+            .iter()
+            .find(|import| !table.contains_key(*import))
+        {
+            bail!("service imports {import:?}, which this host does not link");
+        }
         let mut tools = BTreeMap::new();
         let mut skills = 0;
         for payload in Parser::new(0).parse_all(image) {
@@ -144,16 +153,22 @@ impl Service {
             bail!("service exports no tools");
         }
 
-        for (name, tool) in &tools {
-            if let Some(key) = tool.budget.past(&engine.most) {
+        for (name, tool) in &mut tools {
+            let Some(key) = tool.budget.past(&engine.most) else {
+                continue;
+            };
+            if !restoring {
                 return Err(engine::PastMost {
                     tool: name.clone(),
                     key,
                 }
                 .into());
             }
+            tracing::warn!(tool = %name, key, "a restored tool's budget is past this host's most; holding it to the most");
+            tool.budget = tool.budget.under(&engine.most);
         }
-        for tool in &manifest.tools {
+        // Deploys only: a restore runs what was deployed.
+        for tool in manifest.tools.iter().filter(|_| !restoring) {
             if !tools.contains_key(&tool.name) {
                 bail!(
                     "service manifest declares tool {:?}, which it does not export",
