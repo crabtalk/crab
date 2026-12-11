@@ -6,6 +6,7 @@ use crate::{
     agents::{self, CARD, DISCOVERY, INITIALIZE, MAX_FILE, MAX_MCP},
     crawlers::{AGENTS, Robots, Rule},
     fetch::{self, Ask},
+    icon,
     llms::{self, CHECKED_LINKS, LlmsTxt},
     report::{
         AgentLink, Check, CheckName, Code, Crawler, Discovered, Evidence, Issue, Level, Mcp,
@@ -215,6 +216,7 @@ impl Report {
         }
         let mut answers = fetch::all(asks)?.into_iter();
         let links_found = AgentLink::inspect(&home);
+        let icon = icon::icon(&home);
         let home_url = home.url.clone();
         let mut samples = vec![Sample::read(&home_url, Some(home), home_markdown)];
         for url in &others {
@@ -526,6 +528,7 @@ impl Report {
             },
             checks,
             evidence: Evidence {
+                icon: Some(icon.to_string()),
                 robots: robots_status,
                 crawlers,
                 pages: sitemaps.listed.len(),

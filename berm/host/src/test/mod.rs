@@ -377,6 +377,16 @@ impl TestHost {
         self.installed(service, image, None, size, false).await
     }
 
+    /// [`TestHost::deploy`] as a rollback: `image` may be of any ABI version
+    /// a host runs.
+    pub async fn rolled_back(&self, service: &str, image: &[u8]) -> Result<Arc<Service>> {
+        let deploy = Deploy {
+            rollback: true,
+            ..self.held(service, image, DATABASE_SIZE)
+        };
+        Ok(self.host.deploy(service, deploy, None).await?.service)
+    }
+
     /// [`TestHost::deploy`], installed stopped.
     pub async fn pushed(&self, service: &str, image: &[u8]) -> Result<Arc<Service>> {
         self.installed(service, image, None, DATABASE_SIZE, true)
@@ -411,6 +421,7 @@ impl TestHost {
                     vars: Default::default(),
                     text: None,
                     schedules: Default::default(),
+                    rollback: false,
                 },
             ));
         }
@@ -457,6 +468,7 @@ impl TestHost {
                     vars: Default::default(),
                     text: None,
                     schedules: Default::default(),
+                    rollback: false,
                 },
             ));
         }
@@ -490,6 +502,7 @@ impl TestHost {
             vars: BTreeMap::new(),
             text: None,
             schedules: Default::default(),
+            rollback: false,
         }
     }
 

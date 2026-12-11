@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.2.3",
+    "date": "2026-12-11",
+    "summary": "A rollback deploys a kept image of any ABI version the host runs, and a restart restores every recorded service; aeo reads a domain's stored audit without reading the site and records each site's icon; a remix may run your own image under another name, in any account you deploy to.",
+    "new": [
+      "A rollback deploys a kept image of any ABI version from MIN_ABI_VERSION: Manifest records its abi_version, Manifest::retained reads such an image and refuses other versions with E0118, and Deploy::rollback deploys it, as a set deploy does when it puts a member's previous image back",
+      "aeo's report answers a domain's stored audit, of any age, without reading the site: how many stored audits scored below it, how many there are and how many passed each of 0 to 9 checks, with no sign-in",
+      "aeo's audit records the icon a site's home page declares",
+      "A remix may run your own image under another name, in your own account or an org you deploy to; deploying your image under its own name still takes its settings from its code (E0083)"
+    ],
+    "changed": [
+      "A restart restores every recorded service: a tool budget past the host's most is held to it, deploy-only tool rules are not checked again, and an import the host doesn't link fails the load at boot instead of the first call",
+      "Host::reconcile is public and awaited, and Host::boot no longer starts it: a host loads its services before taking routes or calls",
+      "aeo's audits takes any number of domains, bounded by the call's budget",
+      "aeo is listed in the catalog under Search & SEO",
+      "watch reserves 256 MiB of storage instead of 1 GiB"
+    ]
+  },
+  {
     "version": "0.2.2",
     "date": "2026-12-09",
     "summary": "aeo scores a site on nine agent-readiness checks in one call and keeps each domain's latest audit for querying; analytics measures one owner's sites as a remix and takes over Google Search Console; watch denies reads of pages it has not read.",

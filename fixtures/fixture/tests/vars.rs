@@ -85,6 +85,7 @@ async fn a_remix_deploy_replaces_its_vars_whole() -> Result<()> {
         vars,
         text: None,
         schedules: BTreeMap::new(),
+        rollback: false,
     };
 
     let named = BTreeMap::from([("greeting".to_owned(), "hey".to_owned())]);

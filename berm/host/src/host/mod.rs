@@ -268,8 +268,8 @@ impl<E: Env> Host<E> {
         })))
     }
 
-    /// Restore deployment metadata, fire due wakes and write counted uses.
-    /// Rows without a recorded code footprint compile once during restoration.
+    /// Fire due wakes and write counted uses. [`Host::reconcile`] restores
+    /// the deployments first.
     pub fn boot(&self) {
         let flushing = self.clone();
         tokio::spawn(async move {
@@ -294,14 +294,13 @@ impl<E: Env> Host<E> {
                 }
             }
         });
-        let loading = self.clone();
-        tokio::spawn(async move { loading.reconcile().await });
         let waking = self.clone();
         tokio::spawn(async move { waking.wakes().await });
     }
 
-    /// Load every service as `services` names it.
-    pub(crate) async fn reconcile(&self) {
+    /// Load every service as `services` names it. Rows without a recorded code
+    /// footprint compile once.
+    pub async fn reconcile(&self) {
         let rows = match service::all(&self.store).await {
             Ok(rows) => rows,
             Err(e) => {

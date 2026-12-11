@@ -35,7 +35,9 @@ fn site(robots: (u16, &str)) {
             ("content-type", "text/html"),
             ("link", r#"</.well-known/api-catalog>; rel="api-catalog""#),
         ],
-        &format!("<html><body><p>{words}</p><script>app()</script></body></html>"),
+        &format!(
+            r#"<html><head><link rel="icon" href="/favicon.svg" sizes="any"><link rel="apple-touch-icon" href="/touch.png"></head><body><p>{words}</p><script>app()</script></body></html>"#
+        ),
     );
     html("https://example.com/a", &format!("<p>{words}</p>"));
     html("https://example.com/later", &format!("<p>{words}</p>"));
@@ -148,6 +150,10 @@ fn reports_what_keeps_agents_out_first() {
     ));
     let report = Report::audit("example.com", 0).unwrap();
     assert_eq!(report.site, "https://example.com/");
+    assert_eq!(
+        report.evidence.icon.as_deref(),
+        Some("https://example.com/touch.png")
+    );
     assert_eq!(report.evidence.pages, 5);
     assert_eq!(
         codes(&report),
@@ -250,5 +256,30 @@ fn reads_no_sample_page_robots_txt_keeps_crabtalk_aeo_from() {
         !test::fetched()
             .iter()
             .any(|request| request.url == "https://example.com/shell")
+    );
+}
+
+#[test]
+fn names_the_largest_icon_or_favicon_ico() {
+    site((200, "User-agent: *\nAllow: /\n"));
+    let home = |head: &str| {
+        html(
+            "https://example.com/",
+            &format!("<html><head>{head}</head><body><p>Home</p></body></html>"),
+        )
+    };
+    home(
+        r#"<link rel="shortcut icon" href="/32.png" sizes="32x32"><link rel="icon" href="https://cdn.example.net/192.png" sizes="192x192"><link rel="mask-icon" href="/mask.svg">"#,
+    );
+    let report = Report::audit("example.com", 0).unwrap();
+    assert_eq!(
+        report.evidence.icon.as_deref(),
+        Some("https://cdn.example.net/192.png")
+    );
+    home("");
+    let report = Report::audit("example.com", 0).unwrap();
+    assert_eq!(
+        report.evidence.icon.as_deref(),
+        Some("https://example.com/favicon.ico")
     );
 }

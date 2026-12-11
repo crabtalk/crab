@@ -1,5 +1,5 @@
 //! The audit on a test host: answering a domain's recent audit from storage,
-//! and querying the stored audits.
+//! reading one stored audit, and querying the stored audits.
 
 use anyhow::{Result, bail};
 use berm::{Caller, Client};
@@ -172,5 +172,43 @@ async fn audits_rank_count_and_filter_the_stored_audits_a_page_at_a_time() -> Re
         [("b.example".into(), 1), ("a.example".into(), 2)]
     );
     assert_eq!(failed(&failing, "discovery_files"), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stored_audit_is_read_without_reading_the_site_and_placed_among_the_rest() -> Result<()> {
+    let host = host().await?;
+    site(&host, "a.example", false, false);
+    site(&host, "b.example", true, false);
+    site(&host, "c.example", true, true);
+    for domain in ["a.example", "b.example", "c.example"] {
+        call(&host, "audit", json!({"site": domain})).await?;
+    }
+    let reads = home_reads(&host, "b.example");
+
+    let stored = call(
+        &host,
+        "report",
+        json!({"site": "https://www.b.example/docs"}),
+    )
+    .await?;
+    assert_eq!(stored["report"]["domain"], "b.example");
+    assert_eq!(stored["below"], 1);
+    assert_eq!(stored["of"], 3);
+    let scores: Vec<u64> = stored["scores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_u64().unwrap())
+        .collect();
+    assert_eq!(scores.len(), 10);
+    assert_eq!(scores.iter().sum::<u64>(), 3);
+    assert_eq!(home_reads(&host, "b.example"), reads);
+
+    assert!(
+        call(&host, "report", json!({"site": "z.example"}))
+            .await?
+            .is_null()
+    );
     Ok(())
 }

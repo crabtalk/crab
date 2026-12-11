@@ -1,25 +1,27 @@
 use crate::{
     audit,
-    report::{Audits, CheckName, Failed, Listed, Report},
+    report::{Audits, CheckName, Failed, Listed, Report, Stored},
 };
 use berm_lang::{Result, rows, serde_json, tool};
+use std::collections::BTreeSet;
 use url::Host;
 
 /// How long a domain's audit answers before the site is read again.
 const FRESH: u64 = 10 * 60 * 1000;
 const PAGE: u32 = 50;
 const MAX_PAGE: u32 = 200;
-const MAX_DOMAINS: usize = 1_000;
 
 /// Audit a site for agents
 ///
 /// Score a site on nine checks of whether AI crawlers and agents can reach
 /// and read it: robots.txt, sitemaps, llms.txt, Link headers, five sample
 /// pages, agent discovery files and an MCP server, each with the issues it
-/// found. A domain audited in the last ten minutes answers that audit.
+/// found. A domain audited in the last ten minutes answers that audit. On
+/// `crabtalk/aeo`, the result is served at
+/// `https://crabtalk.ai/use-cases/agent-readiness/<domain>`.
 #[tool(
     access = "public",
-    catalog = "web.seo",
+    catalog = "ai-search.readiness",
     prompt = "score stripe.com for AI crawlers and agents",
     prompt = "audit example.com for answer engines and tell me what to fix first",
     budget(cpu = 30000000, read = 10, written = 10, memory = 128)
@@ -66,6 +68,49 @@ pub fn audit(
     Ok(report)
 }
 
+/// Read a site's stored audit
+///
+/// A domain's latest audit of any age, without reading the site again; how
+/// many stored audits scored lower; and how many passed each of 0 to 9
+/// checks. None for a domain never audited. On `crabtalk/aeo`, the same
+/// audit is served at
+/// `https://crabtalk.ai/use-cases/agent-readiness/<domain>`.
+#[tool(
+    query,
+    access = "anonymous",
+    catalog = "ai-search.readiness",
+    prompt = "show the last agent readiness audit of example.com",
+    budget(cpu = 200000, read = 200000, memory = 32)
+)]
+pub fn report(
+    /// The site's domain, such as `example.com`, or an HTTP or HTTPS URL.
+    site: String,
+) -> Result<Option<Stored>> {
+    let domain = audit::domain(&audit::home(&site)?);
+    let Some((report,)) =
+        rows::<(String,)>("SELECT report FROM audits WHERE domain = ?1", &(&domain,))?.pop()
+    else {
+        return Ok(None);
+    };
+    let report: Report = serde_json::from_str(&report)?;
+    let mut scores = vec![0u32; CheckName::ALL.len() + 1];
+    for (score, count) in rows::<(usize, u32)>(
+        "SELECT score, count(*) FROM audits GROUP BY score",
+        &[(); 0],
+    )? {
+        if let Some(slot) = scores.get_mut(score) {
+            *slot = count;
+        }
+    }
+    let below = scores[..usize::from(report.score.passed)].iter().sum();
+    Ok(Some(Stored {
+        of: scores.iter().sum(),
+        below,
+        scores,
+        report,
+    }))
+}
+
 /// Query the stored audits
 ///
 /// The latest audit of each domain audited, highest score first, with how
@@ -74,13 +119,13 @@ pub fn audit(
 #[tool(
     query,
     access = "public",
-    catalog = "web.seo",
+    catalog = "ai-search.readiness",
     prompt = "how many of these companies' sites have no llms.txt",
     prompt = "which sites score best for AI agents",
     budget(cpu = 200000, read = 200000, memory = 32)
 )]
 pub fn audits(
-    /// Domains or URLs to keep, up to 1,000.
+    /// Domains or URLs to keep.
     domains: Option<Vec<String>>,
     /// Keep only the audits that failed this check.
     failing: Option<CheckName>,
@@ -89,22 +134,14 @@ pub fn audits(
     /// Audits a page, 1 to 200. Defaults to 50.
     limit: Option<u32>,
 ) -> Result<Audits> {
-    let wanted = match domains {
-        Some(domains) if domains.len() > MAX_DOMAINS => {
-            return Err(format!("Pass at most {MAX_DOMAINS} domains").into());
-        }
-        Some(domains) => {
-            let mut wanted = Vec::new();
-            for given in &domains {
-                let domain = audit::domain(&audit::home(given)?);
-                if !wanted.contains(&domain) {
-                    wanted.push(domain);
-                }
-            }
-            Some(wanted)
-        }
-        None => None,
-    };
+    let wanted = domains
+        .map(|domains| {
+            domains
+                .iter()
+                .map(|given| Ok(audit::domain(&audit::home(given)?)))
+                .collect::<Result<BTreeSet<String>>>()
+        })
+        .transpose()?;
     let list = wanted.as_ref().map(serde_json::to_string).transpose()?;
     let bit = failing.map(|check| check as u32);
     let limit = limit.unwrap_or(PAGE).clamp(1, MAX_PAGE);
@@ -153,7 +190,7 @@ pub fn audits(
 
     let missing = match &wanted {
         Some(wanted) => {
-            let stored: Vec<String> = rows::<(String,)>(
+            let stored: BTreeSet<String> = rows::<(String,)>(
                 "SELECT domain FROM audits WHERE domain IN (SELECT value FROM json_each(?1))",
                 &(&list,),
             )?
@@ -162,7 +199,7 @@ pub fn audits(
             .collect();
             wanted
                 .iter()
-                .filter(|domain| !stored.contains(domain))
+                .filter(|domain| !stored.contains(*domain))
                 .cloned()
                 .collect()
         }

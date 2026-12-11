@@ -10,7 +10,7 @@ Audit a site by its domain or a URL:
 crab call {{service}} audit '{"site":"example.com"}'
 ```
 
-It answers a `score` out of nine, then each of the nine `checks` with whether it passed, its severity (`keeps_agents_out`, `fix` or `info`) and its issues, each saying what to fix and on which pages. `evidence` holds what the checks read. A check passes when it found no issue.
+It answers a `score` out of nine, then each of the nine `checks` with whether it passed, its severity (`keeps_agents_out`, `fix` or `info`) and its issues, each saying what to fix and on which pages. `evidence` holds what the checks read, and the `icon` the home page declares. A check passes when it found no issue.
 
 Query the audits stored, without reading any site:
 
@@ -20,7 +20,15 @@ crab call {{service}} audits '{"domains":["stripe.com","vercel.com","figma.com"]
 
 It answers how many audits matched, their average score and how many failed each check, then the audits, highest score first, a page at a time. `domains` keeps a list of domains, such as a list of companies, and names those not yet audited; `failing` keeps the audits that failed one check.
 
-Agents call both through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
+Read one domain's stored audit, of any age, without reading the site:
+
+```sh
+crab call {{service}} report '{"site":"example.com"}'
+```
+
+It answers the stored `report`, how many stored audits scored `below` it and how many there are (`of`), and `scores`, how many passed each of 0 to 9 checks; null for a domain never audited. It needs no sign-in.
+
+Agents call all three through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
 
 ## The nine checks
 
@@ -40,13 +48,13 @@ The sample pages are the home page and four the sitemaps list, at their start, a
 
 ## What it keeps
 
-The service keeps each domain's latest report, replacing it at each audit. A domain audited in the last ten minutes answers that report, with `cached` true, without reading the site again. Only a public domain name is kept; who asked is not.
+The service keeps each domain's latest report, replacing it at each audit. A domain audited in the last ten minutes answers that report, with `cached` true, without reading the site again. Only a public domain name is kept; who asked is not. On `crabtalk/aeo`, each audited domain's latest report is also served at `https://crabtalk.ai/use-cases/agent-readiness/{domain}` (and its Markdown twin at `.md`).
 
 ## Limits
 
 - Requests carry `User-Agent: CrabTalk-AEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`, and a site may answer it differently from the crawlers it names. No JavaScript runs.
 - A request waits eight seconds and follows up to three redirects; sample pages answer as they are. A `robots.txt`, sitemap or sample page that doesn't answer in time raises no issue; a home page that doesn't answer fails the audit, with the reason.
 - Up to eight sitemaps are read, each up to 8 MiB, and up to 50,000 of the site's pages from them. A page is read up to 4 MiB and parsed up to 512 KiB without its scripts, styles and SVG.
-- `audits` takes up to 1,000 domains and answers 50 audits a page, up to 200 with `limit`; pass a page's `next` as `after`.
+- `audits` answers 50 audits a page, up to 200 with `limit`; pass a page's `next` as `after`.
 
 [Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md)

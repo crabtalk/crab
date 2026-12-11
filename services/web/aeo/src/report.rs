@@ -183,6 +183,18 @@ pub struct Audits {
     pub next: Option<String>,
 }
 
+/// A domain's stored audit, placed among every stored audit.
+#[derive(Debug, Schema)]
+pub struct Stored {
+    pub report: Report,
+    /// Stored audits that scored lower.
+    pub below: u32,
+    /// Every stored audit.
+    pub of: u32,
+    /// How many stored audits passed each of 0 to 9 checks.
+    pub scores: Vec<u32>,
+}
+
 /// Checks passed: a check passes when it found no issue.
 #[derive(Debug, Schema)]
 pub struct Score {
@@ -203,6 +215,10 @@ pub struct Check {
 /// What the checks read.
 #[derive(Debug, Schema)]
 pub struct Evidence {
+    /// The icon the home page declares, an `apple-touch-icon` first, or
+    /// `/favicon.ico` when it declares none. Not fetched; absent in audits
+    /// stored before aeo recorded it.
+    pub icon: Option<String>,
     /// The status `/robots.txt` answered; absent when nothing answered.
     pub robots: Option<u16>,
     pub crawlers: Vec<Crawler>,
