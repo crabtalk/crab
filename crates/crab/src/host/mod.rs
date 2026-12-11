@@ -89,6 +89,7 @@ impl Node {
         )
         .await
         .context("failed to open the host")?;
+        host.reconcile().await;
         host.boot();
         Ok(Arc::new(Self {
             host,
