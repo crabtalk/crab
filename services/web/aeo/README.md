@@ -55,6 +55,6 @@ The service keeps each domain's latest report, replacing it at each audit. A dom
 - Requests carry `User-Agent: CrabTalk-AEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`, and a site may answer it differently from the crawlers it names. No JavaScript runs.
 - A request waits eight seconds and follows up to three redirects; sample pages answer as they are. A `robots.txt`, sitemap or sample page that doesn't answer in time raises no issue; a home page that doesn't answer fails the audit, with the reason.
 - Up to eight sitemaps are read, each up to 8 MiB, and up to 50,000 of the site's pages from them. A page is read up to 4 MiB and parsed up to 512 KiB without its scripts, styles and SVG.
-- `audits` takes up to 1,000 domains and answers 50 audits a page, up to 200 with `limit`; pass a page's `next` as `after`.
+- `audits` answers 50 audits a page, up to 200 with `limit`; pass a page's `next` as `after`.
 
 [Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md)
