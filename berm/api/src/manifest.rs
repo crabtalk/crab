@@ -11,8 +11,8 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use berm_abi::{
-    self as abi, ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION,
-    secrets::Id,
+    self as abi, ABI_SECTION, ABI_VERSION, KITS_SECTION, MIN_ABI_VERSION, SERVICE_SECTION,
+    SKILLS_SECTION, secrets::Id,
 };
 use regex::Regex;
 use serde::{
@@ -43,6 +43,9 @@ pub struct Manifest {
     /// The host calls its image imports, sorted.
     #[serde(default)]
     pub imports: Vec<String>,
+    /// The ABI version its records name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abi_version: Option<u32>,
     /// The package's `description`, `homepage` and `repository` from its
     /// `Cargo.toml`.
     #[serde(default)]
@@ -620,6 +623,17 @@ impl Manifest {
         Self::read(image, false)
     }
 
+    /// An image a host deployed before, read to deploy again: as
+    /// [`Manifest::accepted`] reads it, refused unless its ABI version is one
+    /// from [`MIN_ABI_VERSION`] to [`ABI_VERSION`].
+    pub fn retained(image: &[u8]) -> Result<Self> {
+        let manifest = Self::accepted(image)?;
+        match manifest.abi_version {
+            Some(version) if (MIN_ABI_VERSION..=ABI_VERSION).contains(&version) => Ok(manifest),
+            version => Err(UnspokenAbi(version).into()),
+        }
+    }
+
     /// `image`'s manifest, with every check a deploy makes when `deploying`.
     fn read(image: &[u8], deploying: bool) -> Result<Self> {
         let image = Image(image);
@@ -628,9 +642,11 @@ impl Manifest {
             str::from_utf8(abi).with_context(|| format!("service's {ABI_SECTION} is not UTF-8"))?;
         let mut tools = Vec::new();
         let mut events = Vec::new();
+        let mut abi_version = None;
         for record in serde_json::Deserializer::from_str(abi).into_iter::<serde_json::Value>() {
             let record =
                 record.with_context(|| format!("service's {ABI_SECTION} is not valid JSON"))?;
+            abi_version = abi_version.or_else(|| version_of(&record));
             let kind = |key: &str| record.get(key).is_some();
             if deploying && (kind("tool") || kind("abi_version")) {
                 versioned(&record)?;
@@ -760,6 +776,7 @@ impl Manifest {
             version,
             lang,
             imports: image.imports()?,
+            abi_version,
             description,
             homepage,
             repository,
@@ -801,14 +818,18 @@ impl FromStr for Manifest {
 /// Refuse a record whose `abi_version` isn't [`ABI_VERSION`], or that carries
 /// none.
 fn versioned(record: &serde_json::Value) -> Result<()> {
-    let version = record
+    match version_of(record) {
+        Some(ABI_VERSION) => Ok(()),
+        version => Err(UnspokenAbi(version).into()),
+    }
+}
+
+/// The `abi_version` a record names.
+fn version_of(record: &serde_json::Value) -> Option<u32> {
+    record
         .get("abi_version")
         .and_then(serde_json::Value::as_u64)
-        .and_then(|version| u32::try_from(version).ok());
-    match version {
-        Some(ABI_VERSION) => Ok(()),
-        _ => Err(UnspokenAbi(version).into()),
-    }
+        .and_then(|version| u32::try_from(version).ok())
 }
 
 /// An image refused at deploy for an ABI version other than [`ABI_VERSION`],

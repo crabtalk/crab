@@ -352,6 +352,7 @@ impl Report {
                     vars: Default::default(),
                     text: None,
                     schedules: Default::default(),
+                    rollback: false,
                 },
                 None,
             )

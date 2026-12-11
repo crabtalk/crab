@@ -74,8 +74,9 @@ impl<E: Env> Host<E> {
             vars,
             text,
             schedules,
+            rollback,
         } = deploy;
-        let (image, mut manifest) = self.image(&reference, &digest, size).await?;
+        let (image, mut manifest) = self.image(&reference, &digest, size, rollback).await?;
         if let Some(text) = &text {
             text.apply(&mut manifest)
                 .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {e}")))?;
@@ -294,7 +295,12 @@ impl<E: Env> Host<E> {
         seeded: bool,
     ) -> Result<Checked, Denied> {
         let (_, manifest) = self
-            .image(&deploy.reference, &deploy.digest, deploy.size)
+            .image(
+                &deploy.reference,
+                &deploy.digest,
+                deploy.size,
+                deploy.rollback,
+            )
             .await?;
         if deploy.check_secrets {
             let unset = self.unset(service, &manifest.deps).await?;
@@ -372,19 +378,25 @@ impl<E: Env> Host<E> {
 
     /// The image `digest` names and its manifest, refused when `size` is
     /// outside [`MIN_DATABASE_SIZE`]..=[`MAX_DATABASE_SIZE`], the image is not
-    /// a service or it needs a syscall this host does not serve.
+    /// a service or it needs a syscall this host does not serve. A `rollback`
+    /// reads it as [`Manifest::retained`].
     async fn image(
         &self,
         reference: &str,
         digest: &str,
         size: u64,
+        rollback: bool,
     ) -> Result<(Vec<u8>, Manifest), Denied> {
         let image = self
             .images
             .pull(reference, digest)
             .await
             .map_err(|e| deny(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
-        let manifest = Manifest::try_from(image.as_slice()).map_err(Denied::manifest)?;
+        let manifest = match rollback {
+            true => Manifest::retained(image.as_slice()),
+            false => Manifest::try_from(image.as_slice()),
+        }
+        .map_err(Denied::manifest)?;
         if !manifest.accepts_database_size(size) {
             return Err(deny(
                 StatusCode::UNPROCESSABLE_ENTITY,

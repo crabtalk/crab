@@ -304,6 +304,7 @@ impl Service {
             name: _,
             lang: _,
             imports: _,
+            abi_version: _,
             buffer: _,
             database: _,
             caller_storage: _,

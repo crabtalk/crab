@@ -164,6 +164,11 @@ pub struct Deploy {
     /// its image's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedules: BTreeMap<String, String>,
+    /// A retained image deployed again: its ABI version may be any from
+    /// [`MIN_ABI_VERSION`](berm_abi::MIN_ABI_VERSION) to
+    /// [`ABI_VERSION`](berm_abi::ABI_VERSION).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rollback: bool,
 }
 
 /// The days back a deploy's breaks check counts what callers used.

@@ -32,6 +32,7 @@ fn remix(image: &[u8], text: Option<Text>, schedules: &[(&str, &str)]) -> Deploy
             .iter()
             .map(|(tool, cron)| (tool.to_string(), cron.to_string()))
             .collect(),
+        rollback: false,
     }
 }
 

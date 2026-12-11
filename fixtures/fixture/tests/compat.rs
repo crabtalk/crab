@@ -1,6 +1,6 @@
 //! A saved pair of images of every ABI version a host runs, from
-//! `MIN_ABI_VERSION` to `ABI_VERSION`: each keeps loading and running, and
-//! only the current version is deployed.
+//! `MIN_ABI_VERSION` to `ABI_VERSION`: each keeps loading and running, only
+//! the current version is deployed, and a rollback deploys any of them.
 
 use anyhow::{Context, Result};
 use berm_abi::{ABI_VERSION, MIN_ABI_VERSION};
@@ -20,8 +20,8 @@ fn every_saved_pair_is_of_a_version_a_host_runs() {
 }
 
 #[tokio::test]
-async fn every_abi_version_keeps_loading_and_running_and_only_the_current_is_deployed() -> Result<()>
-{
+async fn every_abi_version_keeps_running_and_only_the_current_deploys_but_any_rolls_back()
+-> Result<()> {
     for version in MIN_ABI_VERSION..=ABI_VERSION {
         let pair = COMPAT
             .iter()
@@ -41,9 +41,16 @@ async fn every_abi_version_keeps_loading_and_running_and_only_the_current_is_dep
                     "{service} of ABI version {version}: {refused:#}"
                 );
             }
+            let manifest = Manifest::retained(&image)
+                .with_context(|| format!("{service} of ABI version {version} as a rollback"))?;
+            assert_eq!(manifest.abi_version, Some(version), "{service}");
+            TestHost::open(0)
+                .await?
+                .rolled_back(service, &image)
+                .await
+                .with_context(|| format!("{service} of ABI version {version} rolled back"))?;
             let host = TestHost::open(0).await?;
             host.restored(service, &image).await?;
-            let manifest = Manifest::accepted(&image)?;
             let loaded = host
                 .host
                 .get(service)
