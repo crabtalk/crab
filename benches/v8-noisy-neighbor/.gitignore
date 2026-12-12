@@ -1,0 +1,6 @@
+results/
+*/target/
+*/Cargo.lock
+guest.wasm
+handlers/workerd/workerd-*.capnp
+handlers/workerd/workerd-*.router.mjs

@@ -1,0 +1,5 @@
+[http]
+fetch = ["127.0.0.1"]
+
+[image]
+name = "bench/noisy"

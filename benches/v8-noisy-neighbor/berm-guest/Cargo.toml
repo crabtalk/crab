@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "bench-noisy-guest"
+version = "0.1.0"
+edition = "2024"
+description = "Healthy + runaway guest tools for berm vs V8 noisy-neighbor OOM benchmark"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+berm-lang = { path = "../../../berm/lang" }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
