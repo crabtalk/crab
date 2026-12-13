@@ -1,0 +1,5 @@
+results/
+*/target/
+*/Cargo.lock
+aeo.wasm
+handlers/workerd/workerd-*.capnp
