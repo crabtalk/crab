@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "berm-cold-server"
+version = "0.1.0"
+edition = "2024"
+description = "HTTP host runner for berm vs V8 cold-start and long-tail benchmark"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+berm = { path = "../../../berm/berm" }
+berm-build = { path = "../../../berm/build" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
