@@ -1,7 +1,0 @@
-.git
-target
-**/target
-benches/v8-memory/results
-benches/v8-memory/handlers/workerd/workerd-*.capnp
-benches/v8-memory/handlers/workerd/workerd-*.router.mjs
-node_modules
