@@ -22,7 +22,7 @@ crab call {{service}} read '{"page":"/docs/guides/domains","section":"limits"}'
 crab call {{service}} grep '{"text":"crab domain add"}'
 ```
 
-All three read only and are free. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, with no sign-in since all three take anonymous calls (see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp)), or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
+All four (`search`, `read`, `grep`, and `status`) are read-only and free. `status` reports the configured docs URL, indexed page and section counts, failed fetches, last crawl timestamp, and indexed pages. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, with no sign-in since all four take anonymous calls (see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp)), or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
 
 ## Crawling
 
@@ -33,7 +33,7 @@ The service crawls its site once a day, at midnight UTC: it reads its `robots.tx
 ## Limits
 
 - Requests carry `User-Agent: CrabTalk-Docs/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`. Pages come from the site's sitemaps, as its `robots.txt` allows them to `CrabTalk-Docs`. Pages no sitemap lists are not read, and a page dropped from the sitemaps is no longer answered.
-- Docs reads static pages and runs no JavaScript. A page is asked for Markdown first, with `Accept: text/markdown`, and Markdown it answers is kept as the site serves it: one request a page. A page answered with HTML costs a second request, for its Markdown copy at its URL with `.md` appended.
+- Docs reads static pages and runs no JavaScript. A page is asked for Markdown first, with `Accept: text/markdown`, and Markdown it answers is kept as the site serves it: one request a page. A page answered with HTML costs a second request for its Markdown copy (at `<url>.md`, or `index.html.md` / `<trimmed>.md` for trailing-slash URLs). Sitemap `.md` duplicates under the docs prefix are skipped unless explicitly named in `pages`.
 - A page with no Markdown is read from the HTML its server sends, up to 512 KiB: its main region, else its article, else its body, becomes Markdown, and navigation, footers and forms are left out. A page that renders its text in the browser, as a single-page app does, is kept without text. Serve Markdown copies, or render the docs on the server.
 - A crawl fetches a page again when its sitemap `lastmod` changes. A page with no `lastmod` is asked again each crawl with `If-None-Match` and `If-Modified-Since`, and one that answers unchanged is kept as it is.
 - A run takes up to 20 pages answered as Markdown, or one read from HTML, so a site served only as HTML takes about a run a page.

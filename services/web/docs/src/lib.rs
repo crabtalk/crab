@@ -6,7 +6,7 @@
 use berm_lang::{CallError, Result, tool};
 use crawl::{Body, Crawler, Schedule};
 use std::sync::OnceLock;
-use store::{Document, Hit, Line};
+use store::{Document, Hit, Line, Status};
 use url::Url;
 use webpage::{markdown, page::Page, reading::Reading};
 
@@ -90,7 +90,10 @@ impl Crawler for Docs {
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         let path = url.path();
-        (path.starts_with(prefix()) || pages().iter().any(|page| page == path)).then_some(DOC)
+        if pages().iter().any(|page| page == path) {
+            return Some(DOC);
+        }
+        (path.starts_with(prefix()) && !path.ends_with(".md")).then_some(DOC)
     }
 
     fn read(_domain: &str, url: &str, _kind: &str, body: &Body) -> Result<usize, CallError> {
@@ -225,4 +228,19 @@ pub fn grep(
     text: String,
 ) -> Result<Vec<Line>> {
     Ok(store::grep(&text)?)
+}
+
+/// Docs index status
+///
+/// Answer the configured docs URL, page and section counts, last crawl time,
+/// failed fetch count, and the list of indexed pages.
+#[tool(
+    query,
+    access = "anonymous",
+    catalog = "web.docs",
+    prompt = "How many docs pages are indexed and when were they last crawled?",
+    budget(cpu = 50000, read = 20000, written = 1, memory = 16)
+)]
+pub fn status() -> Result<Status> {
+    Ok(store::status(String::from(site()?))?)
 }
