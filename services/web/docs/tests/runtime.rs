@@ -327,3 +327,77 @@ async fn one_crawl_reads_every_page_a_run_after_another() -> Result<()> {
     assert_eq!(checked, urls.len());
     Ok(())
 }
+
+#[tokio::test]
+async fn status_reports_counts_and_indexed_pages() -> Result<()> {
+    let host = crawled().await?;
+    let status = host.call_json(SERVICE, "status", json!({})).await?;
+    assert_eq!(status["site"], "https://docs.example.com/docs/");
+    assert_eq!(status["listed"], 4);
+    assert_eq!(status["pages"], 4);
+    assert_eq!(status["failed"], 0);
+    assert_eq!(status["crawled_at"], NOW);
+    assert!(status["sections"].as_u64().unwrap() >= 4);
+    assert!(status["bytes"].as_u64().unwrap() > 0);
+    let items = status["items"].as_array().unwrap();
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[0]["url"], "https://docs.example.com/docs/budgets");
+    Ok(())
+}
+
+#[tokio::test]
+async fn skips_md_sitemap_duplicates_and_reads_trailing_slash_md_copy() -> Result<()> {
+    let host = TestHost::open(NOW).await?;
+    host.deploy_with_vars(
+        SERVICE,
+        &fixture::image("crab-docs")?,
+        &[
+            ("site", "https://docs.example.com/docs/"),
+            ("pages", "/pricing.md\n"),
+        ],
+    )
+    .await?;
+    let sitemap = r#"<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://docs.example.com/docs/runners/</loc></url>
+      <url><loc>https://docs.example.com/docs/runners.md</loc></url>
+      <url><loc>https://docs.example.com/pricing.md</loc></url>
+    </urlset>"#;
+    host.arrange("GET", "https://docs.example.com/robots.txt", 404, "");
+    host.arrange("GET", "https://docs.example.com/sitemap.xml", 200, sitemap);
+    host.arrange(
+        "GET",
+        "https://docs.example.com/docs/runners/",
+        200,
+        "<html><head><title>Runners</title></head><body><main><h1>Runners</h1><p>HTML copy</p></main></body></html>",
+    );
+    host.arrange(
+        "GET",
+        "https://docs.example.com/docs/runners/index.html.md",
+        404,
+        "",
+    );
+    host.fetch.respond(
+        "GET",
+        "https://docs.example.com/docs/runners.md",
+        markdown("# Runners\n\nUse `jog-max-4vcpu` for CPU-bound jobs.\n"),
+        Duration::ZERO,
+    );
+    host.fetch.respond(
+        "GET",
+        "https://docs.example.com/pricing.md",
+        markdown("# Pricing\n\nBilled by the second.\n"),
+        Duration::ZERO,
+    );
+
+    crawl(&host).await?;
+    let status = host.call_json(SERVICE, "status", json!({})).await?;
+    assert_eq!(status["listed"], 2);
+    assert_eq!(status["pages"], 2);
+    let hits = host
+        .call_json(SERVICE, "grep", json!({"text": "jog-max-4vcpu"}))
+        .await?;
+    let hits = hits.as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["url"], "https://docs.example.com/docs/runners/");
+    Ok(())
+}

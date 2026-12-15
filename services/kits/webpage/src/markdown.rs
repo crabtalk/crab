@@ -52,20 +52,33 @@ pub fn negotiated(response: &Response) -> bool {
 }
 
 /// `url`'s Markdown copy at its `.md` URL, fetched as `agent`; `None` when the
-/// site serves none there. The request waits `timeout` milliseconds at most
-/// and reads `limit` bytes at most.
+/// site serves none there. For a trailing-slash URL such as `/docs/runners/`,
+/// checks `/docs/runners/index.html.md` first and falls back to `/docs/runners.md`.
+/// The request waits `timeout` milliseconds at most and reads `limit` bytes at most.
 pub fn copy(url: &Url, agent: &str, timeout: u64, limit: usize) -> Result<Option<String>> {
-    let suffix = copy_url(url);
-    let response = http::fetch_all(&[http::Request {
-        method: "GET",
-        url: suffix.as_str(),
-        headers: &[("User-Agent", agent)],
-        body: &[],
-        timeout: Some(timeout),
-        limit: Some(limit),
-    }])?
-    .pop()
-    .and_then(Result::ok)
-    .filter(has_copy);
+    let mut urls = vec![copy_url(url)];
+    let trimmed = url.path().trim_end_matches('/');
+    if url.path().ends_with('/') && !trimmed.is_empty() {
+        let mut flat = url.clone();
+        flat.set_query(None);
+        flat.set_path(&format!("{trimmed}.md"));
+        urls.push(flat);
+    }
+    let headers = [("User-Agent", agent)];
+    let requests: Vec<_> = urls
+        .iter()
+        .map(|candidate| http::Request {
+            method: "GET",
+            url: candidate.as_str(),
+            headers: &headers,
+            body: &[],
+            timeout: Some(timeout),
+            limit: Some(limit),
+        })
+        .collect();
+    let response = http::fetch_all(&requests)?
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(has_copy);
     Ok(response.and_then(|response| String::from_utf8(response.body).ok()))
 }

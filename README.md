@@ -4,7 +4,6 @@
 [![Crates.io](https://img.shields.io/crates/v/crab-agent.svg)](https://crates.io/crates/crab-agent)
 [![Docs](https://img.shields.io/badge/docs-crabtalk.ai-blue)](https://crabtalk.ai/docs)
 [![Discord](https://img.shields.io/badge/Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/yGZDYnwbx6)
-[![WeChat](https://img.shields.io/badge/WeChat-07C160?logo=wechat&logoColor=white)](https://cdn.crabtalk.ai/crabtalk/wechat.jpg)
 
 Crab is the open-source CLI and runtime of [CrabTalk](https://crabtalk.ai). A service is a Rust crate whose `#[tool]` functions are its tools, compiled to WebAssembly with its own SQLite storage. Crab builds services, runs them on your machine with no account, and deploys them to CrabTalk Cloud, where each one is a remote MCP server at `https://{owner}.crabtalk.app/{name}`.
 

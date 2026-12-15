@@ -49,6 +49,38 @@ pub struct Document {
     pub markdown: String,
 }
 
+/// One indexed page, for the status summary.
+#[derive(Schema)]
+pub struct IndexedPage {
+    pub url: String,
+    pub title: String,
+    pub sections: u64,
+    pub bytes: u64,
+    /// When the page was last read, in Unix milliseconds.
+    pub read: u64,
+}
+
+/// Index status of the docs service.
+#[derive(Schema)]
+pub struct Status {
+    /// Configured docs root URL.
+    pub site: String,
+    /// URLs the site's sitemaps currently list under `site` or `pages`.
+    pub listed: u64,
+    /// Pages indexed and searchable.
+    pub pages: u64,
+    /// Sections across indexed pages.
+    pub sections: u64,
+    /// Total Markdown bytes stored across indexed pages.
+    pub bytes: u64,
+    /// Listed pages whose last fetch failed.
+    pub failed: u64,
+    /// Most recent page read timestamp in Unix milliseconds; 0 before first crawl.
+    pub crawled_at: u64,
+    /// Indexed pages, ordered by URL.
+    pub items: Vec<IndexedPage>,
+}
+
 fn exec(statement: &str, params: &impl Serialize) -> Result<(), CallError> {
     let params = serde_json::to_string(params)
         .map_err(|error| CallError::Failed(format!("encoding SQL parameters: {error}")))?;
@@ -178,4 +210,50 @@ pub fn pages() -> Result<String, CallError> {
         .iter()
         .map(|(url, title)| format!("- [{title}]({url})\n"))
         .collect())
+}
+
+/// Current index status and the list of indexed pages.
+pub fn status(site: String) -> Result<Status, CallError> {
+    let (listed,) = rows::<(u64,)>("SELECT count(*) FROM crawl_urls", &[(); 0])?
+        .pop()
+        .unwrap_or((0,));
+    let (failed,) = rows::<(u64,)>(
+        "SELECT count(*) FROM crawl_pages
+          WHERE url IN (SELECT url FROM crawl_urls) AND (status < 200 OR status >= 300)",
+        &[(); 0],
+    )?
+    .pop()
+    .unwrap_or((0,));
+    let items: Vec<IndexedPage> = rows::<(String, String, u64, u64, u64)>(
+        "SELECT p.url, p.title, count(s.id), length(CAST(p.markdown AS BLOB)), p.read
+           FROM docs_pages p
+           LEFT JOIN docs_sections s ON s.url = p.url
+          WHERE p.url IN (SELECT url FROM crawl_urls)
+          GROUP BY p.url
+          ORDER BY p.url",
+        &[(); 0],
+    )?
+    .into_iter()
+    .map(|(url, title, sections, bytes, read)| IndexedPage {
+        url,
+        title,
+        sections,
+        bytes,
+        read,
+    })
+    .collect();
+    let pages = items.len() as u64;
+    let sections = items.iter().map(|p| p.sections).sum();
+    let bytes = items.iter().map(|p| p.bytes).sum();
+    let crawled_at = items.iter().map(|p| p.read).max().unwrap_or(0);
+    Ok(Status {
+        site,
+        listed,
+        pages,
+        sections,
+        bytes,
+        failed,
+        crawled_at,
+        items,
+    })
 }
