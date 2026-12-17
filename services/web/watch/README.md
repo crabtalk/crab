@@ -25,6 +25,7 @@ crab call {{service}} changes '{}'
 - An HTML page's head is compared too, as a section with the anchor `head`: its `<title>`, meta description, the canonical that applies to it, its robots meta tags and its JSON-LD `@type`s, one `name: value` line each. Watch `…#head` to follow only those.
 - A plain-text file, such as `/robots.txt` or `/llms.txt`, is watched like a page: its lines are compared, and `#` headings in it cut sections as in Markdown.
 - A sitemap, such as `/sitemap.xml`, is watched as its sorted page URLs, one a line: a page the site adds is an added line, one it drops a removed line. A sitemap index answers its child sitemaps the same way; watch a child for its pages. A sitemap is read up to 4 MiB, a read that isn't a complete sitemap writes no version, and gzipped sitemaps are not read.
+- An X profile, such as `https://x.com/github` or its `twitter.com` address, is watched as its counts and bio: one line each for followers, following and posts, then the bio, so a change in followers is a removed and an added line. x.com answers no crawler, so a profile is read through FxEmbed's public API at `api.fxtwitter.com`; a handle with no account shows as `error`, `no such account`.
 - A section watched by its fragment reports only that section. Its anchor is the heading's own link fragment, else the heading lowercased with spaces as `-` and other punctuation dropped.
 
 ## Limits

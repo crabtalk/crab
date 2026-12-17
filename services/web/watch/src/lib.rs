@@ -17,6 +17,7 @@ use webpage::{
 pub mod change;
 pub mod list;
 pub mod store;
+pub mod x;
 
 /// One hour, in milliseconds.
 const HOUR: u64 = 60 * 60 * 1000;
@@ -163,6 +164,23 @@ pub struct Watched {
 
 impl Watched {
     fn of(entry: &Entry) -> Result<Self, CallError> {
+        if is_profile(&entry.url) {
+            let fetched = store::profile(&entry.url)?;
+            let version = Version::at(&entry.url, None)?;
+            let (status, error) = match fetched.as_ref().map(|(_, error)| error) {
+                None => ("pending", None),
+                Some(Some(error)) => ("error", Some(error.clone())),
+                Some(None) if version.is_none() => ("no text", None),
+                Some(None) => ("ok", None),
+            };
+            return Ok(Self {
+                url: entry.named(),
+                status: status.into(),
+                checked: fetched.map(|(at, _)| at),
+                changed: version.map(|version| version.at),
+                error,
+            });
+        }
         let page = crawl::store::page(&entry.url)?;
         let version = Version::at(&entry.url, None)?;
         let (status, error) = match &page {
@@ -183,6 +201,15 @@ impl Watched {
             error,
         })
     }
+}
+
+/// Whether `url` is an X profile, read through [`x`] rather than crawled.
+fn is_profile(url: &str) -> bool {
+    Url::parse(url)
+        .ok()
+        .and_then(|parsed| x::profile(&parsed))
+        .as_deref()
+        == Some(url)
 }
 
 /// Whether `url`'s site was read and its robots.txt left `url` out.
@@ -207,6 +234,9 @@ fn domain(url: &str) -> Result<String, CallError> {
 /// Keep `url` checked for another [`EXPIRY`], its site read before the others
 /// due when `first`. Answers whether no caller watched it.
 fn want(url: &str, first: bool) -> Result<bool, CallError> {
+    if is_profile(url) {
+        return store::want(url, x::DOMAIN, berm_lang::now() + EXPIRY);
+    }
     let domain = domain(url)?;
     let new = store::want(url, &domain, berm_lang::now() + EXPIRY)?;
     if new {
@@ -226,8 +256,8 @@ fn want(url: &str, first: bool) -> Result<bool, CallError> {
 /// Check the pages watched
 ///
 /// Every six hours, read each watched site's robots.txt and sitemaps and fetch
-/// each page watched, a run after another until none is left. Called sooner,
-/// read only what was watched since.
+/// each page watched, and each X profile watched, a run after another until
+/// none is left. Called sooner, read only what was watched since.
 #[tool(
     cron,
     access = "internal",
@@ -248,10 +278,16 @@ pub fn check() -> Result<()> {
         }
         None => None,
     };
-    let more = match pass {
+    let crawled = match pass {
         Some(since) => crawl::pass::<Watch>(since)?,
         None => crawl::tick::<Watch>()?,
     };
+    let profiles = x::refresh(
+        now.saturating_sub(PASSES),
+        Watch::AGENT,
+        Watch::SCHEDULE.timeout,
+    )?;
+    let more = crawled || profiles;
     if more {
         berm_lang::after(0, "", "check", "{}")?;
     } else if pass.is_some() {
