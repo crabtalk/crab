@@ -566,7 +566,7 @@ fn profile(followers: u64) -> Response {
 #[tokio::test]
 async fn an_x_profile_is_read_through_fxembed_and_its_counts_compared() -> Result<()> {
     let host = open().await?;
-    let api = "https://api.fxtwitter.com/rival";
+    let api = "https://api.fxtwitter.com/2/profile/rival";
     host.fetch
         .respond("GET", api, profile(1000), Duration::ZERO);
     let watched = call(
@@ -621,18 +621,17 @@ async fn an_x_profile_is_read_through_fxembed_and_its_counts_compared() -> Resul
         "{before}"
     );
 
-    // FxEmbed redirects a handle with no account away.
-    let gone = "https://api.fxtwitter.com/nobody";
+    // FxEmbed answers a handle with no account 404.
+    let gone = "https://api.fxtwitter.com/2/profile/nobody";
     host.fetch.respond(
         "GET",
         gone,
         Response {
-            status: 302,
-            headers: vec![(
-                "location".into(),
-                "https://github.com/FxEmbed/FxEmbed".into(),
-            )],
-            body: Vec::new().into(),
+            status: 404,
+            headers: vec![("content-type".into(), "application/json".into())],
+            body: json!({"code": 404, "message": "User not found"})
+                .to_string()
+                .into(),
         },
         Duration::ZERO,
     );

@@ -70,7 +70,7 @@ pub fn refresh(due: u64, agent: &str, timeout: u64) -> Result<bool, CallError> {
     }
     let apis: Vec<String> = urls
         .iter()
-        .map(|url| format!("https://api.fxtwitter.com/{}", handle(url)))
+        .map(|url| format!("https://api.fxtwitter.com/2/profile/{}", handle(url)))
         .collect();
     let headers = [("User-Agent", agent), ("Accept", "application/json")];
     let requests: Vec<Request<'_>> = apis
@@ -92,12 +92,19 @@ pub fn refresh(due: u64, agent: &str, timeout: u64) -> Result<bool, CallError> {
             .and_then(|response| match response.status {
                 200 => response
                     .json::<Value>()
-                    .map_err(|error| format!("unreadable answer: {error}")),
-                // FxEmbed redirects a handle with no account to its own repository.
-                301 | 302 | 404 => Err(String::from("no such account")),
-                status => Err(format!("HTTP {status}")),
+                    .map_err(|error| format!("FxEmbed answered unreadable JSON: {error}")),
+                404 => Err(String::from("no such account")),
+                status => Err(match response.header("location") {
+                    Some(location) => format!("FxEmbed answered HTTP {status}, to {location}"),
+                    None => format!(
+                        "FxEmbed answered HTTP {status}: {}",
+                        String::from_utf8_lossy(&response.body[..response.body.len().min(200)])
+                    ),
+                }),
             })
-            .and_then(|body| Profile::of(&body).ok_or_else(|| String::from("no such account")));
+            .and_then(|body| {
+                Profile::of(&body).ok_or_else(|| format!("FxEmbed answered no profile: {body}"))
+            });
         match read {
             Ok(profile) => {
                 store::fetched(url, now, None)?;
