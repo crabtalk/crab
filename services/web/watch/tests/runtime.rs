@@ -3,8 +3,7 @@
 //! answered to each caller as it watches them until acknowledged, pages
 //! without text, failing or disallowed shown as such, the limit on pages, a
 //! page no caller named for 30 days dropped, a page's head and plain-text
-//! files compared as its text is, a sitemap compared as its URLs, and an X
-//! profile read through FxEmbed.
+//! files compared as its text is, and a sitemap compared as its URLs.
 
 use anyhow::{Result, bail};
 use berm::syscall::http::Response;
@@ -547,124 +546,5 @@ async fn a_sitemap_is_compared_as_its_urls() -> Result<()> {
     let pages = edit(&changes, map, "").unwrap_or_else(|| panic!("{changes}"));
     assert_eq!(lines(pages, "added"), [pricing], "{changes}");
     assert_eq!(lines(pages, "removed"), [docs], "{changes}");
-    Ok(())
-}
-
-fn profile(followers: u64) -> Response {
-    Response {
-        status: 200,
-        headers: vec![("content-type".into(), "application/json".into())],
-        body: json!({"code": 200, "message": "OK", "user": {
-            "screen_name": "Rival", "name": "Rival", "followers": followers,
-            "following": 12, "tweets": 340, "description": "Rival ships.",
-        }})
-        .to_string()
-        .into(),
-    }
-}
-
-#[tokio::test]
-async fn an_x_profile_is_read_through_fxembed_and_its_counts_compared() -> Result<()> {
-    let host = open().await?;
-    let api = "https://api.fxtwitter.com/2/profile/rival";
-    host.fetch
-        .respond("GET", api, profile(1000), Duration::ZERO);
-    let watched = call(
-        &host,
-        "alice",
-        "watch",
-        json!({"url": "https://twitter.com/Rival"}),
-    )
-    .await?;
-    assert_eq!(watched["url"], "https://x.com/rival", "{watched}");
-    settle(&host).await?;
-    let pages = call(&host, "alice", "pages", json!({})).await?;
-    assert_eq!(pages[0]["status"], "ok", "{pages}");
-    assert_eq!(fetches(&host, api), 1);
-    assert!(
-        host.fetched()
-            .iter()
-            .all(|request| !request.url.starts_with("https://x.com/")),
-        "x.com itself is never fetched"
-    );
-
-    host.fetch
-        .respond("GET", api, profile(1250), Duration::ZERO);
-    check(&host).await?;
-    let changes = call(&host, "alice", "changes", json!({})).await?;
-    let sections = changes["changes"][0]["sections"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{changes}"));
-    assert_eq!(
-        lines(&sections[0], "removed"),
-        ["Followers: 1000"],
-        "{changes}"
-    );
-    assert_eq!(
-        lines(&sections[0], "added"),
-        ["Followers: 1250"],
-        "{changes}"
-    );
-
-    let before = call(
-        &host,
-        "alice",
-        "read",
-        json!({"page": "https://x.com/rival", "at": NOW + HOUR}),
-    )
-    .await?;
-    assert!(
-        before["markdown"]
-            .as_str()
-            .unwrap()
-            .contains("Followers: 1000"),
-        "{before}"
-    );
-
-    // FxEmbed answers a handle with no account 404.
-    let gone = "https://api.fxtwitter.com/2/profile/nobody";
-    host.fetch.respond(
-        "GET",
-        gone,
-        Response {
-            status: 404,
-            headers: vec![("content-type".into(), "application/json".into())],
-            body: json!({"code": 404, "message": "User not found"})
-                .to_string()
-                .into(),
-        },
-        Duration::ZERO,
-    );
-    call(
-        &host,
-        "alice",
-        "watch",
-        json!({"url": "https://x.com/nobody"}),
-    )
-    .await?;
-    settle(&host).await?;
-    let pages = call(&host, "alice", "pages", json!({})).await?;
-    let nobody = pages
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|page| page["url"] == "https://x.com/nobody")
-        .unwrap_or_else(|| panic!("{pages}"));
-    assert_eq!(nobody["status"], "error", "{pages}");
-    assert_eq!(nobody["error"], "no such account", "{pages}");
-
-    // A failed profile is read again by the next check, inside the pass.
-    host.fetch.respond("GET", gone, profile(10), Duration::ZERO);
-    host.advance(HOUR);
-    host.call_json(SERVICE, "check", json!({})).await?;
-    settle(&host).await?;
-    let pages = call(&host, "alice", "pages", json!({})).await?;
-    let nobody = pages
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|page| page["url"] == "https://x.com/nobody")
-        .unwrap_or_else(|| panic!("{pages}"));
-    assert_eq!(nobody["status"], "ok", "{pages}");
     Ok(())
 }

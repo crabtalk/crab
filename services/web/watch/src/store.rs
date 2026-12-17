@@ -1,6 +1,5 @@
 //! The pages callers watch and their versions, in service storage, shared by
-//! every caller watching a page: `watch_pages`, `watch_versions`, and
-//! `watch_profiles` for the X profiles among them.
+//! every caller watching a page: `watch_pages` and `watch_versions`.
 
 use berm_lang::{CallError, rows};
 use std::{
@@ -168,40 +167,6 @@ pub fn save(
     Ok(head.len() + markdown.len())
 }
 
-/// Up to `limit` X profiles watched and not fetched since `due`, the longest
-/// unfetched first.
-pub fn profiles(due: u64, retry: u64, limit: u64) -> Result<Vec<String>, CallError> {
-    Ok(rows::<(String,)>(
-        "SELECT p.url FROM watch_pages p LEFT JOIN watch_profiles f ON f.url = p.url
-          WHERE p.domain = ?
-            AND (coalesce(f.fetched, 0) < ? OR (f.error IS NOT NULL AND f.fetched < ?))
-          ORDER BY coalesce(f.fetched, 0) LIMIT ?",
-        &(crate::x::DOMAIN, due, retry, limit),
-    )?
-    .into_iter()
-    .map(|(url,)| url)
-    .collect())
-}
-
-/// Record that the X profile `url` was fetched at `now`, and why it failed.
-pub fn fetched(url: &str, now: u64, error: Option<&str>) -> Result<(), CallError> {
-    rows::<()>(
-        "INSERT INTO watch_profiles (url, fetched, error) VALUES (?, ?, ?)
-         ON CONFLICT (url) DO UPDATE SET fetched = excluded.fetched, error = excluded.error",
-        &(url, now, error),
-    )?;
-    Ok(())
-}
-
-/// When the X profile `url` was last fetched, and why that fetch failed.
-pub fn profile(url: &str) -> Result<Option<(u64, Option<String>)>, CallError> {
-    Ok(rows::<(u64, Option<String>)>(
-        "SELECT fetched, error FROM watch_profiles WHERE url = ?",
-        &(url,),
-    )?
-    .pop())
-}
-
 /// Stop checking the pages no caller named by `now`, dropping their versions.
 /// Answers their URLs, and the sites left with no page watched.
 pub fn expire(now: u64) -> Result<(Vec<String>, Vec<String>), CallError> {
@@ -212,10 +177,6 @@ pub fn expire(now: u64) -> Result<(Vec<String>, Vec<String>), CallError> {
     let urls: Vec<String> = expired.iter().map(|(url, _)| url.clone()).collect();
     rows::<()>(
         "DELETE FROM watch_versions WHERE url IN (SELECT value FROM json_each(?))",
-        &(&urls,),
-    )?;
-    rows::<()>(
-        "DELETE FROM watch_profiles WHERE url IN (SELECT value FROM json_each(?))",
         &(&urls,),
     )?;
     let domains: BTreeSet<String> = expired.into_iter().map(|(_, domain)| domain).collect();

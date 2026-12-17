@@ -22,7 +22,7 @@ pub struct Entry {
 
 impl Entry {
     /// The page `given` names: an absolute HTTP or HTTPS URL, its fragment the
-    /// section watched; an X profile as `https://x.com/{handle}`.
+    /// section watched.
     pub fn parse(given: &str) -> Result<(Url, String), CallError> {
         let mut url = Url::parse(given.trim())
             .ok()
@@ -30,10 +30,6 @@ impl Entry {
             .ok_or_else(|| CallError::Failed(format!("{given} is not an HTTP or HTTPS URL")))?;
         let section = url.fragment().unwrap_or_default().to_owned();
         url.set_fragment(None);
-        if let Some(profile) = crate::x::profile(&url).and_then(|profile| Url::parse(&profile).ok())
-        {
-            url = profile;
-        }
         Ok((url, section))
     }
 
