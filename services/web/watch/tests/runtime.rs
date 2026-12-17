@@ -652,5 +652,19 @@ async fn an_x_profile_is_read_through_fxembed_and_its_counts_compared() -> Resul
         .unwrap_or_else(|| panic!("{pages}"));
     assert_eq!(nobody["status"], "error", "{pages}");
     assert_eq!(nobody["error"], "no such account", "{pages}");
+
+    // A failed profile is read again by the next check, inside the pass.
+    host.fetch.respond("GET", gone, profile(10), Duration::ZERO);
+    host.advance(HOUR);
+    host.call_json(SERVICE, "check", json!({})).await?;
+    settle(&host).await?;
+    let pages = call(&host, "alice", "pages", json!({})).await?;
+    let nobody = pages
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|page| page["url"] == "https://x.com/nobody")
+        .unwrap_or_else(|| panic!("{pages}"));
+    assert_eq!(nobody["status"], "ok", "{pages}");
     Ok(())
 }

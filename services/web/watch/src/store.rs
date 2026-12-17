@@ -170,12 +170,13 @@ pub fn save(
 
 /// Up to `limit` X profiles watched and not fetched since `due`, the longest
 /// unfetched first.
-pub fn profiles(due: u64, limit: u64) -> Result<Vec<String>, CallError> {
+pub fn profiles(due: u64, retry: u64, limit: u64) -> Result<Vec<String>, CallError> {
     Ok(rows::<(String,)>(
         "SELECT p.url FROM watch_pages p LEFT JOIN watch_profiles f ON f.url = p.url
-          WHERE p.domain = ? AND coalesce(f.fetched, 0) < ?
+          WHERE p.domain = ?
+            AND (coalesce(f.fetched, 0) < ? OR (f.error IS NOT NULL AND f.fetched < ?))
           ORDER BY coalesce(f.fetched, 0) LIMIT ?",
-        &(crate::x::DOMAIN, due, limit),
+        &(crate::x::DOMAIN, due, retry, limit),
     )?
     .into_iter()
     .map(|(url,)| url)

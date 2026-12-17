@@ -59,10 +59,11 @@ pub fn profile(url: &Url) -> Option<String> {
     (valid && !PATHS.contains(&handle.as_str())).then(|| format!("https://x.com/{handle}"))
 }
 
-/// Fetch the profiles watched and not fetched since `due`, up to [`BATCH`], and
-/// save each as a version when it changed. Answers whether others are due.
-pub fn refresh(due: u64, agent: &str, timeout: u64) -> Result<bool, CallError> {
-    let urls = store::profiles(due, BATCH + 1)?;
+/// Fetch the profiles watched and not fetched since `due`, or failed before
+/// `retry`, up to [`BATCH`], and save each as a version when it changed.
+/// Answers whether others are due.
+pub fn refresh(due: u64, retry: u64, agent: &str, timeout: u64) -> Result<bool, CallError> {
+    let urls = store::profiles(due, retry, BATCH + 1)?;
     let more = urls.len() as u64 > BATCH;
     let urls = &urls[..urls.len().min(BATCH as usize)];
     if urls.is_empty() {

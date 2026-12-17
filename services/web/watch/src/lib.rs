@@ -35,6 +35,9 @@ const RETENTION: u64 = 365 * DAY;
 /// six hours of its schedule.
 const PASSES: u64 = 5 * HOUR;
 
+/// How long after an X profile failed a `check` reads it again.
+const RETRY: u64 = 10 * 60 * 1000;
+
 /// The key of when the pass under way began.
 const PASS: &str = "pass";
 
@@ -284,6 +287,7 @@ pub fn check() -> Result<()> {
     };
     let profiles = x::refresh(
         now.saturating_sub(PASSES),
+        now.saturating_sub(RETRY),
         Watch::AGENT,
         Watch::SCHEDULE.timeout,
     )?;
