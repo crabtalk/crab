@@ -2,4 +2,4 @@
 title = "Google Search Console"
 optional = true
 hosts = ["searchconsole.googleapis.com"]
-google = ["https://www.googleapis.com/auth/webmasters.readonly"]
+oauth = { provider = "google", scopes = ["https://www.googleapis.com/auth/webmasters.readonly"] }

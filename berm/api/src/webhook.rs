@@ -50,6 +50,7 @@ impl Scheme {
                 pattern: None,
             }],
             google: Vec::new(),
+            oauth: None,
         }
     }
 }

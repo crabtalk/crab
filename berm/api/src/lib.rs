@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use compat::{Break, Surface};
-pub use credential::{Credential, CredentialSecret};
+pub use credential::{Credential, CredentialSecret, OAuth, OAuthProvider};
 pub use http::{Http, Reach};
 pub use image::Image;
 pub use manifest::{

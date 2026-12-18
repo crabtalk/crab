@@ -1,7 +1,7 @@
 //! Outbound HTTP requests to hosts the service declares under `[http] fetch`.
 //!
 //! berm checks the request against the asking service's [`crate::Deps`],
-//! gives a request to a Google credential's host that carries no
+//! gives a request to an OAuth credential's host that carries no
 //! `Authorization` that credential's access token, and substitutes every
 //! `{secret:NAME}` in a header value and in the body.
 //! Resolving a secret and sending the request are the host's, and arrive as
@@ -209,7 +209,7 @@ where
     Found: Future<Output = Result<Option<String>>>,
 {
     let mut request = read(at, request, rotating)?;
-    if let Some(secret) = at.deps.google_secret(&request.host)
+    if let Some(secret) = at.deps.oauth_secret(&request.host)
         && !request
             .headers
             .iter()

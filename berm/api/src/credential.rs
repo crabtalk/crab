@@ -1,5 +1,116 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt, str::FromStr};
+
+/// An OAuth provider CrabTalk connects an account with on a service's behalf.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OAuthProvider {
+    Google,
+    Cloudflare,
+}
+
+impl OAuthProvider {
+    /// What every Google scope a credential asks for starts with.
+    pub const GOOGLE_SCOPE: &str = "https://www.googleapis.com/auth/";
+    /// The domain every host of a Google credential is under.
+    pub const GOOGLE_HOSTS: &str = ".googleapis.com";
+    /// The one host a Cloudflare credential's access token is sent to.
+    pub const CLOUDFLARE_HOST: &str = "api.cloudflare.com";
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Google => "google",
+            Self::Cloudflare => "cloudflare",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Google => "Google",
+            Self::Cloudflare => "Cloudflare",
+        }
+    }
+
+    pub const fn token_label(self) -> &'static str {
+        match self {
+            Self::Google => "Google access token",
+            Self::Cloudflare => "Cloudflare access token",
+        }
+    }
+
+    pub fn check_scope(self, scope: &str) -> Result<(), String> {
+        match self {
+            Self::Google => {
+                if scope
+                    .strip_prefix(Self::GOOGLE_SCOPE)
+                    .is_none_or(|rest| rest.is_empty() || rest.contains(char::is_whitespace))
+                {
+                    return Err(format!(
+                        "{scope:?} is not a Google scope, as `{}webmasters.readonly`",
+                        Self::GOOGLE_SCOPE
+                    ));
+                }
+            }
+            Self::Cloudflare => {
+                if scope.is_empty() || scope.contains(char::is_whitespace) {
+                    return Err(format!(
+                        "{scope:?} is not a Cloudflare scope, as `zone:read`"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn check_host(self, host: &str) -> Result<(), String> {
+        match self {
+            Self::Google => {
+                if !host.ends_with(Self::GOOGLE_HOSTS) {
+                    return Err(format!(
+                        "{host} is not under googleapis.com; a Google access token is sent only there"
+                    ));
+                }
+            }
+            Self::Cloudflare => {
+                if host != Self::CLOUDFLARE_HOST {
+                    return Err(format!(
+                        "{host} is not {}; a Cloudflare access token is sent only there",
+                        Self::CLOUDFLARE_HOST
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Display for OAuthProvider {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for OAuthProvider {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "google" => Ok(Self::Google),
+            "cloudflare" => Ok(Self::Cloudflare),
+            other => Err(format!("unknown OAuth provider {other:?}")),
+        }
+    }
+}
+
+/// An OAuth connection a credential asks for: its provider and the scopes
+/// requested on consent.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OAuth {
+    pub provider: OAuthProvider,
+    pub scopes: Vec<String>,
+}
 
 /// Secrets a person gets together from one provider, such as a GitHub OAuth
 /// app's client ID and secret.
@@ -24,28 +135,33 @@ pub struct Credential {
     pub optional: bool,
     /// In the order the person sets them.
     pub secrets: Vec<CredentialSecret>,
-    /// The Google OAuth scopes asked for when the person connects Google. Its
-    /// one secret then holds an access token, which the host sends as
-    /// `Authorization: Bearer` on every request to its hosts that carries no
-    /// `Authorization` of its own.
+    /// Legacy Google OAuth scopes from manifests built before `oauth`. Kept
+    /// for compatibility with deployed images; prefer `oauth`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub google: Vec<String>,
+    /// OAuth provider and scopes asked for when the person connects an
+    /// account. Its one secret holds an access token, which the host sends as
+    /// `Authorization: Bearer` on every request to its hosts that carries no
+    /// `Authorization` of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<OAuth>,
 }
 
 impl Credential {
     pub const HOSTS_MAX: usize = 16;
     /// What every Google scope a credential asks for starts with.
-    pub const GOOGLE_SCOPE: &str = "https://www.googleapis.com/auth/";
+    pub const GOOGLE_SCOPE: &str = OAuthProvider::GOOGLE_SCOPE;
     /// The domain every host of a Google credential is under.
-    pub const GOOGLE_HOSTS: &str = ".googleapis.com";
+    pub const GOOGLE_HOSTS: &str = OAuthProvider::GOOGLE_HOSTS;
 
-    /// A Google credential: `scopes`, sent to `hosts`, its secret named after
-    /// the credential's `id` in capitals.
-    pub fn google(
+    /// An OAuth credential for `provider`: `scopes`, sent to `hosts`, its
+    /// secret named after the credential's `id` in capitals.
+    pub fn oauth(
         id: &str,
         title: String,
         hosts: Vec<String>,
         optional: bool,
+        provider: OAuthProvider,
         scopes: Vec<String>,
     ) -> Self {
         Self {
@@ -56,44 +172,79 @@ impl Credential {
             optional,
             secrets: vec![CredentialSecret {
                 name: id.to_ascii_uppercase(),
-                label: "Google access token".into(),
+                label: provider.token_label().into(),
                 masked: true,
                 pattern: None,
             }],
-            google: scopes,
+            google: Vec::new(),
+            oauth: Some(OAuth { provider, scopes }),
         }
     }
 
-    /// Refused when a Google credential asks for no scope or one outside
-    /// [`Self::GOOGLE_SCOPE`], names a host outside [`Self::GOOGLE_HOSTS`], or
-    /// holds other than its one secret, a guide or values to copy.
-    pub fn check_google(&self) -> Result<(), String> {
-        if self.google.is_empty() {
+    /// A Google credential: `scopes`, sent to `hosts`, its secret named after
+    /// the credential's `id` in capitals.
+    pub fn google(
+        id: &str,
+        title: String,
+        hosts: Vec<String>,
+        optional: bool,
+        scopes: Vec<String>,
+    ) -> Self {
+        Self::oauth(id, title, hosts, optional, OAuthProvider::Google, scopes)
+    }
+
+    /// The OAuth provider and scopes this credential asks for, reading both
+    /// `oauth` and legacy `google`.
+    pub fn oauth_spec(&self) -> Option<(OAuthProvider, &[String])> {
+        if let Some(oauth) = &self.oauth {
+            Some((oauth.provider, oauth.scopes.as_slice()))
+        } else if !self.google.is_empty() {
+            Some((OAuthProvider::Google, self.google.as_slice()))
+        } else {
+            None
+        }
+    }
+
+    /// Whether this credential is filled by connecting an OAuth account.
+    pub fn is_oauth(&self) -> bool {
+        self.oauth_spec().is_some()
+    }
+
+    /// Refused when an OAuth credential declares both `oauth` and `google`,
+    /// asks for no scope or one its provider refuses, names a host outside its
+    /// provider's API, or holds other than its one secret, a guide or values
+    /// to copy.
+    pub fn check_oauth(&self) -> Result<(), String> {
+        if self.oauth.is_some() && !self.google.is_empty() {
+            return Err("an OAuth credential sets either `oauth` or `google`, not both".into());
+        }
+        let Some((provider, scopes)) = self.oauth_spec() else {
             return Ok(());
-        }
-        if let Some(scope) = self.google.iter().find(|scope| {
-            scope
-                .strip_prefix(Self::GOOGLE_SCOPE)
-                .is_none_or(|rest| rest.is_empty() || rest.contains(char::is_whitespace))
-        }) {
+        };
+        if scopes.is_empty() {
             return Err(format!(
-                "{scope:?} is not a Google scope, as `{}webmasters.readonly`",
-                Self::GOOGLE_SCOPE
+                "a {} credential asks for at least one scope",
+                provider.label()
             ));
         }
-        if let Some(host) = self
-            .hosts
-            .iter()
-            .find(|host| !host.ends_with(Self::GOOGLE_HOSTS))
-        {
-            return Err(format!(
-                "{host} is not under googleapis.com; a Google access token is sent only there"
-            ));
+        for scope in scopes {
+            provider.check_scope(scope)?;
+        }
+        for host in &self.hosts {
+            provider.check_host(host)?;
         }
         if self.secrets.len() != 1 || !self.guide.is_empty() || !self.copy.is_empty() {
-            return Err("a Google credential takes no `secrets`, `guide` or `copy`".into());
+            return Err(format!(
+                "a {} credential takes no `secrets`, `guide` or `copy`",
+                provider.label()
+            ));
         }
         Ok(())
+    }
+
+    /// Alias kept for callers validating Google or generalized OAuth credentials.
+    pub fn check_google(&self) -> Result<(), String> {
+        self.check_oauth()
     }
 
     pub fn check_hosts(hosts: &[String]) -> Result<(), String> {

@@ -4,7 +4,7 @@ use berm_lang::{Result, deny, rows};
 use cloudflare_analytics::traffic::{Site, Traffic};
 
 /// The deployment's Cloudflare credential, as its `crab.toml` declares it.
-const TOKEN: &str = "CLOUDFLARE_TOKEN";
+const TOKEN: &str = "CLOUDFLARE";
 
 pub(crate) struct Cloudflare;
 
@@ -44,9 +44,9 @@ impl Cloudflare {
 /// Cloudflare's refusal of an unset or too narrow token, as a refusal.
 fn unset(message: String) -> berm_lang::Error {
     match message.contains(" 401:") || message.contains(" 403:") {
-        true => deny(
-            "Set the deployment's Cloudflare credential, a token with Zone Read and Analytics Read",
-        ),
+        true => {
+            deny("Connect the deployment's Cloudflare credential with Zone Read and Analytics Read")
+        }
         false => message.into(),
     }
 }

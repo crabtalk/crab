@@ -409,6 +409,7 @@ impl Deps {
                         pattern: None,
                     }],
                     google: Vec::new(),
+                    oauth: None,
                 };
                 (name.clone(), credential)
             });
@@ -463,15 +464,20 @@ impl Deps {
             .map_or(&[], |id| self.credentials[id].hosts.as_slice())
     }
 
-    /// The secret of the Google credential sent to `host`, when one is.
-    pub fn google_secret(&self, host: &str) -> Option<&str> {
+    /// The secret of the OAuth credential sent to `host`, when one is.
+    pub fn oauth_secret(&self, host: &str) -> Option<&str> {
         self.credentials
             .values()
             .find(|credential| {
-                !credential.google.is_empty() && credential.hosts.iter().any(|to| to == host)
+                credential.is_oauth() && credential.hosts.iter().any(|to| to == host)
             })
             .and_then(|credential| credential.secrets.first())
             .map(|secret| secret.name.as_str())
+    }
+
+    /// Alias kept for callers checking OAuth-backed hosts.
+    pub fn google_secret(&self, host: &str) -> Option<&str> {
+        self.oauth_secret(host)
     }
 
     /// Whether `secret` is in an optional credential.
@@ -555,7 +561,7 @@ impl Manifest {
                 bail!("credential `{id}` needs `hosts`: the hosts its secrets are sent to.");
             }
             Credential::check_hosts(&credential.hosts)
-                .and_then(|()| credential.check_google())
+                .and_then(|()| credential.check_oauth())
                 .map_err(|why| anyhow::anyhow!("credential `{id}`: {why}"))?;
         }
         let mut event_names = BTreeSet::new();

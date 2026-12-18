@@ -203,8 +203,8 @@ impl Project {
             }
             if let Err(why) =
                 crate::Credential::check_hosts(credential.hosts.as_deref().unwrap_or_default())
-                    .and_then(|()| credential.check_google())
-                    .and_then(|()| credential.credential(id).check_google())
+                    .and_then(|()| credential.check_oauth())
+                    .and_then(|()| credential.credential(id).check_oauth())
             {
                 bail!("{}: credentials.{id}: {why}", path.display());
             }
@@ -301,7 +301,9 @@ impl Project {
                     );
                 }
             } else if declaration.title.is_none()
-                || (declaration.secrets.is_none() && declaration.google.is_none())
+                || (declaration.secrets.is_none()
+                    && declaration.google.is_none()
+                    && declaration.oauth.is_none())
             {
                 bail!("credential `{id}` has no title or secrets, and no linked kit declares it.");
             }
