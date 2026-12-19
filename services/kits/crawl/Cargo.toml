@@ -12,5 +12,6 @@ categories = ["wasm", "web-programming"]
 [dependencies]
 berm-lang.workspace = true
 html.workspace = true
+robots.workspace = true
 url.workspace = true
 sitemap.workspace = true

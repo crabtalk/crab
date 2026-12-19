@@ -19,7 +19,7 @@ neon = ["dep:neon"]
 search-console = ["dep:search-console"]
 stripe = ["dep:stripe"]
 supabase = ["dep:supabase"]
-webpage = ["dep:webpage"]
+webpage = ["dep:webpage", "webpage/default"]
 
 [dependencies]
 auth = { workspace = true, optional = true }

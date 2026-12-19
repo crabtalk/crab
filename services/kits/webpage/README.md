@@ -11,7 +11,7 @@ Fetches a public HTML page within bounds, reads its metadata, and converts it to
 crabkit = { git = "https://github.com/crabtalk/crab", tag = "v0.1.4", features = ["webpage"] }
 ```
 
-The library is also the crate `crabkit-webpage` on its own. Its `crab.toml` declares `[http] fetch = ["*"]`, which reaches the service's manifest when the service links the library.
+The library is also the crate `crabkit-webpage` on its own. Its default features, `canonical` and `reading`, add the `canonical` and `reading` modules; with `default-features = false`, name the ones the service uses. Its `crab.toml` declares `[http] fetch = ["*"]`, which reaches the service's manifest when the service links the library.
 
 ```rust,ignore
 use crabkit::webpage::{page::Page, reading::Reading};
@@ -26,11 +26,11 @@ let markdown = Reading::try_from(&page)?;
 
 `canonical::Canonical::declared(&page)` answers each canonical declared in a `<link rel="canonical">` or a `Link` header, with its resolved target, and `applies_to` whether one applies to the page's own URL. `structured::Block::all(&page)` answers each JSON-LD block with its `@type`s and what is wrong with its shape. `robots::Directive::inspect(&page)` answers the page's robots, googlebot, googlebot-news and bingbot meta tags and `X-Robots-Tag` headers.
 
-`section::Section::split(title, markdown)` cuts Markdown at its level one to three headings outside fenced code, each section with its heading and the anchor a site gives it: a heading's own link fragment, else the heading lowercased with spaces as `-` and other punctuation dropped (`section::anchor`). The text before the first heading takes the title and an empty anchor.
+`section::Section::split(title, markdown)` cuts Markdown at its level one to three headings outside fenced code, a fence closed by a line of its own character at least as long, each section with its heading and the anchor a site gives it: a heading's own link fragment, else the heading lowercased with spaces as `-` and other punctuation dropped (`section::anchor`). The text before the first heading takes the title and an empty anchor.
 
 ## Limits
 
-Fetches server-returned UTF-8 HTML, without JavaScript execution, browser login or PDF parsing. Each request has a ten-second timeout; at most three redirects are followed. A response over 4 MiB, HTML over 512 KiB once its scripts, styles, SVG and `noscript` are removed, extracted Markdown over 128 KiB, unsupported content types and unsuccessful HTTP responses fail explicitly. `Page::fetch` bounds HTML complexity to 12,000 DOM nodes, 12,000 start tags, 12,000 total attributes, depth 128 and 128 attributes per element.
+Fetches server-returned UTF-8 HTML, without JavaScript execution, browser login or PDF parsing. Each request has a ten-second timeout; at most three redirects are followed. A URL or redirect target over 4096 bytes fails. A response over 4 MiB, HTML over 512 KiB once its scripts, styles, SVG and `noscript` are removed, extracted Markdown over 128 KiB, unsupported content types and unsuccessful HTTP responses fail explicitly. `Page::fetch` bounds HTML complexity to 12,000 DOM nodes, 12,000 start tags, 12,000 total attributes, depth 128 and 128 attributes per element.
 
 The reader prefers the first main region, then the first article, then the body. It removes navigation, scripts, styles, footers, sidebars and forms. Relative links and image sources resolve against the page's base URL. HTTP(S), mail and telephone links are retained.
 

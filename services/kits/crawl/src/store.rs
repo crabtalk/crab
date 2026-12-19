@@ -4,7 +4,7 @@
 use crate::{page::Fetched, site::Site};
 use alloc::{string::String, vec::Vec};
 use berm_lang::{CallError, Schema, serde::Deserialize};
-use url::Url;
+use url::{Position, Url};
 
 /// A watched site as last read.
 #[derive(Schema)]
@@ -44,7 +44,8 @@ pub struct Page {
     pub fetched: u64,
     pub title: Option<String>,
     pub description: Option<String>,
-    /// Up to 64 KiB of its text; absent when it holds none.
+    /// Up to 64 KiB of its text; absent when it holds none or its crawler
+    /// keeps no text.
     pub text: Option<String>,
     /// Why nothing was answered, when `status` is 0.
     pub error: Option<String>,
@@ -140,8 +141,9 @@ pub(crate) fn sites_due(
 
 /// Store `site` as `domain`'s read at `now`: its sitemaps' URLs in place of
 /// the last, or the last kept with the sitemaps' failure as its error, and
-/// only the URLs its robots.txt still allows. Answers the bytes written.
-pub(crate) fn read(domain: &str, now: u64, site: &Site) -> Result<usize, CallError> {
+/// only the URLs its robots.txt still allows `agent`. Answers the bytes
+/// written.
+pub(crate) fn read(domain: &str, now: u64, site: &Site, agent: &str) -> Result<usize, CallError> {
     let last = robots(domain)?;
     berm_lang::rows::<()>(
         "UPDATE crawl_sites SET robots = ?, signal = ?, read = ?, failures = 0, error = ?
@@ -180,11 +182,14 @@ pub(crate) fn read(domain: &str, now: u64, site: &Site) -> Result<usize, CallErr
             Ok(_) => "SELECT url FROM crawl_urls WHERE domain = ? AND listed = 1",
             Err(_) => "SELECT url FROM crawl_urls WHERE domain = ?",
         };
+        let applied = site.rules.applied(agent);
         let disallowed: Vec<String> = berm_lang::rows::<(String,)>(statement, &(domain,))?
             .into_iter()
             .filter_map(|(url,)| {
                 Url::parse(&url)
-                    .is_ok_and(|parsed| !site.rules.allows(&parsed))
+                    .is_ok_and(|parsed| {
+                        !applied.allows(&parsed[Position::BeforePath..Position::AfterQuery])
+                    })
                     .then_some(url)
             })
             .collect();
@@ -334,12 +339,12 @@ pub(crate) fn fetched(due: &Due, now: u64, fetched: &Fetched) -> Result<usize, C
     }
 }
 
-/// The site `domain` as last read, when it is watched.
+/// The site `domain`, lowercased, as last read, when it is watched.
 pub fn site(domain: &str) -> Result<Option<Watched>, CallError> {
     Ok(berm_lang::rows::<Watched>(
         "SELECT domain, robots, signal, read, failures, error, failed FROM crawl_sites
           WHERE domain = ?",
-        &(domain,),
+        &(domain.to_ascii_lowercase(),),
     )?
     .pop())
 }
@@ -354,12 +359,13 @@ pub fn failed(since: u64, limit: usize) -> Result<Vec<Watched>, CallError> {
     )
 }
 
-/// The URLs `domain`'s sitemaps list, of `kind` when given, in URL order.
+/// The URLs `domain`'s sitemaps list, `domain` lowercased, of `kind` when
+/// given, in URL order.
 pub fn urls(domain: &str, kind: Option<&str>) -> Result<Vec<Listed>, CallError> {
     berm_lang::rows::<Listed>(
         "SELECT url, kind, lastmod FROM crawl_urls
           WHERE domain = ? AND (? IS NULL OR kind = ?) ORDER BY url",
-        &(domain, kind, kind),
+        &(domain.to_ascii_lowercase(), kind, kind),
     )
 }
 

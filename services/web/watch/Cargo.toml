@@ -17,7 +17,7 @@ berm-lang = { workspace = true, features = ["std"] }
 crawl.workspace = true
 sitemap.workspace = true
 url.workspace = true
-webpage.workspace = true
+webpage = { workspace = true, features = ["canonical", "reading"] }
 
 [dev-dependencies]
 anyhow.workspace = true

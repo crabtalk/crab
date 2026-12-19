@@ -3,6 +3,7 @@
 use crate::page::Page;
 use berm_lang::Schema;
 use scraper::Selector;
+use std::sync::LazyLock;
 
 #[derive(Debug, Schema)]
 pub enum Source {
@@ -23,12 +24,11 @@ impl Directive {
     /// and bingbot meta tags and its `X-Robots-Tag` headers, with each value as
     /// written.
     pub fn inspect(page: &Page) -> (Vec<String>, Vec<Self>) {
+        static METAS: LazyLock<Selector> =
+            LazyLock::new(|| Selector::parse("meta[name][content]").expect("static selector"));
         let mut raw = Vec::new();
         let mut directives = Vec::new();
-        for element in page
-            .document
-            .select(&Selector::parse("meta[name][content]").expect("static selector"))
-        {
+        for element in page.document.select(&METAS) {
             let name = element
                 .value()
                 .attr("name")

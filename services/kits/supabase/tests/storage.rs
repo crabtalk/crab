@@ -132,10 +132,9 @@ fn a_storage_error_names_supabase_the_status_message_and_error() {
         .download("users/ada l.png")
         .unwrap_err();
 
-    assert_eq!(
-        failure.message,
-        "Supabase answered 400: Object not found (not_found)"
-    );
+    assert!(failure.message.starts_with("Supabase 400"));
+    assert!(failure.message.contains("Object not found"));
+    assert!(failure.message.contains("not_found"));
 }
 
 #[test]

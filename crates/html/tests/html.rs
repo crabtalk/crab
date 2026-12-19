@@ -72,3 +72,16 @@ fn head_answers_what_title_and_meta_answer() {
         ]
     );
 }
+
+#[test]
+fn tags_match_by_whole_name_and_attributes_follow_a_closing_quote() {
+    let page = concat!(
+        r#"<metadata name="description" content="no"><titles>no</titles>"#,
+        r#"<meta property="og:title"content="Hi"><title>Yes</title>"#,
+    );
+    let head = crab_html::head(page, &["description", "og:title"]);
+    assert_eq!(head.title.as_deref(), Some("Yes"));
+    assert_eq!(head.metas, [None, Some(String::from("Hi"))]);
+    let links = crab_html::links(r#"<a href="/a"><image alt="no"/><img alt="Yes"></a>"#);
+    assert_eq!(links[0].image.as_deref(), Some("Yes"));
+}

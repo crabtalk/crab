@@ -87,6 +87,7 @@ impl Crawler for Docs {
     };
     const AGENT: &'static str = "CrabTalk-Docs/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
     const ACCEPT: &'static str = "text/markdown, text/html;q=0.9";
+    const TEXT: bool = false;
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         let path = url.path();

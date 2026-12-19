@@ -71,7 +71,7 @@ avatars.delete("users/ada.png")?;
 
 ## Errors
 
-A status outside 2xx fails as `Supabase answered <status>: <message> (<code>)`, read from PostgREST's `message` and `code` or Storage's `message` and `error`.
+A status outside 2xx fails as `Supabase <status>: <body>`, with the body as answered, PostgREST's `message` and `code` or Storage's `message` and `error` among it, and its `Retry-After`, `X-Request-Id` and `X-RateLimit-Reset` when present.
 
 ## License
 

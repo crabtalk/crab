@@ -71,6 +71,7 @@ impl Crawler for Watch {
     const AGENT: &'static str = "CrabTalk-Watch/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
     const ACCEPT: &'static str = "text/markdown, text/html;q=0.9, text/plain;q=0.8";
     const LASTMOD: bool = false;
+    const TEXT: bool = false;
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         store::wanted(url.as_str()).then_some(PAGE)

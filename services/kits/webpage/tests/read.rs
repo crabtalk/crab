@@ -2,6 +2,7 @@ use berm_lang::{http::Response, test};
 use webpage::{
     page::{MAX_ATTRIBUTES, MAX_DEPTH, MAX_HTML, MAX_NODES, MAX_TAGS, MAX_TOTAL_ATTRIBUTES, Page},
     reading::Reading,
+    section::Section,
 };
 
 const AGENT: &str = "test/1.0";
@@ -270,4 +271,34 @@ fn markdown_resolves_and_sanitizes_links_without_mutating_page_evidence() {
     assert!(!read.markdown.contains("javascript:"));
     assert!(!read.markdown.contains("data:bad"));
     assert_eq!(page.document.html(), original);
+}
+
+#[test]
+fn refuses_a_redirect_target_over_the_url_limit() {
+    let long = format!("/{}", "a".repeat(4096));
+    test::respond_with(
+        "GET",
+        "https://example.com/long",
+        response(301, &[("location", &long)], b""),
+    );
+    test::respond_with(
+        "GET",
+        &format!("https://example.com{long}"),
+        response(200, &[("content-type", "text/html")], b"<main>Long</main>"),
+    );
+    assert!(Page::fetch("https://example.com/long", AGENT).is_err());
+}
+
+#[test]
+fn sections_close_a_fence_by_its_own_marker_and_keep_a_heading_hash() {
+    let sections = Section::split(
+        "Page",
+        "## C#\n````\n```\n## Not a heading\n````\n## Next ##\nText\n",
+    );
+    let headings: Vec<&str> = sections
+        .iter()
+        .map(|section| section.heading.as_str())
+        .collect();
+    assert_eq!(headings, ["C#", "Next"]);
+    assert_eq!(sections[0].anchor, "c");
 }

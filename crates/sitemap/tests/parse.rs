@@ -28,3 +28,20 @@ fn partial_or_non_sitemap_xml_does_not_prove_membership() {
     assert!(!Sitemap::parse("<html><body>Page not found</body></html>").complete);
     assert!(!Sitemap::parse("<urlset><url><loc></bad></url></urlset>").complete);
 }
+
+#[test]
+fn cdata_is_raw_and_a_nested_entry_is_not_one() {
+    let pages = Sitemap::parse(concat!(
+        "<urlset><url><loc><![CDATA[https://example.org/?a=1&amp;b=2]]></loc>",
+        "<url><loc>https://example.org/inner</loc></url>",
+        "<lastmod>2026-11-19</lastmod></url></urlset>",
+    ));
+    assert!(pages.complete);
+    assert_eq!(
+        pages.urls,
+        [(
+            "https://example.org/?a=1&amp;b=2".into(),
+            Some("2026-11-19".into())
+        )]
+    );
+}

@@ -972,6 +972,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
+ "crab-robots",
  "crab-sitemap",
  "crabkit-webpage",
  "http-link",
@@ -1125,6 +1126,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "crab-robots"
+version = "0.2.3"
+
+[[package]]
 name = "crab-sitemap"
 version = "0.2.3"
 dependencies = [
@@ -1190,6 +1195,7 @@ version = "0.2.3"
 dependencies = [
  "berm-lang",
  "crab-html",
+ "crab-robots",
  "crab-sitemap",
  "url",
 ]

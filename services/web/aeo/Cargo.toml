@@ -18,11 +18,12 @@ tools = []
 
 [dependencies]
 berm-lang.workspace = true
+robots.workspace = true
 sitemap.workspace = true
 scraper.workspace = true
 http-link.workspace = true
 url.workspace = true
-webpage.workspace = true
+webpage = { workspace = true, features = ["canonical"] }
 
 [dev-dependencies]
 anyhow.workspace = true

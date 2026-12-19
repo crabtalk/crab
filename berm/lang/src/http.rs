@@ -55,6 +55,11 @@ impl Response {
         header(&self.headers, name)
     }
 
+    /// The [`media_type`] of its `Content-Type`.
+    pub fn media_type(&self) -> Option<&str> {
+        self.header("content-type").map(media_type)
+    }
+
     /// Numeric Retry-After delay in seconds; HTTP-date values return `None`.
     pub fn retry_after(&self) -> Option<u64> {
         self.header("retry-after")?.trim().parse().ok()
@@ -334,6 +339,12 @@ pub fn token(provider: &str, url: &str, form: &str) -> Result<String> {
         )
         .into()),
     }
+}
+
+/// The media type of a `Content-Type` value: without its parameters, as
+/// written.
+pub fn media_type(value: &str) -> &str {
+    value.split(';').next().unwrap_or_default().trim()
 }
 
 /// `fields` as `application/x-www-form-urlencoded`.
