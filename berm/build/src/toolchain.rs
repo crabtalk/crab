@@ -31,7 +31,9 @@ impl Toolchain {
         let bin = home.join("bin");
         let mut paths: Vec<_> =
             env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
-        paths.push(bin.clone());
+        if !paths.contains(&bin) {
+            paths.push(bin);
+        }
         let mut toolchain = Self {
             home: home.clone(),
             path: env::join_paths(paths).context("cannot prepare the build PATH")?,
@@ -120,9 +122,12 @@ impl Toolchain {
     }
 
     fn prefer_installed(&mut self) -> Result<()> {
-        self.path =
-            env::join_paths(iter::once(self.home.join("bin")).chain(env::split_paths(&self.path)))
-                .context("cannot prepare the installed build tools PATH")?;
+        let bin = self.home.join("bin");
+        let rest: Vec<_> = env::split_paths(&self.path)
+            .filter(|path| *path != bin)
+            .collect();
+        self.path = env::join_paths(iter::once(bin).chain(rest))
+            .context("cannot prepare the installed build tools PATH")?;
         Ok(())
     }
 

@@ -1,6 +1,9 @@
 use anyhow::{Context, Result, bail};
 use berm_api::digest;
-use berm_build::fixture::{self, COMPAT, Compat};
+use berm_build::{
+    Builder,
+    fixture::{self, COMPAT, Compat},
+};
 use std::{
     env,
     fs::{self, OpenOptions},
@@ -30,10 +33,11 @@ fn main() -> Result<()> {
     let output =
         env::var_os("NEXTEST_ENV").context("run this example as a nextest setup script")?;
     let mut output = BufWriter::new(OpenOptions::new().append(true).open(output)?);
-    let workspace = env::current_dir()?;
+    let builder = Builder::new(&env::current_dir()?)?;
     // Separate builds preserve each service's dependency features.
     for package in PACKAGES {
-        let image = berm_build::build(&workspace, Some(package))
+        let image = builder
+            .build(Some(package))
             .with_context(|| format!("preparing {package}"))?;
         writeln!(output, "{}={}", fixture::variable(package), image.display())?;
     }

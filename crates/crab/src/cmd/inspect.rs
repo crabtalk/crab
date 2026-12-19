@@ -17,17 +17,23 @@ use std::{fs, path::Path};
 /// owners alone, and what one run of each tool costs at most when `cloud`
 /// answers with its rates.
 pub fn run(client: &Client, cloud: &Client, name: &str, json: bool) -> Result<()> {
-    let service = runtime::wait(client.inspect(name))?;
-    let runtime = match runtime::wait(client.runtime(name)) {
-        Ok(runtime) => Some(runtime),
-        Err(Error::Api { status: 403, .. }) => None,
-        Err(e) => return Err(e.into()),
-    };
+    let (service, runtime, terms) = runtime::wait(async {
+        tokio::try_join!(
+            client.inspect(name),
+            async {
+                match client.runtime(name).await {
+                    Ok(runtime) => Ok(Some(runtime)),
+                    Err(Error::Api { status: 403, .. }) => Ok(None),
+                    Err(e) => Err(e),
+                }
+            },
+            client.terms(name),
+        )
+    })?;
     let vars = match runtime {
         Some(_) => Some(runtime::wait(client.vars(name))?),
         None => None,
     };
-    let terms = runtime::wait(client.terms(name))?;
     if json {
         return terminal::json(&serde_json::json!({
             "service": service,

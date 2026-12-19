@@ -11,7 +11,6 @@ use crate::{
 };
 use anyhow::{Result, anyhow, bail};
 use berm_api::host::{Failure, split};
-use ring::rand::{SecureRandom, SystemRandom};
 use std::{
     collections::HashMap,
     sync::{Arc, LazyLock, atomic::Ordering},
@@ -350,8 +349,7 @@ fn builtins() -> Table {
                 Some(Ok(_)) => bail!("the tape answered berm.random with another length"),
                 Some(Err(diverged)) => return Err(diverged),
                 None => {
-                    SystemRandom::new()
-                        .fill(filled)
+                    getrandom::fill(filled)
                         .map_err(|_| anyhow!("the system's random source failed"))?;
                     if let Some(deck) = deck {
                         let bytes = filled.to_vec();

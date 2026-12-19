@@ -6,7 +6,7 @@ use crabtalk_sdk::{
     account::{billing::PortalFlow, key::Scope, request::Purchase},
     client::{Client, Error, Owner},
 };
-use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
+use std::{cell::OnceCell, io::IsTerminal, path::PathBuf, process::ExitCode};
 
 #[derive(Parser)]
 #[command(
@@ -627,8 +627,16 @@ fn run() -> Result<ExitCode> {
     let args = Args::parse();
     let json = args.json || !std::io::stdout().is_terminal();
     let yes = args.yes;
+    let loaded = OnceCell::new();
+    let contexts = || {
+        if let Some(contexts) = loaded.get() {
+            return Ok(contexts);
+        }
+        let contexts = Contexts::load()?;
+        Ok::<_, anyhow::Error>(loaded.get_or_init(|| contexts))
+    };
     let client = || {
-        let client = Client::from(Contexts::load()?.get(args.context.as_deref())?);
+        let client = Client::from(contexts()?.get(args.context.as_deref())?);
         Ok::<_, anyhow::Error>(match &args.org {
             Some(org) => client.owner(Owner::Org(org.clone())),
             None => client,
@@ -636,13 +644,13 @@ fn run() -> Result<ExitCode> {
     };
     // The Cloud whose rates price the context's calls.
     let image_cloud = || {
-        let contexts = Contexts::load()?;
+        let contexts = contexts()?;
         match contexts.get(args.context.as_deref()) {
             Ok(at) if at.owner.is_some() => Ok(Client::from(at)),
             _ => contexts.cloud(args.context.as_deref()),
         }
     };
-    let cloud = || Contexts::load()?.cloud(args.context.as_deref());
+    let cloud = || contexts()?.cloud(args.context.as_deref());
 
     match &args.command {
         Command::Auth(AuthCommand::Login { host, device, name }) => {
@@ -650,7 +658,7 @@ fn run() -> Result<ExitCode> {
         }
         Command::Auth(AuthCommand::Logout) => cmd::logout::run(args.context.as_deref())?,
         Command::Auth(AuthCommand::Status) => {
-            cmd::status::run(&client()?, args.context.as_deref(), json)?
+            cmd::status::run(&client()?, contexts()?, args.context.as_deref(), json)?
         }
         Command::Request {
             code, expire: true, ..
@@ -705,7 +713,7 @@ fn run() -> Result<ExitCode> {
             if args.org.is_some() {
                 bail!("a deploy goes to the account its [image] name names; drop --org");
             }
-            deploy.run(Contexts::load()?.get(args.context.as_deref())?, yes)?
+            deploy.run(contexts()?.get(args.context.as_deref())?, yes)?
         }
         Command::Remix(remix) => remix.run(&client()?, &image_cloud()?, yes)?,
         Command::Start { names } => cmd::start::run(&client()?, names)?,
@@ -816,7 +824,7 @@ fn run() -> Result<ExitCode> {
         Command::Budget {
             command: Some(BudgetCommand::Bench(bench)),
             ..
-        } => return cmd::bench::run(&client()?, bench, json),
+        } => return cmd::bench::run(client, bench, json),
         Command::Budget {
             command: None,
             name,
@@ -967,7 +975,7 @@ fn run() -> Result<ExitCode> {
         Command::Call {
             command: None,
             call,
-        } => return cmd::call::run(&client()?, &cloud()?, call),
+        } => return cmd::call::run(&client()?, &cloud()?, contexts()?, call),
         Command::Call {
             command:
                 Some(CallCommand::Replay {
@@ -980,7 +988,7 @@ fn run() -> Result<ExitCode> {
         } => {
             return match on {
                 Some(on) => {
-                    let on = Contexts::load()?.get(Some(on))?;
+                    let on = contexts()?.get(Some(on))?;
                     let cloud = on.cloud();
                     cmd::replay::on(&client()?, &Client::from(on), &cloud, service, *id)
                 }

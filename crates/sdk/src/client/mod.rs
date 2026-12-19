@@ -25,6 +25,10 @@ pub use owner::{LOCAL, Owner};
 /// Times a call is sent again after a `429`.
 const RETRIES: usize = 3;
 
+/// The longest `Retry-After` a call waits out; a `429` asking for longer is
+/// returned as it is.
+const MAX_WAIT: Duration = Duration::from_secs(60);
+
 /// A connection to a CrabTalk Cloud deployment or a local host.
 #[derive(Clone)]
 pub struct Client {
@@ -132,8 +136,8 @@ impl Client {
     }
 
     /// Send `req`, sending it again each time a `429` names when to, after
-    /// that wait, up to [`RETRIES`] times. A request whose body streams is
-    /// sent once.
+    /// that wait, up to [`RETRIES`] times and [`MAX_WAIT`] a wait. A request
+    /// whose body streams is sent once.
     async fn send(&self, req: RequestBuilder) -> Result<Response, Error> {
         let mut req = req;
         for _ in 0..RETRIES {
@@ -144,10 +148,11 @@ impl Client {
             let wait = res
                 .headers()
                 .get(RETRY_AFTER)
-                .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+                .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+                .map(Duration::from_secs);
             match (res.status(), wait) {
-                (StatusCode::TOO_MANY_REQUESTS, Some(wait)) => {
-                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                (StatusCode::TOO_MANY_REQUESTS, Some(wait)) if wait <= MAX_WAIT => {
+                    tokio::time::sleep(wait).await;
                     req = again;
                 }
                 _ => return Ok(res),
@@ -182,7 +187,7 @@ impl Client {
         let res = self.send(req).await?;
         let status = res.status();
         if status.is_success() {
-            return Ok(res.bytes().await?.to_vec());
+            return Ok(res.bytes().await?.into());
         }
         Err(Error::refusal(status, res.text().await?))
     }

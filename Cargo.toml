@@ -70,6 +70,7 @@ cpu-time = "1"
 croner = "4"
 dlmalloc = { version = "0.2", features = ["global"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+getrandom = "0.4"
 heck = "0.5"
 hex = { version = "0.4", default-features = false }
 htmd = "0.5.6"
@@ -77,14 +78,12 @@ humantime = "2"
 humantime-serde = "1"
 itoa = "1"
 oas3 = { version = "0.22", default-features = false }
-openapiv3 = "2.2"
 object = { version = "0.40", features = ["wasm"] }
 parking_lot = "0.12"
 lru = "0.18"
 proc-macro2 = "1"
 quote = "1"
 reqwest = { version = "0.13", default-features = false }
-ring = "0.17"
 rmcp = { version = "2.2", default-features = false, features = [
     "server",
     "transport-streamable-http-server",

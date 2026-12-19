@@ -13,7 +13,9 @@ use crabtalk_sdk::{
 /// public with what one run costs at most when `cloud` answers with its rates,
 /// and the `budget` its runs fit.
 pub fn show(client: &Client, cloud: &Client, name: &str, tool: &str, json: bool) -> Result<()> {
-    let mut tools = runtime::wait(client.tools(name))?;
+    let (tools, terms) =
+        runtime::wait(async { tokio::join!(client.tools(name), client.terms(name)) });
+    let mut tools = tools?;
     let Some(used) = tools.remove(tool) else {
         println!("{name}.{tool} was not called in the last 30 days");
         return Ok(());
@@ -21,7 +23,7 @@ pub fn show(client: &Client, cloud: &Client, name: &str, tool: &str, json: bool)
     if json {
         return terminal::json(&used);
     }
-    let terms = runtime::wait(client.terms(name))?;
+    let terms = terms?;
     println!("{name}.{tool}");
     if let Some(held) = terms.tools.get(tool) {
         let budget = held.held.budget;

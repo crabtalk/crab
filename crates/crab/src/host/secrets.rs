@@ -7,7 +7,6 @@ use crabtalk_sdk::{
     client::LOCAL,
 };
 use parking_lot::Mutex;
-use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -118,13 +117,17 @@ impl Grants {
         })
     }
 
-    fn change<T>(&self, work: impl FnOnce(&mut Vault) -> Result<T>) -> Result<T> {
+    /// Apply `work`, which says whether it changed anything, and write the
+    /// table when it did.
+    fn change(&self, work: impl FnOnce(&mut Vault) -> bool) -> Result<bool> {
         self.with(|table| {
             let mut next = table.clone();
-            let result = work(&mut next)?;
+            if !work(&mut next) {
+                return Ok(false);
+            }
             self.write(&next)?;
             *table = next;
-            Ok(result)
+            Ok(true)
         })?
     }
 
@@ -138,8 +141,9 @@ impl Grants {
                     created_at: (clock::now() / 1000) as i64,
                 },
             );
-            Ok(())
-        })
+            true
+        })?;
+        Ok(())
     }
 
     pub fn remove(&self, service: &str, name: &str) -> Result<bool> {
@@ -149,7 +153,7 @@ impl Grants {
                 .get_mut(service)
                 .is_some_and(|kept| kept.remove(name).is_some());
             table.services.retain(|_, kept| !kept.is_empty());
-            Ok(removed)
+            removed
         })
     }
 
@@ -166,9 +170,7 @@ impl Grants {
     pub fn create_resource(&self, input: &Create) -> Result<Resource> {
         input.check().map_err(anyhow::Error::msg)?;
         let mut random = [0; 16];
-        SystemRandom::new()
-            .fill(&mut random)
-            .map_err(|_| anyhow::anyhow!("random source failed"))?;
+        getrandom::fill(&mut random).map_err(|_| anyhow::anyhow!("random source failed"))?;
         let resource = Resource::new(input.name.clone(), random, (clock::now() / 1000) as i64);
         self.change(|table| {
             table.resources.insert(
@@ -178,50 +180,47 @@ impl Grants {
                     value: input.value.clone(),
                 },
             );
-            Ok(resource)
-        })
+            true
+        })?;
+        Ok(resource)
     }
 
     pub fn rotate_resource(&self, id: &str, value: &str) -> Result<bool> {
-        self.change(|table| {
-            Ok(match table.resources.get_mut(id) {
-                Some(kept) => {
-                    kept.value = value.into();
-                    true
-                }
-                None => false,
-            })
+        self.change(|table| match table.resources.get_mut(id) {
+            Some(kept) => {
+                kept.value = value.into();
+                true
+            }
+            None => false,
         })
     }
 
     pub fn delete_resource(&self, id: &str) -> Result<bool> {
-        self.change(|table| Ok(table.resources.remove(id).is_some()))
+        self.change(|table| table.resources.remove(id).is_some())
     }
 
     pub fn grant_resource(&self, id: &str, grant: Grant) -> Result<bool> {
-        self.change(|table| {
-            Ok(match table.resources.get_mut(id) {
-                Some(kept) => {
-                    kept.resource
-                        .grants
-                        .retain(|old| old.service != grant.service);
-                    kept.resource.grants.push(grant);
-                    true
-                }
-                None => false,
-            })
+        self.change(|table| match table.resources.get_mut(id) {
+            Some(kept) => {
+                kept.resource
+                    .grants
+                    .retain(|old| old.service != grant.service);
+                kept.resource.grants.push(grant);
+                true
+            }
+            None => false,
         })
     }
 
     pub fn revoke_resource(&self, id: &str, service: &str) -> Result<bool> {
         self.change(|table| {
-            Ok(table.resources.get_mut(id).is_some_and(|kept| {
+            table.resources.get_mut(id).is_some_and(|kept| {
                 let before = kept.resource.grants.len();
                 kept.resource
                     .grants
                     .retain(|grant| grant.service != service);
                 before != kept.resource.grants.len()
-            }))
+            })
         })
     }
 }

@@ -316,7 +316,7 @@ impl Service {
     }
 
     /// Whether `tool` is in its IDL; the tools that are not are its runtime's.
-    fn listed(&self, tool: &ToolSpec) -> bool {
+    pub fn listed(&self, tool: &ToolSpec) -> bool {
         tool.public || self.manifest.remix
     }
 

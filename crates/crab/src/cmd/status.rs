@@ -24,19 +24,22 @@ struct Status {
     credential: AuthStatus,
 }
 
-/// Status of the context `named`, or of the one in use.
-pub fn run(client: &Client, named: Option<&str>, json: bool) -> Result<()> {
-    let contexts = Contexts::load()?;
+/// Status of the context `named` in `contexts`, or of the one in use.
+pub fn run(client: &Client, contexts: &Contexts, named: Option<&str>, json: bool) -> Result<()> {
     let context = named
         .or(contexts.current.as_deref())
         .unwrap_or(context::TOKEN)
         .to_owned();
-    let serving = runtime::wait(client.health()).unwrap_or(false);
-    let credential = if client.owner.is_some() {
-        runtime::wait(client.auth_status())?
-    } else {
-        AuthStatus::Local { caller: None }
-    };
+    let (serving, credential) = runtime::wait(async {
+        tokio::join!(client.health(), async {
+            match client.owner {
+                Some(_) => client.auth_status().await,
+                None => Ok(AuthStatus::Local { caller: None }),
+            }
+        })
+    });
+    let serving = serving.unwrap_or(false);
+    let credential = credential?;
     let account = client.owner.as_ref().map(|owner| owner.name().to_owned());
     let plan = if client.owner.is_some() && credential.allows(Scope::UsageRead) {
         match runtime::wait(client.period()) {

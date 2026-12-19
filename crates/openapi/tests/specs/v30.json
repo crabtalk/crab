@@ -123,6 +123,19 @@
           },
           "nullable": {
             "type": "string"
+          },
+          "either": {
+            "nullable": true,
+            "anyOf": [
+              { "type": "string" },
+              { "type": "integer" }
+            ]
+          },
+          "whole": {
+            "nullable": true,
+            "allOf": [
+              { "$ref": "#/components/schemas/Label" }
+            ]
           }
         }
       }

@@ -18,7 +18,26 @@ use rmcp::{
     },
     service::{RequestContext, RoleServer},
 };
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+/// The tools the local host's MCP server lists.
+static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
+    Action::ALL
+        .map(|action| {
+            Tool::new(
+                action.name(),
+                action.description(),
+                Arc::new(action.schema()),
+            )
+            .annotate(
+                ToolAnnotations::new()
+                    .read_only(action.read_only())
+                    .destructive(!action.read_only())
+                    .open_world(true),
+            )
+        })
+        .into()
+});
 
 pub struct Mcp {
     node: Arc<Node>,
@@ -27,6 +46,17 @@ pub struct Mcp {
 impl Mcp {
     pub fn new(node: Arc<Node>) -> Self {
         Self { node }
+    }
+
+    /// Whether `deployed` runs here and lists a tool `caller` may call.
+    fn accessible(&self, deployed: &berm::Service, caller: Option<&Caller>) -> bool {
+        !deployed.name.contains('/')
+            && !self.node.host.stopped(&deployed.name)
+            && deployed
+                .manifest
+                .tools
+                .iter()
+                .any(|tool| deployed.listed(tool) && tool.callable_by(caller.is_some()))
     }
 
     fn definition(&self, name: &str, caller: Option<&Caller>) -> Option<Service> {
@@ -121,22 +151,7 @@ impl ServerHandler for Mcp {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        let tools: Vec<_> = Action::ALL
-            .map(|action| {
-                Tool::new(
-                    action.name(),
-                    action.description(),
-                    Arc::new(action.schema()),
-                )
-                .annotate(
-                    ToolAnnotations::new()
-                        .read_only(action.read_only())
-                        .destructive(!action.read_only())
-                        .open_world(true),
-                )
-            })
-            .into();
-        Ok(ListToolsResult::with_all_items(tools))
+        Ok(ListToolsResult::with_all_items(TOOLS.clone()))
     }
 
     async fn call_tool(
@@ -170,11 +185,9 @@ impl ServerHandler for Mcp {
                 let names: Vec<_> = self
                     .node
                     .list()
-                    .iter()
-                    .filter_map(|service| {
-                        self.definition(&service.name, caller)
-                            .map(|definition| definition.name)
-                    })
+                    .into_iter()
+                    .filter(|deployed| self.accessible(deployed, caller))
+                    .map(|deployed| deployed.name.clone())
                     .collect();
                 return Ok(CallToolResult::success(vec![ContentBlock::text(
                     serde_json::to_string(&names)
@@ -234,12 +247,11 @@ impl ServerHandler for Mcp {
         }
         // A service reads its arguments as the JSON its manifest advertised a
         // schema for, so the object goes across as it arrived.
-        let input = arguments
-            .get("input")
-            .cloned()
-            .unwrap_or_else(|| serde_json::json!({}));
-        let args = serde_json::to_vec(&input)
-            .map_err(|error| McpError::invalid_params(error.to_string(), None))?;
+        let args = match arguments.get("input") {
+            Some(input) => serde_json::to_vec(input)
+                .map_err(|error| McpError::invalid_params(error.to_string(), None))?,
+            None => b"{}".to_vec(),
+        };
 
         match self
             .node
@@ -323,7 +335,11 @@ impl ServerHandler for Mcp {
                 skill,
                 path,
             } => {
-                self.definition(service, caller).ok_or_else(missing)?;
+                self.node
+                    .host
+                    .get(service)
+                    .filter(|deployed| self.accessible(deployed, caller))
+                    .ok_or_else(missing)?;
                 let bytes = self
                     .node
                     .host
