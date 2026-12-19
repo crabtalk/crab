@@ -1260,12 +1260,9 @@ async fn cloudflare_traffic_finds_a_sites_zone_once_with_the_deployments_token()
         "{unset:?}"
     );
 
-    analytics.host.grant(
-        SERVICE,
-        "CLOUDFLARE_TOKEN",
-        "api.cloudflare.com",
-        "cf_fixture",
-    );
+    analytics
+        .host
+        .grant(SERVICE, "CLOUDFLARE", "api.cloudflare.com", "cf_fixture");
     analytics.host.arrange(
         "GET",
         ZONES,

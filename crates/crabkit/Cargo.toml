@@ -19,7 +19,8 @@ neon = ["dep:neon"]
 search-console = ["dep:search-console"]
 stripe = ["dep:stripe"]
 supabase = ["dep:supabase"]
-webpage = ["dep:webpage"]
+upstash = ["dep:upstash"]
+webpage = ["dep:webpage", "webpage/default"]
 
 [dependencies]
 auth = { workspace = true, optional = true }
@@ -31,6 +32,7 @@ neon = { workspace = true, optional = true }
 search-console = { workspace = true, optional = true }
 stripe = { workspace = true, optional = true }
 supabase = { workspace = true, optional = true }
+upstash = { workspace = true, optional = true }
 webpage = { workspace = true, optional = true }
 
 [package.metadata.docs.rs]

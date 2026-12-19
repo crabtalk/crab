@@ -6,9 +6,8 @@ use crate::cmd::login;
 use anyhow::{Context as _, Result, bail};
 use crabtalk_sdk::client::{Client, Owner};
 use serde::{Deserialize, Serialize};
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-use std::{collections::BTreeMap, env, fs, path::PathBuf};
+use std::{collections::BTreeMap, env, fs, io::Write, path::PathBuf};
+use tempfile::NamedTempFile;
 
 /// The context `crab dev` keeps for the address it listens on.
 pub const DEV: &str = "dev";
@@ -90,17 +89,18 @@ impl Contexts {
         toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))
     }
 
+    /// Write the file, readable by its owner alone from before it holds a
+    /// token.
     pub fn save(&self) -> Result<()> {
-        let path = path()?;
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        }
-        fs::write(&path, toml::to_string(self)?)
+        let dir = dir()?;
+        let path = dir.join(FILE);
+        fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+        let mut partial = NamedTempFile::new_in(&dir)
             .with_context(|| format!("cannot write {}", path.display()))?;
-        // It holds tokens.
-        #[cfg(unix)]
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
-            .with_context(|| format!("cannot restrict {}", path.display()))?;
+        partial.write_all(toml::to_string(self)?.as_bytes())?;
+        partial
+            .persist(&path)
+            .with_context(|| format!("cannot write {}", path.display()))?;
         Ok(())
     }
 

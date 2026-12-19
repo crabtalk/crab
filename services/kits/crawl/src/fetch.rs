@@ -20,8 +20,8 @@ pub struct Get<'a> {
 /// GET each of `gets` as `agent`, each request given up when nothing answered
 /// within `timeout` milliseconds, and answer each in its place. The requests
 /// are sent at once, then the redirects their answers name, a batch a round,
-/// following a redirect to a host of its site only: the domain, a subdomain
-/// of it, or a domain it is a subdomain of.
+/// following a redirect over HTTP or HTTPS to a host of its site only: the
+/// domain, a subdomain of it, or a domain it is a subdomain of.
 pub fn get_all(gets: &[Get<'_>], agent: &str, timeout: u64) -> Vec<Result<Response, String>> {
     let mut urls: Vec<Url> = gets.iter().map(|get| get.url.clone()).collect();
     let mut answers: Vec<Option<Result<Response, String>>> = gets.iter().map(|_| None).collect();
@@ -79,6 +79,9 @@ pub fn get_all(gets: &[Get<'_>], agent: &str, timeout: u64) -> Vec<Result<Respon
                 continue;
             };
             match url.join(location) {
+                Ok(next) if !matches!(next.scheme(), "http" | "https") => {
+                    answers[at] = Some(Err(format!("{url}: redirect to {next}, not HTTP")));
+                }
                 Ok(next)
                     if next
                         .host_str()

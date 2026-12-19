@@ -158,7 +158,8 @@ impl Project {
         {
             bail!("{}: image.remix needs image.public", path.display());
         }
-        let secrets = project.deps().secrets;
+        let deps = project.deps();
+        let secrets = &deps.secrets;
         if let Some((_, name)) = secrets
             .iter()
             .enumerate()
@@ -203,8 +204,8 @@ impl Project {
             }
             if let Err(why) =
                 crate::Credential::check_hosts(credential.hosts.as_deref().unwrap_or_default())
-                    .and_then(|()| credential.check_google())
-                    .and_then(|()| credential.credential(id).check_google())
+                    .and_then(|()| credential.check_oauth())
+                    .and_then(|()| credential.credential(id).check_oauth())
             {
                 bail!("{}: credentials.{id}: {why}", path.display());
             }
@@ -221,7 +222,7 @@ impl Project {
         for schedule in project.schedules.values() {
             crate::schedule::parse(schedule)?;
         }
-        project.deps().check_secret_declarations()?;
+        deps.check_secret_declarations()?;
         Ok(project)
     }
 
@@ -301,7 +302,9 @@ impl Project {
                     );
                 }
             } else if declaration.title.is_none()
-                || (declaration.secrets.is_none() && declaration.google.is_none())
+                || (declaration.secrets.is_none()
+                    && declaration.google.is_none()
+                    && declaration.oauth.is_none())
             {
                 bail!("credential `{id}` has no title or secrets, and no linked kit declares it.");
             }

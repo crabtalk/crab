@@ -56,16 +56,11 @@ impl Client {
         name: &str,
         version: Option<&str>,
     ) -> Result<Vec<u8>, Error> {
-        let response = self
-            .send(
-                self.at(Method::GET, &format!("/images/{name}/download"))
-                    .query(&[("version", version)]),
-            )
-            .await?;
-        if !response.status().is_success() {
-            return Err(Error::refusal(response.status(), response.text().await?));
-        }
-        Ok(response.bytes().await?.to_vec())
+        self.bytes(
+            self.at(Method::GET, &format!("/images/{name}/download"))
+                .query(&[("version", version)]),
+        )
+        .await
     }
 
     pub async fn publish_image(&self, name: &str, digest: &str) -> Result<(), Error> {
@@ -396,7 +391,7 @@ impl Client {
 
     /// A tool's answer and the meter its headers carry.
     async fn answered(&self, request: RequestBuilder) -> Result<(Output, Option<Meter>), Error> {
-        let response = request.send().await?;
+        let response = self.send(request).await?;
         let status = response.status();
         let meter = response
             .headers()

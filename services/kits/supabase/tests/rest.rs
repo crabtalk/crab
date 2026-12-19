@@ -242,20 +242,24 @@ fn a_postgrest_error_names_supabase_the_status_message_and_code() {
 
     let failure = supabase.from("nope").get::<Todo>().unwrap_err();
 
-    assert_eq!(
-        failure.message,
-        "Supabase answered 404: Could not find the table 'public.nope' in the schema cache (PGRST205)"
+    assert!(failure.message.starts_with("Supabase 404"));
+    assert!(
+        failure
+            .message
+            .contains("Could not find the table 'public.nope' in the schema cache")
     );
+    assert!(failure.message.contains("PGRST205"));
 }
 
 #[test]
-fn an_unreadable_error_body_names_the_status() {
+fn an_unreadable_error_body_names_the_status_and_keeps_the_body() {
     let supabase = supabase();
     test::respond("GET", TODOS, 502, b"<html>bad gateway</html>");
 
     let failure = supabase.from("todos").get::<Todo>().unwrap_err();
 
-    assert_eq!(failure.message, "Supabase answered 502");
+    assert!(failure.message.starts_with("Supabase 502"));
+    assert!(failure.message.contains("bad gateway"));
 }
 
 #[test]

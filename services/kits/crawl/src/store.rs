@@ -4,7 +4,7 @@
 use crate::{page::Fetched, site::Site};
 use alloc::{string::String, vec::Vec};
 use berm_lang::{CallError, Schema, serde::Deserialize};
-use url::Url;
+use url::{Position, Url};
 
 /// A watched site as last read.
 #[derive(Schema)]
@@ -44,7 +44,8 @@ pub struct Page {
     pub fetched: u64,
     pub title: Option<String>,
     pub description: Option<String>,
-    /// Up to 64 KiB of its text; absent when it holds none.
+    /// Up to 64 KiB of its text; absent when it holds none or its crawler
+    /// keeps no text.
     pub text: Option<String>,
     /// Why nothing was answered, when `status` is 0.
     pub error: Option<String>,
@@ -67,6 +68,9 @@ pub struct Due {
 /// Watch `domains`, each lowercased, read before the sites not `first` when
 /// `first`. Answers how many were new.
 pub(crate) fn watch(domains: &[String], first: bool) -> Result<usize, CallError> {
+    if domains.is_empty() {
+        return Ok(0);
+    }
     let domains: Vec<String> = domains
         .iter()
         .map(|domain| domain.to_ascii_lowercase())
@@ -87,6 +91,9 @@ pub(crate) fn watch(domains: &[String], first: bool) -> Result<usize, CallError>
 }
 
 pub(crate) fn unwatch(domains: &[String]) -> Result<(), CallError> {
+    if domains.is_empty() {
+        return Ok(());
+    }
     let domains: Vec<String> = domains
         .iter()
         .map(|domain| domain.to_ascii_lowercase())
@@ -108,6 +115,9 @@ pub(crate) fn unwatch(domains: &[String]) -> Result<(), CallError> {
 }
 
 pub(crate) fn unlist(urls: &[String]) -> Result<(), CallError> {
+    if urls.is_empty() {
+        return Ok(());
+    }
     berm_lang::rows::<()>(
         "DELETE FROM crawl_urls WHERE url IN (SELECT value FROM json_each(?))",
         &(urls,),
@@ -140,8 +150,9 @@ pub(crate) fn sites_due(
 
 /// Store `site` as `domain`'s read at `now`: its sitemaps' URLs in place of
 /// the last, or the last kept with the sitemaps' failure as its error, and
-/// only the URLs its robots.txt still allows. Answers the bytes written.
-pub(crate) fn read(domain: &str, now: u64, site: &Site) -> Result<usize, CallError> {
+/// only the URLs its robots.txt still allows `agent`. Answers the bytes
+/// written.
+pub(crate) fn read(domain: &str, now: u64, site: &Site, agent: &str) -> Result<usize, CallError> {
     let last = robots(domain)?;
     berm_lang::rows::<()>(
         "UPDATE crawl_sites SET robots = ?, signal = ?, read = ?, failures = 0, error = ?
@@ -180,18 +191,23 @@ pub(crate) fn read(domain: &str, now: u64, site: &Site) -> Result<usize, CallErr
             Ok(_) => "SELECT url FROM crawl_urls WHERE domain = ? AND listed = 1",
             Err(_) => "SELECT url FROM crawl_urls WHERE domain = ?",
         };
+        let applied = site.rules.applied(agent);
         let disallowed: Vec<String> = berm_lang::rows::<(String,)>(statement, &(domain,))?
             .into_iter()
             .filter_map(|(url,)| {
                 Url::parse(&url)
-                    .is_ok_and(|parsed| !site.rules.allows(&parsed))
+                    .is_ok_and(|parsed| {
+                        !applied.allows(&parsed[Position::BeforePath..Position::AfterQuery])
+                    })
                     .then_some(url)
             })
             .collect();
-        berm_lang::rows::<()>(
-            "DELETE FROM crawl_urls WHERE url IN (SELECT value FROM json_each(?))",
-            &(&disallowed,),
-        )?;
+        if !disallowed.is_empty() {
+            berm_lang::rows::<()>(
+                "DELETE FROM crawl_urls WHERE url IN (SELECT value FROM json_each(?))",
+                &(&disallowed,),
+            )?;
+        }
     }
     let urls: usize = site
         .urls
@@ -232,6 +248,9 @@ pub(crate) fn list(
     urls: &[(String, &str)],
     bytes: Option<usize>,
 ) -> Result<usize, CallError> {
+    if urls.is_empty() {
+        return Ok(0);
+    }
     let bytes = bytes.map(|bytes| bytes as u64);
     let new = berm_lang::rows::<(u8,)>(
         "INSERT INTO crawl_urls (url, domain, kind, listed, bytes, due)
@@ -269,6 +288,16 @@ pub(crate) fn pages_due(before: u64, limit: usize) -> Result<Vec<Due>, CallError
           LIMIT ?2",
         &(before, limit as u64),
     )
+}
+
+/// Whether a page is due by `before` on a site read.
+pub(crate) fn any_page_due(before: u64) -> Result<bool, CallError> {
+    Ok(!berm_lang::rows::<(u8,)>(
+        "SELECT 1 FROM crawl_urls u JOIN crawl_sites s ON s.domain = u.domain
+          WHERE s.read > 0 AND u.due <= ? LIMIT 1",
+        &(before,),
+    )?
+    .is_empty())
 }
 
 /// Store what fetching `due` at `now` found. Answers the bytes written.
@@ -334,12 +363,12 @@ pub(crate) fn fetched(due: &Due, now: u64, fetched: &Fetched) -> Result<usize, C
     }
 }
 
-/// The site `domain` as last read, when it is watched.
+/// The site `domain`, lowercased, as last read, when it is watched.
 pub fn site(domain: &str) -> Result<Option<Watched>, CallError> {
     Ok(berm_lang::rows::<Watched>(
         "SELECT domain, robots, signal, read, failures, error, failed FROM crawl_sites
           WHERE domain = ?",
-        &(domain,),
+        &(domain.to_ascii_lowercase(),),
     )?
     .pop())
 }
@@ -354,12 +383,13 @@ pub fn failed(since: u64, limit: usize) -> Result<Vec<Watched>, CallError> {
     )
 }
 
-/// The URLs `domain`'s sitemaps list, of `kind` when given, in URL order.
+/// The URLs `domain`'s sitemaps list, `domain` lowercased, of `kind` when
+/// given, in URL order.
 pub fn urls(domain: &str, kind: Option<&str>) -> Result<Vec<Listed>, CallError> {
     berm_lang::rows::<Listed>(
         "SELECT url, kind, lastmod FROM crawl_urls
           WHERE domain = ? AND (? IS NULL OR kind = ?) ORDER BY url",
-        &(domain, kind, kind),
+        &(domain.to_ascii_lowercase(), kind, kind),
     )
 }
 

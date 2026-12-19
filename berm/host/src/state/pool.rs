@@ -32,15 +32,14 @@ impl Pools {
 
     /// `scope`'s pool.
     pub(crate) fn pool(&self, scope: &str) -> Arc<Pool> {
-        self.pools
-            .lock()
-            .entry(scope.to_owned())
-            .or_insert_with(|| {
-                let pool = Arc::new(Pool::default());
-                pool.limit(self.limit(scope));
-                pool
-            })
-            .clone()
+        let mut pools = self.pools.lock();
+        if let Some(pool) = pools.get(scope) {
+            return pool.clone();
+        }
+        let pool = Arc::new(Pool::default());
+        pool.limit(self.limit(scope));
+        pools.insert(scope.to_owned(), pool.clone());
+        pool
     }
 
     fn limit(&self, scope: &str) -> u64 {

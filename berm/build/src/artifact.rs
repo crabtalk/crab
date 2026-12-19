@@ -7,7 +7,6 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use serde_json::Value;
 use std::{
     io::Read,
     path::{Path, PathBuf},
@@ -21,6 +20,15 @@ pub struct Artifact {
     pub manifest_path: ManifestPath,
     pub filenames: Vec<PathBuf>,
     pub target: Target,
+}
+
+/// One line of cargo's JSON messages.
+#[derive(Deserialize)]
+#[serde(tag = "reason", rename_all = "kebab-case")]
+enum Message {
+    CompilerArtifact(Artifact),
+    #[serde(other)]
+    Other,
 }
 
 impl Artifact {
@@ -48,10 +56,13 @@ impl Artifact {
         }
         stdout
             .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-            .filter(|message| message["reason"] == "compiler-artifact")
-            .map(|message| {
-                serde_json::from_value(message).context("cargo reported an artifact it never does")
+            .filter_map(|line| match serde_json::from_str::<Message>(line) {
+                Ok(Message::CompilerArtifact(artifact)) => Some(Ok(artifact)),
+                Ok(Message::Other) => None,
+                Err(error) if error.is_data() => {
+                    Some(Err(error).context("cargo reported an artifact it never does"))
+                }
+                Err(_) => None,
             })
             .collect()
     }

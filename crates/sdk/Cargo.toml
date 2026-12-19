@@ -16,7 +16,7 @@ berm-api.workspace = true
 berm-abi.workspace = true
 reqwest = { workspace = true, optional = true, features = ["json", "query", "rustls", "stream"] }
 serde = { workspace = true, features = ["std"] }
-tokio = { workspace = true, optional = true, features = ["fs", "time"] }
+tokio = { workspace = true, optional = true, features = ["time"] }
 serde_json = { workspace = true, features = ["std"] }
 toml = { workspace = true, features = ["preserve_order"] }
 utoipa = { workspace = true, optional = true }

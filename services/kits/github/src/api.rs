@@ -8,11 +8,10 @@ use alloc::{
 };
 use berm_lang::{
     Result,
-    http::{Client, Response},
+    http::{self, Client, Response},
     serde::{Serialize, de::DeserializeOwned},
     serde_json,
 };
-use url::Url;
 
 const API: &str = "https://api.github.com";
 const AUTHORIZATION: &str = "Bearer {secret:GITHUB_TOKEN}";
@@ -31,16 +30,20 @@ fn request(
     query: &[(&str, String)],
     body: &[u8],
 ) -> Result<Response> {
-    let mut url = Url::parse(API).expect("constant origin");
-    url.path_segments_mut()
-        .expect("HTTP URL")
-        .extend(["repos", owner, repo])
-        .extend(path);
-    if !query.is_empty() {
-        url.query_pairs_mut()
-            .extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
+    let mut url = String::from(API) + "/repos";
+    for segment in [owner, repo].into_iter().chain(path.iter().copied()) {
+        if matches!(segment, "." | "..") {
+            return Err("Name a GitHub owner and repository other than `.` and `..`".into());
+        }
+        url.push('/');
+        url.push_str(&http::encode(segment));
     }
-    fetch(method, url.as_str(), body, AUTHORIZATION)
+    if !query.is_empty() {
+        let fields: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        url.push('?');
+        url.push_str(&http::form(&fields));
+    }
+    fetch(method, &url, body, AUTHORIZATION)
 }
 
 pub(crate) fn fetch(method: &str, url: &str, body: &[u8], authorization: &str) -> Result<Response> {
@@ -88,9 +91,11 @@ fn list<T: DeserializeOwned>(
             if !relations.split(';').any(|rel| rel.trim() == "rel=\"next\"") {
                 return None;
             }
-            let url = Url::parse(target.strip_prefix('<')?).ok()?;
-            url.query_pairs()
-                .find_map(|(key, value)| (key == "page").then(|| value.parse().ok()).flatten())
+            let (_, query) = target.strip_prefix('<')?.split_once('?')?;
+            let query = query.split('#').next().unwrap_or_default();
+            query
+                .split('&')
+                .find_map(|pair| pair.strip_prefix("page=")?.parse().ok())
         })
     });
     Ok((response.read("GitHub")?, next))

@@ -9,10 +9,7 @@ use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
-use berm_lang::{
-    Result, http,
-    serde::{Deserialize, de::DeserializeOwned},
-};
+use berm_lang::{Result, http, serde::Deserialize};
 use github::oauth;
 
 #[derive(Deserialize)]
@@ -56,10 +53,14 @@ impl Identity {
                 "{form}&client_id={{secret:GOOGLE_CLIENT_ID}}&client_secret={{secret:GOOGLE_CLIENT_SECRET}}"
             ),
         )?;
-        let user: GoogleUser = get(
-            "Google",
+        let user: GoogleUser = http::Client {
+            name: "Google",
+            headers: &[("Authorization", &format!("Bearer {access}"))],
+        }
+        .json(
+            "GET",
             "https://openidconnect.googleapis.com/v1/userinfo",
-            &[("Authorization", &format!("Bearer {access}"))],
+            b"",
         )?;
         Ok(Self {
             provider: "google".to_owned(),
@@ -69,15 +70,4 @@ impl Identity {
             avatar: user.picture,
         })
     }
-}
-
-/// What `provider` answers a `GET` of `url`, read as `T`.
-fn get<T: DeserializeOwned>(provider: &str, url: &str, headers: &[(&str, &str)]) -> Result<T> {
-    let response = http::fetch("GET", url, headers, b"")?;
-    if !response.is_success() {
-        return Err(format!("{provider} answered {} for the user", response.status).into());
-    }
-    response
-        .json()
-        .map_err(|_| format!("{provider} answered a user this service cannot read").into())
 }

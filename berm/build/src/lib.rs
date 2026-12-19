@@ -50,141 +50,180 @@ const OUT: &str = "berm";
 ///
 /// One build at a time across processes, on a lock in the target directory.
 pub fn build(dir: &Path, package: Option<&str>) -> Result<PathBuf> {
-    let mut toolchain = Toolchain::new(dir)?;
-    toolchain.target(dir)?;
-    let metadata = Metadata::read(&toolchain, dir)?;
-    let service = metadata.package(dir, package)?;
-    let project = Project::read(&service.manifest_path.dir().join(project::FILE))?;
-    project.check_service(service.manifest_path.dir())?;
-    if !service
-        .targets
-        .iter()
-        .any(|target| target.crate_types.iter().any(|kind| kind == "cdylib"))
-    {
-        bail!(
-            "{} builds no cdylib; a service's Cargo.toml has `[lib] crate-type = [\"cdylib\", \"rlib\"]`",
-            service.name
-        );
-    }
-    let skills = project
-        .skills(service.manifest_path.dir())
-        .map(|dir| Skills::read(&dir))
-        .transpose()?
-        .unwrap_or_default();
-    let mut record = ServiceRecord {
-        public: project.image.as_ref().is_some_and(|image| image.public),
-        remix: project.image.as_ref().is_some_and(|image| image.remix),
-        name: service.name.clone(),
-        version: service.version.clone(),
-        lang: String::new(),
-        description: service.description.clone().unwrap_or_default(),
-        homepage: service.homepage.clone().unwrap_or_default(),
-        repository: service.repository.clone().unwrap_or_default(),
-        readme: match &service.readme {
-            Some(readme) => {
-                let path = service.manifest_path.dir().join(readme);
-                fs::read_to_string(&path)
-                    .with_context(|| format!("cannot read {}", path.display()))?
-            }
-            None => String::new(),
-        },
-        logo: project.image.as_ref().and_then(|image| image.logo.clone()),
-        skills: skills.index,
-        buffer: project.buffer(),
-        deps: project.deps(),
-        database: project
-            .storage
-            .migrations
-            .service(service.manifest_path.dir())
-            .map(|dir| migrations(&dir))
-            .transpose()?,
-        caller_storage: project
-            .storage
-            .migrations
-            .caller(service.manifest_path.dir())
-            .map(|dir| migrations(&dir))
-            .transpose()?,
-        database_size: project.storage.size(),
-        crons: Default::default(),
-        credential_hosts: project.credential_hosts(),
-    };
+    Builder::new(dir)?.build(package)
+}
 
-    let out = metadata.target_directory.join(OUT);
-    fs::create_dir_all(&out).with_context(|| format!("cannot create {}", out.display()))?;
-    let lock = fs::File::create(out.join("build.lock"))?;
-    lock.lock()?;
+/// The build tools and packages of the workspace a directory is in, read once
+/// for every service built from it.
+pub struct Builder {
+    dir: PathBuf,
+    toolchain: Toolchain,
+    metadata: Metadata,
+}
 
-    let spec = format!("{}@{}", service.name, service.version);
-    let artifacts = Artifact::build(
-        &toolchain,
-        dir,
-        &["--release", "--target", TARGET, "--lib", "-p", &spec],
-    )
-    .with_context(|| format!("building {}", service.name))?;
-    let guest = metadata.target_directory.join(TARGET);
-    let built = artifacts
-        .iter()
-        .filter(|artifact| artifact.manifest_path == service.manifest_path)
-        .flat_map(|artifact| &artifact.filenames)
-        .find(|file| {
-            file.extension()
-                .is_some_and(|extension| extension == "wasm")
+impl Builder {
+    pub fn new(dir: &Path) -> Result<Self> {
+        let mut toolchain = Toolchain::new(dir)?;
+        toolchain.target(dir)?;
+        let metadata = Metadata::read(&toolchain, dir)?;
+        Ok(Self {
+            dir: dir.to_owned(),
+            toolchain,
+            metadata,
         })
-        .with_context(|| format!("cargo built no image of {}", service.name))?;
-    let bytes = fs::read(built).with_context(|| format!("cannot read {}", built.display()))?;
-    let kits = kits(&artifacts, &service.manifest_path, &guest)?;
-    record.lang = artifacts
-        .iter()
-        .filter_map(|artifact| artifact.package().ok())
-        .find(|(name, _)| name == "berm-lang")
-        .map(|(_, version)| version)
-        .unwrap_or_default();
-
-    project.check_credentials(&kits)?;
-    let bytes = match skills.content.is_empty() {
-        true => bytes,
-        false => Image(&bytes).with_section(SKILLS_SECTION, &skills.content)?,
-    };
-    let bare = Image(&bytes).with_section(SERVICE_SECTION, &serde_json::to_vec(&record)?)?;
-    let bare = Image(&bare).with_section(KITS_SECTION, &serde_json::to_vec(&kits)?)?;
-    let declared = Manifest::try_from(bare.as_slice())
-        .with_context(|| format!("{} is not a service", service.name))?;
-    if project.storage.size.is_none()
-        && project.storage.seed.is_none()
-        && declared.accepts_database_size(0)
-    {
-        record.database_size = 0;
     }
-    for (name, cron) in &project.schedules {
-        let Some(tool) = declared.tools.iter().find(|tool| tool.name == *name) else {
-            bail!("[schedules] names missing tool {name}");
+
+    /// [`build`] `package`, from the directory the builder was made in.
+    pub fn build(&self, package: Option<&str>) -> Result<PathBuf> {
+        let Self {
+            dir,
+            toolchain,
+            metadata,
+        } = self;
+        let service = metadata.package(dir, package)?;
+        let project = Project::read(&service.manifest_path.dir().join(project::FILE))?;
+        project.check_service(service.manifest_path.dir())?;
+        if !service
+            .targets
+            .iter()
+            .any(|target| target.crate_types.iter().any(|kind| kind == "cdylib"))
+        {
+            bail!(
+                "{} builds no cdylib; a service's Cargo.toml has `[lib] crate-type = [\"cdylib\", \"rlib\"]`",
+                service.name
+            );
+        }
+        let skills = project
+            .skills(service.manifest_path.dir())
+            .map(|dir| Skills::read(&dir))
+            .transpose()?
+            .unwrap_or_default();
+        let mut record = ServiceRecord {
+            public: project.image.as_ref().is_some_and(|image| image.public),
+            remix: project.image.as_ref().is_some_and(|image| image.remix),
+            name: service.name.clone(),
+            version: service.version.clone(),
+            lang: String::new(),
+            description: service.description.clone().unwrap_or_default(),
+            homepage: service.homepage.clone().unwrap_or_default(),
+            repository: service.repository.clone().unwrap_or_default(),
+            readme: match &service.readme {
+                Some(readme) => {
+                    let path = service.manifest_path.dir().join(readme);
+                    fs::read_to_string(&path)
+                        .with_context(|| format!("cannot read {}", path.display()))?
+                }
+                None => String::new(),
+            },
+            logo: project.image.as_ref().and_then(|image| image.logo.clone()),
+            skills: skills.index,
+            buffer: project.buffer(),
+            deps: project.deps(),
+            database: project
+                .storage
+                .migrations
+                .service(service.manifest_path.dir())
+                .map(|dir| migrations(&dir))
+                .transpose()?,
+            caller_storage: project
+                .storage
+                .migrations
+                .caller(service.manifest_path.dir())
+                .map(|dir| migrations(&dir))
+                .transpose()?,
+            database_size: project.storage.size(),
+            crons: Default::default(),
+            credential_hosts: project.credential_hosts(),
         };
-        if !tool.cron {
-            bail!("[schedules] names {name}, which is not a cron tool");
-        }
-        record.crons.insert(name.clone(), cron.clone());
-    }
-    for tool in declared.tools.iter().filter(|tool| tool.cron) {
-        if !record.crons.contains_key(&tool.name) {
-            bail!("cron tool {} needs a schedule in [schedules]", tool.name);
-        }
-    }
-    let bytes = Image(&bytes).with_section(SERVICE_SECTION, &serde_json::to_vec(&record)?)?;
-    let bytes = Image(&bytes).with_section(KITS_SECTION, &serde_json::to_vec(&kits)?)?;
-    let manifest = Manifest::try_from(bytes.as_slice())
-        .with_context(|| format!("{} is not a service", service.name))?;
-    crabtalk_sdk::catalog::Catalog::listed()
-        .check_manifest(&manifest)
-        .map_err(anyhow::Error::msg)?;
 
-    let file = built
-        .file_name()
-        .context("cargo built an image with no name")?;
-    let image = out.join(file);
-    let partial = out.join(format!("{}.{}", file.to_string_lossy(), process::id()));
-    fs::write(&partial, &bytes).with_context(|| format!("cannot write {}", partial.display()))?;
-    fs::rename(&partial, &image).with_context(|| format!("cannot write {}", image.display()))?;
-    Ok(image)
+        let out = metadata.target_directory.join(OUT);
+        fs::create_dir_all(&out).with_context(|| format!("cannot create {}", out.display()))?;
+        let lock = fs::File::create(out.join("build.lock"))?;
+        lock.lock()?;
+
+        let spec = format!("{}@{}", service.name, service.version);
+        let artifacts = Artifact::build(
+            toolchain,
+            dir,
+            &["--release", "--target", TARGET, "--lib", "-p", &spec],
+        )
+        .with_context(|| format!("building {}", service.name))?;
+        let guest = metadata.target_directory.join(TARGET);
+        let built = artifacts
+            .iter()
+            .filter(|artifact| artifact.manifest_path == service.manifest_path)
+            .flat_map(|artifact| &artifact.filenames)
+            .find(|file| {
+                file.extension()
+                    .is_some_and(|extension| extension == "wasm")
+            })
+            .with_context(|| format!("cargo built no image of {}", service.name))?;
+        let bytes = fs::read(built).with_context(|| format!("cannot read {}", built.display()))?;
+        let kits = kits(&artifacts, &service.manifest_path, &guest)?;
+        record.lang = artifacts
+            .iter()
+            .filter_map(|artifact| artifact.package().ok())
+            .find(|(name, _)| name == "berm-lang")
+            .map(|(_, version)| version)
+            .unwrap_or_default();
+
+        project.check_credentials(&kits)?;
+        let bytes = match skills.content.is_empty() {
+            true => bytes,
+            false => Image(&bytes).with_section(SKILLS_SECTION, &skills.content)?,
+        };
+        let kits = serde_json::to_vec(&kits)?;
+        let declared_record = serde_json::to_vec(&record)?;
+        let bare = Image(&bytes).with_section(SERVICE_SECTION, &declared_record)?;
+        let bare = Image(&bare).with_section(KITS_SECTION, &kits)?;
+        let declared = Manifest::try_from(bare.as_slice())
+            .with_context(|| format!("{} is not a service", service.name))?;
+        if project.storage.size.is_none()
+            && project.storage.seed.is_none()
+            && declared.accepts_database_size(0)
+        {
+            record.database_size = 0;
+        }
+        for (name, cron) in &project.schedules {
+            let Some(tool) = declared.tools.iter().find(|tool| tool.name == *name) else {
+                bail!("[schedules] names missing tool {name}");
+            };
+            if !tool.cron {
+                bail!("[schedules] names {name}, which is not a cron tool");
+            }
+            record.crons.insert(name.clone(), cron.clone());
+        }
+        for tool in declared.tools.iter().filter(|tool| tool.cron) {
+            if !record.crons.contains_key(&tool.name) {
+                bail!("cron tool {} needs a schedule in [schedules]", tool.name);
+            }
+        }
+        let finished = serde_json::to_vec(&record)?;
+        let (bytes, manifest) = match finished == declared_record {
+            true => (bare, declared),
+            false => {
+                let bytes = Image(&bytes).with_section(SERVICE_SECTION, &finished)?;
+                let bytes = Image(&bytes).with_section(KITS_SECTION, &kits)?;
+                let manifest = Manifest::try_from(bytes.as_slice())
+                    .with_context(|| format!("{} is not a service", service.name))?;
+                (bytes, manifest)
+            }
+        };
+        crabtalk_sdk::catalog::Catalog::listed()
+            .check_manifest(&manifest)
+            .map_err(anyhow::Error::msg)?;
+
+        let file = built
+            .file_name()
+            .context("cargo built an image with no name")?;
+        let image = out.join(file);
+        let partial = out.join(format!("{}.{}", file.to_string_lossy(), process::id()));
+        fs::write(&partial, &bytes)
+            .with_context(|| format!("cannot write {}", partial.display()))?;
+        fs::rename(&partial, &image)
+            .with_context(|| format!("cannot write {}", image.display()))?;
+        Ok(image)
+    }
 }
 
 /// Linked packages contribute requirements and migrations, not their deployment settings.

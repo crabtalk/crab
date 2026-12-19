@@ -15,7 +15,9 @@ use crate::{
     tape::{Deck, Taping},
 };
 use anyhow::{Context, Result, bail};
-use berm_api::{Budget, Manifest, Output, Runtime, ToolSpec, digest, host, schema::Validator};
+use berm_api::{
+    Budget, Manifest, Output, Runtime, ToolSpec, host, schema::Validator, skill::Skill,
+};
 use std::{
     collections::BTreeMap,
     error, fmt,
@@ -47,10 +49,13 @@ pub struct Service {
     /// A remix's text in place of its image's, set once it is deployed or
     /// restored as one.
     pub text: std::sync::OnceLock<berm_api::remix::Text>,
+    /// [`Service::text`]'s skills index, `None` when it refuses them; read
+    /// on first use.
+    text_skills: std::sync::OnceLock<Option<Vec<Skill>>>,
     /// The manifest's deps, as every invocation's [`Callsite`] carries them.
     deps: Arc<Deps>,
     /// Tool metadata, independent of executable residency.
-    tools: BTreeMap<String, Tool>,
+    tools: BTreeMap<Arc<str>, Tool>,
     /// What each invocation runs inside.
     enter: Enter,
     /// What `berm.now` answers.
@@ -70,6 +75,8 @@ pub struct Service {
 }
 
 struct Tool {
+    /// Its export, [`abi::TOOL_PREFIX`] and its name.
+    export: String,
     query: bool,
     /// What one invocation of it is held to.
     budget: Budget,
@@ -84,9 +91,12 @@ pub(crate) enum Load {
 }
 
 impl Service {
+    /// Load `image`, whose sha256 is `digest`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn load(
         engine: &Engine,
         image: &[u8],
+        digest: String,
         name: impl Into<Arc<str>>,
         syscalls: &[Syscall],
         calls: &Calls,
@@ -95,10 +105,34 @@ impl Service {
     ) -> Result<Self> {
         let table = syscall::table(syscalls)?;
         let restoring = !matches!(load, Load::Deploy);
+        let mut exported = Vec::new();
+        // Where the last skills section's data starts, and the first's length.
+        let (mut skills, mut skilled) = (0, None);
+        for payload in Parser::new(0).parse_all(image) {
+            let exports = match payload? {
+                Payload::ExportSection(exports) => exports,
+                Payload::CustomSection(section) if section.name() == abi::SKILLS_SECTION => {
+                    skills = section.data_offset();
+                    skilled.get_or_insert(section.data().len());
+                    continue;
+                }
+                _ => continue,
+            };
+            for export in exports {
+                let export = export?;
+                if export.kind != ExternalKind::Func {
+                    continue;
+                }
+                if let Some(name) = export.name.strip_prefix(abi::TOOL_PREFIX) {
+                    exported.push(name);
+                }
+            }
+        }
+        let skilled = skilled.unwrap_or_default();
         let (compiled, bytes) = match load {
             Load::Restore(bytes) => (None, bytes),
             load => {
-                let (compiled, bytes) = Image::compile(engine, image, table.clone())
+                let (compiled, bytes) = Image::compile(engine, image, table.clone(), skilled)
                     .context("failed to compile service")?;
                 (matches!(load, Load::Deploy).then_some(compiled), bytes)
             }
@@ -113,41 +147,30 @@ impl Service {
         {
             bail!("service imports {import:?}, which this host does not link");
         }
-        let mut tools = BTreeMap::new();
-        let mut skills = 0;
-        for payload in Parser::new(0).parse_all(image) {
-            let exports = match payload? {
-                Payload::ExportSection(exports) => exports,
-                Payload::CustomSection(section) if section.name() == abi::SKILLS_SECTION => {
-                    skills = section.data_offset();
-                    continue;
-                }
-                _ => continue,
-            };
-            for export in exports {
-                let export = export?;
-                if export.kind != ExternalKind::Func {
-                    continue;
-                }
-                let Some(name) = export.name.strip_prefix(abi::TOOL_PREFIX) else {
-                    continue;
-                };
-                let spec = manifest.tools.iter().find(|spec| spec.name == name);
-                tools.insert(
-                    name.to_owned(),
-                    Tool {
-                        query: spec.is_some_and(|spec| spec.query),
-                        budget: spec
-                            .and_then(|spec| spec.budget)
-                            .map_or(engine.budget, |limits| limits.over(engine.budget)),
-                        parameters: spec
-                            .filter(|spec| {
-                                spec.public && spec.parameters.get("properties").is_some()
+        let mut tools: BTreeMap<Arc<str>, Tool> = BTreeMap::new();
+        for name in exported {
+            let spec = manifest.tools.iter().find(|spec| spec.name == name);
+            tools.insert(
+                name.into(),
+                Tool {
+                    export: format!("{}{name}", abi::TOOL_PREFIX),
+                    query: spec.is_some_and(|spec| spec.query),
+                    budget: spec
+                        .and_then(|spec| spec.budget)
+                        .map_or(engine.budget, |limits| limits.over(engine.budget)),
+                    parameters: spec.and_then(ToolSpec::validator).and_then(|validator| {
+                        validator
+                            .inspect_err(|error| {
+                                tracing::warn!(
+                                    tool = %name,
+                                    %error,
+                                    "a tool's parameters do not compile; its arguments go unchecked"
+                                )
                             })
-                            .and_then(|spec| Validator::try_from(&spec.parameters).ok()),
-                    },
-                );
-            }
+                            .ok()
+                    }),
+                },
+            );
         }
         if tools.is_empty() {
             bail!("service exports no tools");
@@ -159,7 +182,7 @@ impl Service {
             };
             if !restoring {
                 return Err(engine::PastMost {
-                    tool: name.clone(),
+                    tool: name.to_string(),
                     key,
                 }
                 .into());
@@ -169,7 +192,7 @@ impl Service {
         }
         // Deploys only: a restore runs what was deployed.
         for tool in manifest.tools.iter().filter(|_| !restoring) {
-            if !tools.contains_key(&tool.name) {
+            if !tools.contains_key(tool.name.as_str()) {
                 bail!(
                     "service manifest declares tool {:?}, which it does not export",
                     tool.name
@@ -197,6 +220,7 @@ impl Service {
         let source = Source::new(
             engine,
             image,
+            skilled,
             table,
             pool.clone(),
             running.clone(),
@@ -205,9 +229,10 @@ impl Service {
         Ok(Self {
             issuer: (calls.named)(&name).into(),
             name,
-            digest: digest::hex(image),
+            digest,
             storage_id: Default::default(),
             text: Default::default(),
+            text_skills: Default::default(),
             image: source,
             skills,
             reserve: engine.reserve.clone(),
@@ -249,7 +274,7 @@ impl Service {
 
     /// The tools this service exports, as its export table reports them.
     pub fn tools(&self) -> impl Iterator<Item = &str> {
-        self.tools.keys().map(String::as_str)
+        self.tools.keys().map(AsRef::as_ref)
     }
 
     /// Whether `tool` is one any caller may reach.
@@ -291,7 +316,7 @@ impl Service {
     }
 
     /// Whether `tool` is in its IDL; the tools that are not are its runtime's.
-    fn listed(&self, tool: &ToolSpec) -> bool {
+    pub fn listed(&self, tool: &ToolSpec) -> bool {
         tool.public || self.manifest.remix
     }
 
@@ -339,7 +364,10 @@ impl Service {
             vars: deps.vars.clone(),
         };
         if let Some(text) = self.text.get() {
-            text.serve(&mut idl);
+            let skills = self
+                .text_skills
+                .get_or_init(|| text.skills().ok().map(|skills| skills.index));
+            text.serve(&mut idl, skills.as_deref());
         }
         idl
     }
@@ -448,6 +476,7 @@ impl Service {
     /// Run one tool as `link`, a link of a chain another runtime holds,
     /// metered in `meters`. The chain's journal starts here, and what this link
     /// changes is handed back as [`Outcome::changes`] like a first call's.
+    /// Refused when `link`'s stack is empty.
     pub async fn link(
         &self,
         link: Link,
@@ -465,6 +494,9 @@ impl Service {
             deadline,
             stack,
         } = link;
+        if stack.is_empty() {
+            return Err(Refused("the link names no service in its stack".to_owned()).into());
+        }
         let journal = Arc::new(Journal::default());
         let Ended { result, denied } = self
             .invoke(
@@ -523,19 +555,23 @@ impl Service {
         parent: Option<&Callsite>,
     ) -> Result<Ended> {
         let (at_ms, began) = ((self.now)(), Instant::now());
-        let Some(&Tool {
-            query: declared,
-            budget,
-            ..
-        }) = self.tools.get(tool)
+        let Some((
+            name,
+            Tool {
+                export,
+                query: declared,
+                budget,
+                ..
+            },
+        )) = self.tools.get_key_value(tool)
         else {
             bail!("service exports no tool named {tool:?}");
         };
-        let export = format!("{}{tool}", abi::TOOL_PREFIX);
+        let (declared, budget) = (*declared, *budget);
         let mut at = Callsite {
             service: self.name.clone(),
             storage_id: self.storage_id.get().map(|id| Arc::from(id.as_str())),
-            tool: tool.into(),
+            tool: name.clone(),
             budget,
             digest: self.digest.as_str().into(),
             deps: self.deps.clone(),
@@ -630,7 +666,7 @@ impl Service {
             false => image
                 .as_ref()
                 .expect("input fits the buffer")
-                .call(&export, invocation)
+                .call(export, invocation)
                 .await
                 .with_context(|| format!("service trapped in {tool}"))
                 .and_then(|finished| ended(finished, buffer)),

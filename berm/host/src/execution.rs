@@ -58,6 +58,7 @@ impl<E: Env> Host<E> {
         run: bool,
     ) -> Result<Invoked> {
         let meters = Arc::new(Meters::default());
+        let nesting = self.calls.nesting(call);
         let outcome = deployed
             .call_as(
                 caller,
@@ -72,7 +73,7 @@ impl<E: Env> Host<E> {
                 run,
             )
             .await;
-        let nested = self.calls.take_nested(call);
+        let nested = nesting.take();
         let meters = meters.take();
         let own = meters
             .iter()
@@ -81,7 +82,7 @@ impl<E: Env> Host<E> {
                 own += *used;
                 own
             });
-        let meter = self.metered(meters);
+        let meter = self.metered(&meters);
         let ended = match outcome {
             Ok(outcome) => self.commit_outcome(outcome).await,
             Err(error) => Err(error),
@@ -114,13 +115,13 @@ impl<E: Env> Host<E> {
 
     /// Count a chain's `meters` against the tools of the services this host
     /// runs, and answer their sum over every service the chain reached.
-    pub(crate) fn metered(&self, meters: ByTool) -> Meter {
+    pub(crate) fn metered(&self, meters: &ByTool) -> Meter {
         let mut total = Meter::default();
         for ((service, tool), used) in meters {
-            if self.berm.get(&service).is_some() {
-                self.meters.record(&service, &tool, used);
+            if self.berm.get(service).is_some() {
+                self.meters.record(service, tool, *used);
             }
-            total += used;
+            total += *used;
         }
         total
     }

@@ -94,3 +94,21 @@ fn a_renamed_context_stays_in_use() {
         .insert("dev".into(), contexts.contexts["prod"].clone());
     assert!(contexts.rename("prod", "dev").is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn the_contexts_file_is_readable_by_its_owner_alone() {
+    use std::{os::unix::fs::PermissionsExt, process::Command};
+    let home = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crab"))
+        .args(["context", "add", "cloud", "https://cloud.example"])
+        .args(["--token", "ck_secret", "--user", "alice"])
+        .env("HOME", home.path())
+        .env_remove(TOKEN)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let file = home.path().join(".crab/contexts.toml");
+    let mode = std::fs::metadata(file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}

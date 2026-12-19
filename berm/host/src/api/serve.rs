@@ -309,7 +309,7 @@ async fn call<E: Env>(
 ) -> Result<Response, Denied> {
     let caller = caller.map(|Extension(caller)| caller);
     let called = host
-        .outside(&service, &tool, false, args.to_vec(), caller, headers)
+        .outside(&service, &tool, false, args, caller, headers)
         .await?;
     Ok(outside_response(called))
 }
@@ -371,7 +371,7 @@ async fn webhook<E: Env>(
     Path(Tool { tool }): Path<Tool>,
     event: Bytes,
 ) -> Result<StatusCode, Denied> {
-    host.webhook(&service, &tool, event.to_vec()).await?;
+    host.webhook(&service, &tool, event).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -388,7 +388,12 @@ async fn socket<E: Env>(
 ) -> Result<Response, Denied> {
     let caller = caller.map(|Extension(caller)| caller);
     let socket = host.open_socket(&service, &tool, caller, headers).await?;
-    Ok(upgrade.on_upgrade(move |client| bridge(host, socket, client)))
+    let (closing, id) = (host.clone(), socket.id.clone());
+    Ok(upgrade
+        .on_failed_upgrade(move |_| {
+            tokio::spawn(async move { closing.close_socket(&id, socket::ABNORMAL).await });
+        })
+        .on_upgrade(move |client| bridge(host, socket, client)))
 }
 
 /// Carry frames between `client` and `socket` until either end closes, then
@@ -459,19 +464,22 @@ async fn export<E: Env>(
     Extension(Named(service)): Extension<Named>,
 ) -> Result<Response, Denied> {
     let file = host.export(&service).await?;
-    sqlite_file(file, service.rsplit('/').next().unwrap_or(&service))
+    sqlite_file(file, service.rsplit('/').next().unwrap_or(&service)).await
 }
 
-pub(crate) fn sqlite_file(file: tempfile::NamedTempFile, name: &str) -> Result<Response, Denied> {
-    let length = file
-        .as_file()
-        .metadata()
-        .map_err(|error| crate::deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
-        .len();
-    let reader = tokio::fs::File::from_std(
-        file.reopen()
-            .map_err(|error| crate::deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?,
-    );
+pub(crate) async fn sqlite_file(
+    file: tempfile::NamedTempFile,
+    name: &str,
+) -> Result<Response, Denied> {
+    let (file, reader, length) = tokio::task::spawn_blocking(move || {
+        let length = file.as_file().metadata()?.len();
+        let reader = file.reopen()?;
+        Ok::<_, std::io::Error>((file, reader, length))
+    })
+    .await
+    .map_err(anyhow::Error::from)?
+    .map_err(|error| crate::deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    let reader = tokio::fs::File::from_std(reader);
     let stream =
         futures_util::stream::try_unfold((reader, file), |(mut reader, file)| async move {
             let mut chunk = vec![0; 64 * 1024];

@@ -17,7 +17,7 @@ async fn deployed() -> Result<TestHost> {
 async fn a_webhook_runs_its_tool_with_the_body_as_arguments() -> Result<()> {
     let host = deployed().await?;
     host.host
-        .webhook("keeper", "hook", br#"{"word":"crab"}"#.to_vec())
+        .webhook("keeper", "hook", br#"{"word":"crab"}"#.to_vec().into())
         .await
         .expect("the webhook runs");
     assert_eq!(
@@ -33,7 +33,7 @@ async fn a_webhook_for_a_tool_that_takes_none_is_refused() -> Result<()> {
     for tool in ["put", "missing"] {
         let denied = host
             .host
-            .webhook("keeper", tool, br#"{"word":"crab"}"#.to_vec())
+            .webhook("keeper", tool, br#"{"word":"crab"}"#.to_vec().into())
             .await
             .expect_err("no webhook tool");
         assert_eq!(denied.status, 404);
@@ -64,7 +64,7 @@ async fn a_stopped_service_refuses_a_webhook() -> Result<()> {
     host.host.stop("keeper").await.expect("stopped");
     let denied = host
         .host
-        .webhook("keeper", "hook", br#"{"word":"crab"}"#.to_vec())
+        .webhook("keeper", "hook", br#"{"word":"crab"}"#.to_vec().into())
         .await
         .expect_err("stopped");
     assert_eq!(denied.status, 503);

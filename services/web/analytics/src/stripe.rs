@@ -5,7 +5,7 @@ use alloc::{
 };
 use berm_lang::{
     Result, Schema, get, http, now, rows,
-    serde::{Deserialize, de::DeserializeOwned},
+    serde::{Deserialize, Serialize, de::DeserializeOwned},
     set,
 };
 use url::Url;
@@ -98,6 +98,8 @@ struct StatusTransitions {
     paid_at: Option<u64>,
 }
 
+#[derive(Serialize)]
+#[serde(crate = "berm_lang::serde")]
 struct Payment<'a> {
     id: &'a str,
     customer: Option<&'a str>,
@@ -125,62 +127,83 @@ impl Stripe {
             CHECKOUT_SESSIONS,
             Some("complete"),
             through,
-            |row: &Record<Checkout>| {
-                let (Some(customer), Some(visitor)) = (
-                    &row.customer,
-                    row.fields.metadata.as_ref().and_then(Metadata::visitor),
-                ) else {
-                    return Ok(false);
-                };
-                rows::<()>(
-                    "INSERT OR IGNORE INTO customers (id, visitor) VALUES (?1, ?2)",
-                    &(customer, visitor),
-                )?;
-                Ok(true)
+            |records: &[Record<Checkout>]| {
+                let customers: Vec<(&str, &str)> = records
+                    .iter()
+                    .filter_map(|row| {
+                        Some((
+                            row.customer.as_deref()?,
+                            row.fields.metadata.as_ref().and_then(Metadata::visitor)?,
+                        ))
+                    })
+                    .collect();
+                if !customers.is_empty() {
+                    rows::<()>(
+                        "INSERT OR IGNORE INTO customers (id, visitor)
+                         SELECT value ->> 0, value ->> 1 FROM json_each(?1) ORDER BY key",
+                        &(&customers,),
+                    )?;
+                }
+                Ok(customers.len() as u64)
             },
         )?;
-        let payment_intents =
-            Self::import(PAYMENT_INTENTS, None, through, |row: &Record<Intent>| {
-                let intent = &row.fields;
-                if intent.status != "succeeded" {
-                    return Ok(false);
-                }
-                Payment {
-                    id: &row.id,
-                    customer: row.customer.as_deref(),
-                    visitor: intent.metadata.visitor(),
-                    session: intent
-                        .metadata
-                        .crabtalk_session_id
-                        .as_deref()
-                        .filter(|id| !id.is_empty()),
-                    amount: intent.amount_received,
-                    currency: &intent.currency,
-                    at: row.created,
-                }
-                .save()?;
-                Ok(true)
-            })?;
-        let renewal_invoices =
-            Self::import(INVOICES, Some("paid"), through, |row: &Record<Invoice>| {
-                let invoice = &row.fields;
-                if invoice.billing_reason.as_deref() != Some("subscription_cycle")
-                    || invoice.amount_paid == 0
-                {
-                    return Ok(false);
-                }
-                Payment {
-                    id: invoice.payment_intent.as_deref().unwrap_or(&row.id),
-                    customer: row.customer.as_deref(),
-                    visitor: None,
-                    session: None,
-                    amount: invoice.amount_paid,
-                    currency: &invoice.currency,
-                    at: invoice.status_transitions.paid_at.unwrap_or(row.created),
-                }
-                .save()?;
-                Ok(true)
-            })?;
+        let payment_intents = Self::import(
+            PAYMENT_INTENTS,
+            None,
+            through,
+            |records: &[Record<Intent>]| {
+                Payment::save(
+                    &records
+                        .iter()
+                        .filter(|row| row.fields.status == "succeeded")
+                        .map(|row| {
+                            let intent = &row.fields;
+                            Payment {
+                                id: &row.id,
+                                customer: row.customer.as_deref(),
+                                visitor: intent.metadata.visitor(),
+                                session: intent
+                                    .metadata
+                                    .crabtalk_session_id
+                                    .as_deref()
+                                    .filter(|id| !id.is_empty()),
+                                amount: intent.amount_received,
+                                currency: &intent.currency,
+                                at: row.created,
+                            }
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            },
+        )?;
+        let renewal_invoices = Self::import(
+            INVOICES,
+            Some("paid"),
+            through,
+            |records: &[Record<Invoice>]| {
+                Payment::save(
+                    &records
+                        .iter()
+                        .filter(|row| {
+                            row.fields.billing_reason.as_deref() == Some("subscription_cycle")
+                                && row.fields.amount_paid != 0
+                        })
+                        .map(|row| {
+                            let invoice = &row.fields;
+                            Payment {
+                                id: invoice.payment_intent.as_deref().unwrap_or(&row.id),
+                                customer: row.customer.as_deref(),
+                                visitor: None,
+                                session: None,
+                                amount: invoice.amount_paid,
+                                currency: &invoice.currency,
+                                at: invoice.status_transitions.paid_at.unwrap_or(row.created),
+                            }
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            },
+        )?;
         let synced_through = Self::synced_through()?;
         Ok(Synced {
             checkout_sessions: checkout_sessions.count,
@@ -210,7 +233,7 @@ impl Stripe {
         kind: &str,
         status: Option<&str>,
         through: u64,
-        mut keep: impl FnMut(&Record<T>) -> Result<bool>,
+        mut keep: impl FnMut(&[Record<T>]) -> Result<u64>,
     ) -> Result<Imported> {
         let mut cursor = rows::<(u64,)>("SELECT created FROM cursors WHERE kind = ?1", &(kind,))?
             .pop()
@@ -242,9 +265,7 @@ impl Stripe {
                     if records.len() < PAGE_SIZE {
                         width = width.saturating_mul(2);
                     }
-                    for record in &records {
-                        imported.count += u64::from(keep(record)?);
-                    }
+                    imported.count += keep(&records)?;
                     cursor = upper;
                     rows::<()>(
                         "INSERT INTO cursors (kind, created) VALUES (?1, ?2)
@@ -337,17 +358,35 @@ impl Metadata {
 }
 
 impl Payment<'_> {
-    fn save(&self) -> Result<()> {
+    /// Store each of `payments` in order, over the one stored under its id: its
+    /// own visitor first, then the one stored, then its customer's. Answers how
+    /// many were stored.
+    fn save(payments: &[Self]) -> Result<u64> {
+        if payments.is_empty() {
+            return Ok(0);
+        }
         rows::<()>(
             "INSERT INTO payments (id, customer, visitor, session, amount, currency, at)
-             VALUES (?1, ?2, COALESCE(?3, (SELECT visitor FROM customers WHERE id = ?2)), ?4, ?5, ?6, ?7)
+             SELECT j.value ->> 'id', j.value ->> 'customer',
+                    COALESCE(j.value ->> 'visitor',
+                             (SELECT visitor FROM customers WHERE id = j.value ->> 'customer')),
+                    j.value ->> 'session', j.value ->> 'amount', j.value ->> 'currency',
+                    j.value ->> 'at'
+               FROM json_each(?1) AS j WHERE true ORDER BY j.key
              ON CONFLICT (id) DO UPDATE SET
                customer = COALESCE(excluded.customer, payments.customer),
-               visitor = COALESCE(?3, payments.visitor, excluded.visitor),
+               visitor = COALESCE(payments.visitor, excluded.visitor),
                session = COALESCE(excluded.session, payments.session),
                amount = excluded.amount, currency = excluded.currency, at = MAX(payments.at, excluded.at)",
-            &(self.id, self.customer, self.visitor, self.session, self.amount, self.currency, self.at),
+            &(payments,),
         )?;
-        Ok(())
+        rows::<()>(
+            "UPDATE payments SET visitor = v.visitor
+               FROM (SELECT value ->> 'id' AS id, value ->> 'visitor' AS visitor, max(key)
+                       FROM json_each(?1) WHERE value ->> 'visitor' IS NOT NULL GROUP BY 1) AS v
+              WHERE payments.id = v.id",
+            &(payments,),
+        )?;
+        Ok(payments.len() as u64)
     }
 }

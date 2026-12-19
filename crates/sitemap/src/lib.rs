@@ -22,7 +22,8 @@ impl Sitemap {
     /// The entries of `xml`. Elements are matched by their local name, an
     /// entry's `loc` and `lastmod` only as its own children, so the `loc` of
     /// an extension inside it, such as `image:image`, is not its; an entry
-    /// with no `loc`, or one `xml` ends inside, is left out.
+    /// inside another, one with no `loc`, or one `xml` ends inside, is left
+    /// out. A `loc`'s entities are decoded, its CDATA taken as written.
     pub fn parse(xml: &str) -> Self {
         let mut sitemap = Sitemap::default();
         // The entry being read, `sitemap` or `url`, its `loc` and `lastmod`.
@@ -50,7 +51,7 @@ impl Sitemap {
                     depth += 1;
                     let child = entry.is_some() && depth == within + 1;
                     match open {
-                        "sitemap" | "url" => {
+                        "sitemap" | "url" if entry.is_none() => {
                             entry = Some((open == "sitemap", String::new(), None));
                             within = depth;
                         }
@@ -64,6 +65,9 @@ impl Sitemap {
                         continue;
                     };
                     match reading {
+                        Some(true) if matches!(token, Token::Cdata { .. }) => {
+                            loc.push_str(text.as_str())
+                        }
                         Some(true) => loc.push_str(&html::unescape(text.as_str())),
                         Some(false) => lastmod
                             .get_or_insert_with(String::new)
@@ -91,7 +95,7 @@ impl Sitemap {
                     }
                     match closed {
                         "loc" | "lastmod" => reading = None,
-                        "sitemap" | "url" => {
+                        "sitemap" | "url" if depth + 1 == within => {
                             let Some((index, loc, lastmod)) = entry.take() else {
                                 continue;
                             };

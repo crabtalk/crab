@@ -3,8 +3,12 @@
 use crate::Images;
 use anyhow::{Context, Result};
 use berm_api::digest;
-use std::path::{Path, PathBuf};
-use tokio::fs;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
+use tempfile::NamedTempFile;
+use tokio::{fs, task};
 
 #[derive(Clone)]
 pub struct Stored {
@@ -61,32 +65,38 @@ impl Stored {
             .join("references")
             .join(&reference.owner)
             .join(&reference.name);
-        let mut entries = match fs::read_dir(&dir).await {
-            Ok(entries) => entries,
+        let version = match &reference.version {
+            Some(version) => version.clone(),
+            None => {
+                let mut entries = match fs::read_dir(&dir).await {
+                    Ok(entries) => entries,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                    Err(e) => return Err(e.into()),
+                };
+                let mut versions = Vec::new();
+                while let Some(entry) = entries.next_entry().await? {
+                    if let Ok(version) = entry
+                        .file_name()
+                        .to_string_lossy()
+                        .parse::<semver::Version>()
+                    {
+                        versions.push(version);
+                    }
+                }
+                let Some(version) = versions
+                    .into_iter()
+                    .max_by_key(|v| (v.pre.is_empty(), v.clone()))
+                else {
+                    return Ok(None);
+                };
+                version
+            }
+        };
+        let digest = match fs::read_to_string(dir.join(version.to_string())).await {
+            Ok(digest) => digest,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        let mut versions = Vec::new();
-        while let Some(entry) = entries.next_entry().await? {
-            if let Ok(version) = entry
-                .file_name()
-                .to_string_lossy()
-                .parse::<semver::Version>()
-                && reference
-                    .version
-                    .as_ref()
-                    .is_none_or(|selected| selected == &version)
-            {
-                versions.push(version);
-            }
-        }
-        let Some(version) = versions
-            .into_iter()
-            .max_by_key(|v| (v.pre.is_empty(), v.clone()))
-        else {
-            return Ok(None);
-        };
-        let digest = fs::read_to_string(dir.join(version.to_string())).await?;
         Ok(self.holds(&digest).await.then_some(digest))
     }
 
@@ -109,16 +119,18 @@ impl Stored {
         let hex = digest::hex(image);
         let path = self.dir.join(&hex);
         if !fs::try_exists(&path).await.unwrap_or(false) {
-            fs::create_dir_all(&self.dir)
-                .await
-                .context("failed to open the images directory")?;
-            let staging = path.with_extension("writing");
-            fs::write(&staging, image)
-                .await
-                .context("failed to stage an image")?;
-            fs::rename(&staging, &path)
-                .await
-                .context("failed to keep an image")?;
+            let (dir, image) = (self.dir.clone(), image.to_vec());
+            task::spawn_blocking(move || -> Result<()> {
+                std::fs::create_dir_all(&dir).context("failed to open the images directory")?;
+                let mut staging =
+                    NamedTempFile::new_in(&dir).context("failed to stage an image")?;
+                staging
+                    .write_all(&image)
+                    .context("failed to stage an image")?;
+                staging.persist(&path).context("failed to keep an image")?;
+                Ok(())
+            })
+            .await??;
         }
         Ok(digest::prefixed(&hex))
     }

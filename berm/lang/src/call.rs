@@ -3,7 +3,7 @@
 //! Qualified targets identify running deployments as `owner/service`.
 
 use crate::{abi::wire, host, sys};
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use core::net::IpAddr;
 
 pub use host::CallError;
@@ -21,7 +21,8 @@ pub use host::CallError;
 pub fn call(service: &str, tool: &str, args: &str) -> Result<String, CallError> {
     let request = wire::request(&[service.as_bytes(), tool.as_bytes(), args.as_bytes()]);
     let result = host::call(sys::CALL, &request)?;
-    Ok(String::from_utf8_lossy(&result).into_owned())
+    Ok(String::from_utf8(result)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned()))
 }
 
 /// Have `tool` on `service` run in `delay` milliseconds, and return now.
@@ -37,7 +38,7 @@ pub fn call(service: &str, tool: &str, args: &str) -> Result<String, CallError> 
 /// no one; the service and tool are checked when it is armed.
 pub fn after(delay: u64, service: &str, tool: &str, args: &str) -> Result<(), CallError> {
     let request = wire::request(&[
-        delay.to_string().as_bytes(),
+        itoa::Buffer::new().format(delay).as_bytes(),
         service.as_bytes(),
         tool.as_bytes(),
         args.as_bytes(),

@@ -21,7 +21,8 @@ fn credential_values_cannot_override_manifest_hosts() {
         )
         .is_err()
     );
-    assert!(serde_json::from_value::<SetSecret>(json!({"value":"token"})).is_ok());
+    let set = serde_json::from_value::<SetSecret>(json!({"value":"token"})).unwrap();
+    assert!(!format!("{set:?}").contains("token"));
 }
 
 #[test]

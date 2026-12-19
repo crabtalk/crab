@@ -23,21 +23,16 @@ pub fn copy_url(url: &Url) -> Url {
     copy
 }
 
-fn media_type(value: &str) -> &str {
-    value.split(';').next().unwrap_or_default().trim()
-}
-
 /// Whether a `Content-Type` value names Markdown.
 pub fn is_markdown(value: &str) -> bool {
-    media_type(value).eq_ignore_ascii_case(ACCEPT.1)
+    http::media_type(value).eq_ignore_ascii_case(ACCEPT.1)
 }
 
 /// Whether `response`, to a `.md` URL, is a Markdown copy.
 pub fn has_copy(response: &Response) -> bool {
     response.is_success()
         && !response.body.is_empty()
-        && response.header("content-type").is_some_and(|kind| {
-            let kind = media_type(kind);
+        && response.media_type().is_some_and(|kind| {
             [ACCEPT.1, "text/x-markdown", "text/plain"]
                 .iter()
                 .any(|media_type| kind.eq_ignore_ascii_case(media_type))
@@ -48,7 +43,7 @@ pub fn has_copy(response: &Response) -> bool {
 pub fn negotiated(response: &Response) -> bool {
     response.is_success()
         && !response.body.is_empty()
-        && response.header("content-type").is_some_and(is_markdown)
+        && response.media_type().is_some_and(is_markdown)
 }
 
 /// `url`'s Markdown copy at its `.md` URL, fetched as `agent`; `None` when the

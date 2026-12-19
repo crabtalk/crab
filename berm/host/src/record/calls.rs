@@ -23,7 +23,7 @@ use berm_api::{
     },
 };
 use parking_lot::Mutex;
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, named_params, params};
+use rusqlite::{Connection, OptionalExtension, Row, ToSql, Transaction, named_params, params};
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -117,6 +117,31 @@ impl Drop for Started {
     }
 }
 
+/// The calls a run in flight makes past its first, from
+/// [`Pending::nesting`]; dropped from [`Pending`] with it.
+pub(crate) struct Nesting<'a> {
+    pending: &'a Pending,
+    call: u64,
+}
+
+impl Nesting<'_> {
+    /// The calls the run made past its first.
+    pub(crate) fn take(self) -> Arc<[NestedCall]> {
+        self.pending
+            .nested
+            .lock()
+            .remove(&self.call)
+            .unwrap_or_default()
+            .into()
+    }
+}
+
+impl Drop for Nesting<'_> {
+    fn drop(&mut self) {
+        self.pending.nested.lock().remove(&self.call);
+    }
+}
+
 impl Pending {
     /// Handing out ids after `last`, the largest written, and holding runs
     /// after `flushed`, the last generation written.
@@ -146,7 +171,7 @@ impl Pending {
 
     /// The smallest id a run not yet written may take: one started and not
     /// held, one held or in flight, or the next handed out. Runs in flight
-    /// keep it down until they land, written or not.
+    /// keep it down until they are written.
     pub(crate) fn floor(&self) -> u64 {
         let (next, open) = {
             let open = self.open.lock();
@@ -204,9 +229,13 @@ impl Pending {
         self.nested.lock().entry(call).or_default().push(nested);
     }
 
-    /// The calls run `call` made past its first, taken out.
-    pub(crate) fn take_nested(&self, call: u64) -> Arc<[NestedCall]> {
-        self.nested.lock().remove(&call).unwrap_or_default().into()
+    /// The calls run `call` makes past its first, held until taken or the
+    /// guard drops.
+    pub(crate) fn nesting(&self, call: u64) -> Nesting<'_> {
+        Nesting {
+            pending: self,
+            call,
+        }
     }
 
     /// Take what is pending, held in flight until [`Pending::land`].
@@ -215,10 +244,11 @@ impl Pending {
         self.flight.lock().take(mem::take(&mut *pending))
     }
 
-    /// Drop what generation `generation` took.
-    pub(crate) fn land(&self, generation: u64) {
+    /// Drop what generation `generation` took once `written`; otherwise
+    /// hold it for the next take.
+    pub(crate) fn land(&self, generation: u64, written: bool) {
         let _pending = self.pending.lock();
-        self.flight.lock().land(generation);
+        self.flight.lock().land(generation, written);
     }
 
     /// The runs of the service keyed `service` not yet written.
@@ -271,30 +301,23 @@ impl Ran {
 /// UTF-8 with invalid bytes replaced.
 pub(crate) fn ran_with(
     tool: &str,
-    args: Vec<u8>,
+    args: &[u8],
     caller: Option<Caller>,
     client_key: Option<String>,
     digest: &str,
 ) -> CallInput {
     CallInput {
         tool: tool.to_owned(),
-        args: String::from_utf8(args)
-            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        args: String::from_utf8_lossy(args).into_owned(),
         caller,
         client_key,
         digest: digest::prefixed(digest),
     }
 }
 
-/// Persist calls with their nested calls and replay data.
-pub(crate) async fn write(store: &Store, ran: Taken<Ran>) -> Result<()> {
-    let taped: BTreeSet<String> = ran
-        .rows
-        .iter()
-        .filter(|ran| ran.tape.is_some())
-        .map(|ran| ran.service.clone())
-        .collect();
-    ran.write(store, |tx, ran| {
+/// Persist calls with their nested calls and replay data, in `tx`.
+pub(crate) fn write(tx: &Transaction<'_>, ran: &Taken<Ran>) -> rusqlite::Result<()> {
+    ran.write(tx, |tx, ran| {
         ran.iter().try_for_each(|call| {
             let (scope, name) = host::split(&call.service);
             let meter = call
@@ -401,28 +424,25 @@ pub(crate) async fn write(store: &Store, ran: Taken<Ran>) -> Result<()> {
             }
             Ok(())
         })
-    })
-    .await?;
-    if taped.is_empty() {
-        return Ok(());
-    }
-    store
-        .run(move |conn| {
-            let tx = conn.transaction()?;
-            for service in &taped {
-                let (scope, name) = host::split(service);
-                let over: bool = tx
-                    .prepare_cached(
-                        "SELECT tape_bytes > ?3 FROM services WHERE scope = ?1 AND name = ?2",
-                    )?
-                    .query_row(params![scope, name, TAPES_MAX as i64], |row| row.get(0))
-                    .optional()?
-                    .unwrap_or(false);
-                if !over {
-                    continue;
-                }
-                tx.prepare_cached(
-                    "UPDATE service_replays SET tape = NULL
+    })?;
+    let taped: BTreeSet<&str> = ran
+        .rows
+        .iter()
+        .filter(|ran| ran.tape.is_some())
+        .map(|ran| ran.service.as_str())
+        .collect();
+    for service in taped {
+        let (scope, name) = host::split(service);
+        let over: bool = tx
+            .prepare_cached("SELECT tape_bytes > ?3 FROM services WHERE scope = ?1 AND name = ?2")?
+            .query_row(params![scope, name, TAPES_MAX as i64], |row| row.get(0))
+            .optional()?
+            .unwrap_or(false);
+        if !over {
+            continue;
+        }
+        tx.prepare_cached(
+            "UPDATE service_replays SET tape = NULL
                       WHERE rowid IN (
                             SELECT rowid FROM (
                                    SELECT rowid, SUM(LENGTH(tape)) OVER (
@@ -430,19 +450,17 @@ pub(crate) async fn write(store: &Store, ran: Taken<Ran>) -> Result<()> {
                                      FROM service_replays
                                     WHERE scope = ?1 AND name = ?2 AND tape IS NOT NULL)
                              WHERE kept > ?3)",
-                )?
-                .execute(params![scope, name, TAPES_MAX as i64])?;
-                tx.prepare_cached(
-                    "UPDATE services SET tape_bytes = (
+        )?
+        .execute(params![scope, name, TAPES_MAX as i64])?;
+        tx.prepare_cached(
+            "UPDATE services SET tape_bytes = (
                             SELECT COALESCE(SUM(LENGTH(tape)), 0) FROM service_replays
                              WHERE scope = ?1 AND name = ?2)
                       WHERE scope = ?1 AND name = ?2",
-                )?
-                .execute(params![scope, name])?;
-            }
-            tx.commit()
-        })
-        .await
+        )?
+        .execute(params![scope, name])?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn prune(store: &Store, now: u64) -> Result<()> {
@@ -565,21 +583,46 @@ pub(crate) fn made(
           WHERE scope = ?1 AND name = ?2 AND call = ?3
           ORDER BY id",
     )?
-    .query_map(params![scope, name, id as i64], |row| {
-        Ok(NestedCall {
-            id: row.get(0)?,
-            parent: row.get(1)?,
-            service: row.get(2)?,
-            tool: row.get(3)?,
-            at: row.get::<_, i64>(4)? as u64,
-            ms: row.get::<_, i64>(5)? as u64,
-            outcome: row.get(6)?,
-            cpu: row.get::<_, i64>(7)? as u64,
-            read: row.get::<_, i64>(8)? as u64,
-            written: row.get::<_, i64>(9)? as u64,
-        })
-    })?
+    .query_map(params![scope, name, id as i64], made_call)?
     .collect()
+}
+
+/// The calls each of the written runs `ids` made past its first, by run, in
+/// the order they began.
+pub(crate) fn made_by(
+    conn: &Connection,
+    ids: &[u64],
+) -> rusqlite::Result<HashMap<u64, Vec<NestedCall>>> {
+    let mut made: HashMap<u64, Vec<NestedCall>> = HashMap::new();
+    let mut statement = conn.prepare_cached(
+        "SELECT id, parent, service, tool, at, ms, outcome, cpu, read, written, call
+           FROM service_nested_calls
+          WHERE call IN (SELECT value FROM json_each(?1))
+          ORDER BY call, id",
+    )?;
+    let mut rows = statement.query(params![serde_json::to_string(ids).expect("ids are JSON")])?;
+    while let Some(row) = rows.next()? {
+        made.entry(row.get::<_, i64>(10)? as u64)
+            .or_default()
+            .push(made_call(row)?);
+    }
+    Ok(made)
+}
+
+/// A row of `service_nested_calls`, its columns from `id` to `written`.
+fn made_call(row: &Row) -> rusqlite::Result<NestedCall> {
+    Ok(NestedCall {
+        id: row.get(0)?,
+        parent: row.get(1)?,
+        service: row.get(2)?,
+        tool: row.get(3)?,
+        at: row.get::<_, i64>(4)? as u64,
+        ms: row.get::<_, i64>(5)? as u64,
+        outcome: row.get(6)?,
+        cpu: row.get::<_, i64>(7)? as u64,
+        read: row.get::<_, i64>(8)? as u64,
+        written: row.get::<_, i64>(9)? as u64,
+    })
 }
 
 /// What `scope/name`'s run `id` ran with, as written or in `unsaved`:
@@ -819,6 +862,7 @@ pub(crate) async fn stats(
             // Each count is one query of the same calls: the facets drop
             // their own filter.
             let count = |group: &str,
+                         grouped: &[(&'static str, &dyn ToSql)],
                          name: Option<&str>,
                          tool: Option<&str>,
                          outcome: Option<Outcome>|
@@ -836,11 +880,13 @@ pub(crate) async fn stats(
                     q: q.as_deref(),
                 }
                 .matching();
+                let mut params = matching.params();
+                params.extend_from_slice(grouped);
                 conn.prepare_cached(&format!(
                     "SELECT {group}, c.outcome, COUNT(*) {} GROUP BY 1, 2",
                     matching.sql
                 ))?
-                .query_map(matching.params().as_slice(), |row| {
+                .query_map(params.as_slice(), |row| {
                     Ok((
                         row.get::<_, rusqlite::types::Value>(0).map(text)?,
                         row.get(1)?,
@@ -859,23 +905,28 @@ pub(crate) async fn stats(
                 ..CallStats::default()
             };
             let mut buckets: BTreeMap<u64, BTreeMap<Outcome, u64>> = BTreeMap::new();
-            // The length is the host's own number, so it is written in.
-            let by_time = format!("(c.at / {bucket}) * {bucket}");
-            for (at, outcome, calls) in count(&by_time, name_, tool, page.outcome)? {
+            let length = bucket as i64;
+            for (at, outcome, calls) in count(
+                "(c.at / :bucket) * :bucket",
+                &[(":bucket", &length)],
+                name_,
+                tool,
+                page.outcome,
+            )? {
                 *buckets
                     .entry(at.parse().unwrap_or(0))
                     .or_default()
                     .entry(outcome)
                     .or_default() += calls as u64;
             }
-            for (tool, _, calls) in count("c.tool", name_, None, page.outcome)? {
+            for (tool, _, calls) in count("c.tool", &[], name_, None, page.outcome)? {
                 *stats.tools.entry(tool).or_default() += calls as u64;
             }
-            for (_, outcome, calls) in count("''", name_, tool, None)? {
+            for (_, outcome, calls) in count("''", &[], name_, tool, None)? {
                 *stats.outcomes.entry(outcome).or_default() += calls as u64;
             }
             if name.is_none() {
-                for (service, _, calls) in count("c.name", None, tool, page.outcome)? {
+                for (service, _, calls) in count("c.name", &[], None, tool, page.outcome)? {
                     *stats.services.entry(service).or_default() += calls as u64;
                 }
             }
@@ -1000,12 +1051,18 @@ fn unwritten(
             },
         )?
         .collect::<rusqlite::Result<_>>()?;
+    let mut emitted_in: HashMap<u64, Vec<&Emitted>> = HashMap::new();
+    for log in emitted {
+        if let Some(call) = log.call {
+            emitted_in.entry(call).or_default().push(log);
+        }
+    }
     Ok(ran
         .into_iter()
         .filter_map(|ran| {
             let (mut logs, mut carries, mut holds) =
                 written.get(&ran.id).copied().unwrap_or_default();
-            for log in emitted.iter().filter(|log| log.call == Some(ran.id)) {
+            for log in emitted_in.get(&ran.id).into_iter().flatten() {
                 logs += 1;
                 carries |= event.is_some_and(|event| log.topics.iter().any(|topic| topic == event));
                 holds |= q.is_some_and(|q| log.holds(q));

@@ -1,15 +1,18 @@
 //! `crab call` — call one of a service's tools.
 
-use crate::{caller::Identity, format, runtime, terminal};
+use crate::{caller::Identity, context::Contexts, format, runtime, terminal};
 use anyhow::Result;
 use berm_api::{Output, host::Caller};
 use clap::Args;
 use crabtalk_sdk::client::Client;
-use std::process::ExitCode;
+use std::{process::ExitCode, time::Duration};
 
 /// A service that ran and said no, which is not berm failing to run it — the
 /// two leave by different doors so a script can tell them apart.
 const FAILED: u8 = 2;
+
+/// The longest a call's result waits on Cloud's rates to price it.
+const RATES: Duration = Duration::from_secs(2);
 
 /// What `crab call` is given.
 #[derive(Args)]
@@ -28,8 +31,8 @@ pub struct Call {
 }
 
 /// Call the tool `call` names, priced at `cloud`'s rates.
-pub fn run(client: &Client, cloud: &Client, call: &Call) -> Result<ExitCode> {
-    let caller = call.identity.resolve(client)?;
+pub fn run(client: &Client, cloud: &Client, contexts: &Contexts, call: &Call) -> Result<ExitCode> {
+    let caller = call.identity.resolve(client, contexts)?;
     tool(
         client,
         cloud,
@@ -41,7 +44,7 @@ pub fn run(client: &Client, cloud: &Client, call: &Call) -> Result<ExitCode> {
 }
 
 /// Call `tool` of `service`, and print what its run used and, when `cloud`
-/// answers with its rates, what it cost to run.
+/// answers with its rates within [`RATES`], what it cost to run.
 pub fn tool(
     client: &Client,
     cloud: &Client,
@@ -52,18 +55,21 @@ pub fn tool(
 ) -> Result<ExitCode> {
     let arguments = terminal::arguments(inline)?;
     let (called, metering) = runtime::wait(async {
-        tokio::join!(client.call(service, tool, arguments, caller), cloud.rates())
+        tokio::join!(
+            client.call(service, tool, arguments, caller),
+            tokio::time::timeout(RATES, cloud.rates())
+        )
     });
     let (output, meter) = called?;
     if let Some(meter) = meter {
-        let cost = metering.map_or_else(
-            |_| String::new(),
-            |metering| {
+        let cost = metering
+            .ok()
+            .and_then(Result::ok)
+            .map_or_else(String::new, |metering| {
                 let overage = meter.cpu.saturating_sub(metering.included_cpu);
                 let micros = metering.rates.cost_decimal(&meter, overage);
                 format!(", {} to run", format::usd(micros.parse().unwrap_or(0.0)))
-            },
-        );
+            });
         eprintln!(
             "{}µs CPU, {} rows read, {} written, {}µs SQL CPU, {} KiB memory{cost}",
             meter.cpu,

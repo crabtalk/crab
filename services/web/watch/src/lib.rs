@@ -71,6 +71,7 @@ impl Crawler for Watch {
     const AGENT: &'static str = "CrabTalk-Watch/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
     const ACCEPT: &'static str = "text/markdown, text/html;q=0.9, text/plain;q=0.8";
     const LASTMOD: bool = false;
+    const TEXT: bool = false;
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         store::wanted(url.as_str()).then_some(PAGE)
@@ -163,23 +164,22 @@ pub struct Watched {
 
 impl Watched {
     fn of(entry: &Entry) -> Result<Self, CallError> {
-        let page = crawl::store::page(&entry.url)?;
-        let version = Version::at(&entry.url, None)?;
-        let (status, error) = match &page {
+        let checked = store::Checked::of(&entry.url)?;
+        let (status, error) = match checked.status {
             None if blocked(&entry.url)? => ("blocked", None),
             None => ("pending", None),
-            Some(page) if page.status == 0 => ("error", page.error.clone()),
-            Some(page) if !(200..300).contains(&page.status) => {
-                ("error", Some(format!("HTTP {}", page.status)))
+            Some(0) => ("error", checked.error),
+            Some(status) if !(200..300).contains(&status) => {
+                ("error", Some(format!("HTTP {status}")))
             }
-            Some(_) if version.is_none() || store::empty(&entry.url)? => ("no text", None),
+            Some(_) if checked.changed.is_none() || checked.empty => ("no text", None),
             Some(_) => ("ok", None),
         };
         Ok(Self {
             url: entry.named(),
             status: status.into(),
-            checked: page.map(|page| page.fetched),
-            changed: version.map(|version| version.at),
+            checked: checked.fetched,
+            changed: checked.changed,
             error,
         })
     }

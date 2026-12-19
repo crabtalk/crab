@@ -176,11 +176,14 @@ fn pulls_and_releases_use_their_own_endpoints_and_payloads() {
 fn path_arguments_cannot_change_the_endpoint_or_query() {
     test::respond(
         "GET",
-        "https://api.github.com/repos/o%2Fother/r%3Fpage=9/issues/7",
+        "https://api.github.com/repos/o%2Fother/r%3Fpage%3D9/issues/7",
         200,
         ISSUE,
     );
     assert_eq!(api::issue("o/other", "r?page=9", 7).unwrap().number, 7);
+    assert!(api::issue("..", "r", 7).is_err());
+    assert!(api::issue("o", ".", 7).is_err());
+    assert_eq!(test::fetched().len(), 1);
 }
 
 #[test]

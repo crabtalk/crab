@@ -11,8 +11,7 @@ use crate::{
 use anyhow::{Result, bail};
 use berm_api::{
     Output,
-    host::Failure,
-    host::{self, Outcome},
+    host::{self, Failure, Outcome},
 };
 use std::{
     future::Future,
@@ -63,8 +62,7 @@ pub struct Ran {
 /// runs as. `None` when nothing is deployed under that name elsewhere either.
 /// The target's runtime commits what it changes; nothing lands in the
 /// caller's journal.
-pub type Remote =
-    Arc<dyn Fn(&Callsite, &str, &str, Vec<u8>, Link) -> Option<Reaching> + Send + Sync>;
+pub type Remote = Arc<dyn Fn(&Callsite, &str, &str, &[u8], Link) -> Option<Reaching> + Send + Sync>;
 
 /// A call to a service outside this runtime, under way.
 pub type Reaching = Pin<Box<dyn Future<Output = Result<Ended>> + Send>>;
@@ -201,6 +199,12 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                 let deployed = resolve(&at, service, tool)
                     .map_err(|error| Refused(format!("{service}.{tool}: {error:#}")))?;
                 let caller = Some(Caller::Service(named(&at.service).into()));
+                let stack: Arc<[Arc<str>]> = at
+                    .stack
+                    .iter()
+                    .cloned()
+                    .chain([Arc::from(deployed.as_str())])
+                    .collect();
                 let link = Link {
                     caller: caller.clone(),
                     key: at.key.clone(),
@@ -209,29 +213,14 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                     depth: at.depth + 1,
                     query: at.query,
                     deadline: at.deadline,
-                    stack: at
-                        .stack
-                        .iter()
-                        .cloned()
-                        .chain([Arc::from(deployed.as_str())])
-                        .collect(),
+                    stack: stack.clone(),
                 };
-                if let Some(reaching) = remote(&at, &deployed, tool, args.as_bytes().to_vec(), link)
-                {
+                if let Some(reaching) = remote(&at, &deployed, tool, args.as_bytes(), link) {
                     let invoked = reaching.await;
                     called(&at, &deployed, tool, ended(&invoked));
                     return answer(invoked);
                 }
-                let target = {
-                    let Ok(services) = runtime.services.try_read() else {
-                        return Err(Refused(format!(
-                            "the deployed set is being written; {service}.{tool} was not reached"
-                        ))
-                        .into());
-                    };
-                    services.get(&deployed).cloned()
-                };
-                let Some(target) = target else {
+                let Some(target) = runtime.get(&deployed) else {
                     return Err(
                         Refused(format!("no service named {deployed:?} is deployed")).into(),
                     );
@@ -247,12 +236,6 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                     return refuse(message);
                 }
 
-                let stack: Arc<[Arc<str>]> = at
-                    .stack
-                    .iter()
-                    .cloned()
-                    .chain([target.name.clone()])
-                    .collect();
                 let invoked = target
                     .invoke(
                         tool,

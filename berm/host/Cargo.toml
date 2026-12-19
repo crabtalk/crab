@@ -21,7 +21,6 @@ berm-build = { workspace = true, optional = true }
 chrono.workspace = true
 futures-util.workspace = true
 tempfile.workspace = true
-croner.workspace = true
 humantime-serde.workspace = true
 parking_lot.workspace = true
 rusqlite.workspace = true

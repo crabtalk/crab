@@ -29,6 +29,7 @@ pub fn date(year: i64, month: i64, day: i64) -> Option<u64> {
 
 /// An RFC 3339 time when `text` has a `-` fifth, else an RFC 822 time.
 pub fn parse(text: &str) -> Option<u64> {
+    let text = text.trim();
     match text.as_bytes().get(4) {
         Some(b'-') => rfc3339(text),
         _ => rfc822(text),
@@ -104,8 +105,14 @@ fn offset(zone: &str) -> Option<i64> {
         b'-' => -1,
         _ => return None,
     };
-    let hours: i64 = zone.get(1..3)?.parse().ok()?;
-    let minutes: i64 = zone.get(3..)?.trim_start_matches(':').parse().ok()?;
+    let digits = |text: &str| {
+        text.bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| text.parse::<i64>().ok())?
+    };
+    let hours = digits(zone.get(1..3)?)?;
+    let minutes = zone.get(3..)?;
+    let minutes = digits(minutes.strip_prefix(':').unwrap_or(minutes))?;
     if hours >= 24 || !(0..60).contains(&minutes) {
         return None;
     }

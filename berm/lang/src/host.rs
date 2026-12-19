@@ -45,6 +45,8 @@ impl From<&str> for Refusal {
 }
 
 impl Refusal {
+    #[cold]
+    #[inline(never)]
     pub(crate) fn from_wire(message: String, explanation: Option<&str>) -> Self {
         if let Some(code) = explanation {
             return Self {
@@ -106,30 +108,33 @@ impl core::fmt::Display for CallError {
 }
 
 /// Make one syscall call. `Err` carries whatever the host said went wrong.
-pub fn call(
-    import: impl FnOnce(usize, usize) -> u64,
-    request: &[u8],
-) -> Result<Vec<u8>, CallError> {
+pub fn call(import: fn(usize, usize) -> u64, request: &[u8]) -> Result<Vec<u8>, CallError> {
     let staged = import(request.as_ptr() as usize, request.len());
-    let failed = staged & ERROR != 0;
-    let refused = staged & REFUSED != 0;
-
-    let mut result = vec![0u8; (staged & !(ERROR | REFUSED)) as usize];
-    let full = read_result(&mut result);
-    if full != result.len() {
-        return Err(CallError::Failed(String::from(
-            "host staged a result of a different length",
-        )));
+    let length = (staged & !(ERROR | REFUSED)) as usize;
+    let mut result = Vec::new();
+    if length != 0 {
+        result = vec![0u8; length];
+        if read_result(&mut result) != length {
+            return Err(CallError::Failed(String::from(
+                "host staged a result of a different length",
+            )));
+        }
     }
-
-    if failed {
-        let message = String::from_utf8_lossy(&result).into_owned();
-        return Err(match refused {
-            true => CallError::Refused(Refusal::from_wire(message, None)),
-            false => CallError::Failed(message),
-        });
+    match staged & ERROR != 0 {
+        true => Err(failure(result, staged & REFUSED != 0)),
+        false => Ok(result),
     }
-    Ok(result)
+}
+
+/// The [`CallError`] a staged failure message carries.
+#[cold]
+#[inline(never)]
+fn failure(message: Vec<u8>, refused: bool) -> CallError {
+    let message = String::from_utf8_lossy(&message).into_owned();
+    match refused {
+        true => CallError::Refused(Refusal::from_wire(message, None)),
+        false => CallError::Failed(message),
+    }
 }
 
 /// Write a line to the host's trace.

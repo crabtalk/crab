@@ -175,14 +175,16 @@ impl<'a> Form<'a> {
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 return Ok(false);
             }
-            KeyCode::Tab | KeyCode::Down => self.focus = (self.focus + 1) % rows,
-            KeyCode::BackTab | KeyCode::Up => self.focus = (self.focus + rows - 1) % rows,
+            KeyCode::Tab | KeyCode::Down if rows > 0 => self.focus = (self.focus + 1) % rows,
+            KeyCode::BackTab | KeyCode::Up if rows > 0 => {
+                self.focus = (self.focus + rows - 1) % rows
+            }
             KeyCode::Left => self.go(self.at.saturating_sub(1)),
             KeyCode::Right => self.go((self.at + 1).min(self.steps.len() - 1)),
             KeyCode::Enter | KeyCode::Char('c') if self.focus < copies => self.copy(self.focus)?,
             KeyCode::Enter => self.save()?,
-            KeyCode::Char(c) if self.focus >= copies => self.typed().push(c),
-            KeyCode::Backspace if self.focus >= copies => {
+            KeyCode::Char(c) if (copies..rows).contains(&self.focus) => self.typed().push(c),
+            KeyCode::Backspace if (copies..rows).contains(&self.focus) => {
                 self.typed().pop();
             }
             _ => {}

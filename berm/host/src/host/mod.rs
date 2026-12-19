@@ -83,7 +83,6 @@ pub struct Inner<E: Env> {
     pub(crate) reserve: Arc<Pool>,
     /// Wakes the timer.
     pub(crate) waking: Notify,
-    pub(crate) scheduling: Notify,
     /// Uses not yet written.
     pub(crate) usage: Counts,
     /// Runs not yet written.
@@ -118,7 +117,7 @@ pub struct Inner<E: Env> {
     /// How long a chain of calls runs before it is stopped.
     pub(crate) deadline: Duration,
     /// Held by a deploy of the service keyed by its key.
-    deploying: Mutex<HashMap<String, Arc<sync::Mutex<()>>>>,
+    deploying: DeployLocks,
     /// The cron tools running now, each as its service's key and its name.
     pub(crate) firing: Mutex<HashSet<(String, String)>>,
     /// [`Edges::clock`].
@@ -241,7 +240,6 @@ impl<E: Env> Host<E> {
                 pools,
                 reserve: engine.reserve.clone(),
                 waking: Notify::new(),
-                scheduling: Notify::new(),
                 usage: used,
                 calls: ran,
                 logs: emitted,
@@ -261,7 +259,7 @@ impl<E: Env> Host<E> {
                 outside: layers.layer(Outside::new(Bottom(host.clone()))),
                 sockets: Sockets::default(),
                 deadline: config.deadline,
-                deploying: Mutex::default(),
+                deploying: DeployLocks::default(),
                 firing: Mutex::default(),
                 now,
             }
@@ -310,13 +308,7 @@ impl<E: Env> Host<E> {
         };
         for row in rows {
             let key = join(&row.scope, &row.name);
-            let lock = self
-                .deploying
-                .lock()
-                .entry(key.clone())
-                .or_default()
-                .clone();
-            let _deploying = lock.lock().await;
+            let _deploying = self.deploying.hold(&key).await;
             let row = match service::row(&self.store, &row.scope, &row.name).await {
                 Ok(Some(row)) => row,
                 Ok(None) => continue,
@@ -384,19 +376,25 @@ impl<E: Env> Host<E> {
             emitted.generation,
             metered.generation,
         );
-        let written = [
-            usage::write(&self.store, used).await,
-            logs::write(&self.store, emitted).await,
-            calls::write(&self.store, ran).await,
-            meter::write(&self.store, metered).await,
-        ];
+        let written = self
+            .store
+            .run(move |conn| {
+                let tx = conn.transaction()?;
+                usage::write(&tx, &used)?;
+                logs::write(&tx, &emitted)?;
+                calls::write(&tx, &ran)?;
+                meter::write(&tx, &metered)?;
+                tx.commit()
+            })
+            .await;
         #[cfg(feature = "test")]
         let _landing = self.landing.lock().await;
-        self.usage.land(generations.0);
-        self.calls.land(generations.1);
-        self.logs.land(generations.2);
-        self.meters.land(generations.3);
-        written.into_iter().collect()
+        let landed = written.is_ok();
+        self.usage.land(generations.0, landed);
+        self.calls.land(generations.1, landed);
+        self.logs.land(generations.2, landed);
+        self.meters.land(generations.3, landed);
+        written
     }
 
     async fn maintain(&self) -> Result<()> {
@@ -432,7 +430,10 @@ impl<E: Env> Host<E> {
             }
         }
         for service in self.berm.list() {
-            self.sample(&service.name).await?;
+            match self.sample(&service.name).await {
+                Err(_) if self.berm.get(&service.name).is_none() => continue,
+                sampled => sampled?,
+            }
         }
         Ok(())
     }
@@ -477,16 +478,11 @@ impl<E: Env> Host<E> {
     /// Remove the service and its shared state. Its caller files remain
     /// available for caller export and deletion.
     pub async fn remove(&self, service: &str) -> Result<bool> {
-        let lock = self
-            .deploying
-            .lock()
-            .entry(service.to_owned())
-            .or_default()
-            .clone();
-        let _deploying = lock.lock().await;
+        let _deploying = self.deploying.hold(service).await;
         let (scope, name) = split(service);
         self.berm.remove(service);
-        self.databases.remove(service)?;
+        let (databases, key) = (self.databases.clone(), service.to_owned());
+        task::spawn_blocking(move || databases.remove(&key)).await??;
         if let Some(row) = service::row(&self.store, scope, name).await? {
             self.caller_storage.retain(&row.storage_id).await?;
         }
@@ -508,13 +504,7 @@ impl<E: Env> Host<E> {
     }
 
     pub(crate) async fn switch(&self, service: &str, running: bool) -> Result<bool> {
-        let lock = self
-            .deploying
-            .lock()
-            .entry(service.to_owned())
-            .or_default()
-            .clone();
-        let _deploying = lock.lock().await;
+        let _deploying = self.deploying.hold(service).await;
         let set = self.stops.set(service, !running).await?;
         if set && running {
             self.waking.notify_one();
@@ -533,6 +523,40 @@ impl<E: Env> Host<E> {
         task::spawn_blocking(move || berm.deploy(&key, &image))
             .await
             .context("compilation panicked")?
+    }
+}
+
+/// Each service's deploy lock, by its key, kept while a task holds or waits
+/// on it.
+#[derive(Default)]
+struct DeployLocks(Mutex<HashMap<String, Arc<sync::Mutex<()>>>>);
+
+impl DeployLocks {
+    /// Hold `service`'s deploy lock.
+    async fn hold(&self, service: &str) -> Deploying<'_> {
+        let lock = self.0.lock().entry(service.to_owned()).or_default().clone();
+        Deploying {
+            locks: self,
+            service: service.to_owned(),
+            held: lock.lock_owned().await,
+        }
+    }
+}
+
+/// A service's deploy lock, held until dropped.
+struct Deploying<'a> {
+    locks: &'a DeployLocks,
+    service: String,
+    held: sync::OwnedMutexGuard<()>,
+}
+
+impl Drop for Deploying<'_> {
+    fn drop(&mut self) {
+        let mut locks = self.locks.0.lock();
+        // Only the map and this guard reference the lock: no task waits on it.
+        if Arc::strong_count(sync::OwnedMutexGuard::mutex(&self.held)) == 2 {
+            locks.remove(&self.service);
+        }
     }
 }
 

@@ -99,16 +99,57 @@ impl Version {
 /// Keep `url` checked until `until`, on `domain`'s site. Answers whether no
 /// caller watched it before.
 pub fn want(url: &str, domain: &str, until: u64) -> Result<bool, CallError> {
+    let watched = rows::<(u8,)>(
+        "UPDATE watch_pages SET until = max(until, ?) WHERE url = ? RETURNING 1",
+        &(until, url),
+    )?;
+    if !watched.is_empty() {
+        return Ok(false);
+    }
     let new = rows::<(u8,)>(
         "INSERT INTO watch_pages (url, domain, until) VALUES (?, ?, ?)
          ON CONFLICT (url) DO NOTHING RETURNING 1",
         &(url, domain, until),
     )?;
-    rows::<()>(
-        "UPDATE watch_pages SET until = max(until, ?) WHERE url = ?",
-        &(until, url),
-    )?;
     Ok(!new.is_empty())
+}
+
+/// A watched page as last checked.
+pub struct Checked {
+    /// The status its last fetch answered, 0 when nothing was answered;
+    /// `None` before its first fetch.
+    pub status: Option<u16>,
+    /// When it was last fetched, in Unix milliseconds.
+    pub fetched: Option<u64>,
+    /// Why nothing was answered, when `status` is 0.
+    pub error: Option<String>,
+    /// When its latest version was read, in Unix milliseconds.
+    pub changed: Option<u64>,
+    /// Whether its last read held no text.
+    pub empty: bool,
+}
+
+impl Checked {
+    /// `url` as last checked.
+    pub fn of(url: &str) -> Result<Self, CallError> {
+        let (status, fetched, error, changed, empty) =
+            rows::<(Option<u16>, Option<u64>, Option<String>, Option<u64>, u8)>(
+                "SELECT p.status, p.fetched, p.error,
+                    (SELECT at FROM watch_versions WHERE url = ?1 ORDER BY id DESC LIMIT 1),
+                    coalesce((SELECT empty FROM watch_pages WHERE url = ?1), 0)
+               FROM (SELECT 1) LEFT JOIN crawl_pages p ON p.url = ?1",
+                &(url,),
+            )?
+            .pop()
+            .unwrap_or_default();
+        Ok(Self {
+            status,
+            fetched,
+            error,
+            changed,
+            empty: empty != 0,
+        })
+    }
 }
 
 /// Whether some caller watches `url`. The pages watched are read once a call:
@@ -128,15 +169,6 @@ pub fn wanted(url: &str) -> bool {
         *wanted = Some((call, urls));
     }
     wanted.as_ref().is_some_and(|(_, urls)| urls.contains(url))
-}
-
-/// Whether `url`'s last read held no text.
-pub fn empty(url: &str) -> Result<bool, CallError> {
-    Ok(
-        rows::<(u8,)>("SELECT empty FROM watch_pages WHERE url = ?", &(url,))?
-            .pop()
-            .is_some_and(|(empty,)| empty != 0),
-    )
 }
 
 /// Keep what `url` read as at `now`: a version when its `head` or `markdown`
@@ -174,6 +206,9 @@ pub fn expire(now: u64) -> Result<(Vec<String>, Vec<String>), CallError> {
         "DELETE FROM watch_pages WHERE until < ? RETURNING url, domain",
         &(now,),
     )?;
+    if expired.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
     let urls: Vec<String> = expired.iter().map(|(url, _)| url.clone()).collect();
     rows::<()>(
         "DELETE FROM watch_versions WHERE url IN (SELECT value FROM json_each(?))",

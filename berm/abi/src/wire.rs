@@ -12,9 +12,18 @@ pub fn field(request: &mut Vec<u8>, bytes: &[u8]) {
     request.extend_from_slice(bytes);
 }
 
+/// Append one length-prefixed field whose bytes `write` appends.
+pub fn nested(request: &mut Vec<u8>, write: impl FnOnce(&mut Vec<u8>)) {
+    let header = request.len();
+    request.extend_from_slice(&[0; 4]);
+    write(request);
+    let length = (request.len() - header - 4) as u32;
+    request[header..header + 4].copy_from_slice(&length.to_le_bytes());
+}
+
 /// Build a request from its fields.
 pub fn request(fields: &[&[u8]]) -> Vec<u8> {
-    let mut request = Vec::new();
+    let mut request = Vec::with_capacity(fields.iter().map(|bytes| 4 + bytes.len()).sum());
     for bytes in fields {
         field(&mut request, bytes);
     }

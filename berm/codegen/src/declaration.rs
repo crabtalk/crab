@@ -1,6 +1,6 @@
 use berm_api::ToolSpec;
 use serde_json::{Map, Value};
-use syn::{Attribute, Expr, ExprLit, Lit, meta::ParseNestedMeta};
+use syn::{Attribute, meta::ParseNestedMeta};
 
 #[derive(Default)]
 pub(crate) struct Declaration(pub Map<String, Value>);
@@ -88,22 +88,7 @@ impl Declaration {
 }
 
 pub(crate) fn docs(attrs: &[Attribute], at: impl quote::ToTokens) -> syn::Result<(String, String)> {
-    let lines: Vec<_> = attrs
-        .iter()
-        .filter_map(|attr| {
-            if attr.path().is_ident("doc")
-                && let syn::Meta::NameValue(pair) = &attr.meta
-                && let Expr::Lit(ExprLit {
-                    lit: Lit::Str(line),
-                    ..
-                }) = &pair.value
-            {
-                Some(line.value().trim().to_owned())
-            } else {
-                None
-            }
-        })
-        .collect();
+    let lines = crate::doc_lines(attrs);
     let title = lines.first().cloned().unwrap_or_default();
     ToolSpec::check_title(&title).map_err(|error| syn::Error::new_spanned(at, error))?;
     Ok((title, lines[1..].join(" ").trim().to_owned()))

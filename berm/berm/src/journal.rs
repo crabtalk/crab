@@ -124,8 +124,11 @@ impl Journal {
     /// Drop everything held since `mark`.
     pub(crate) fn revert(&self, mark: Mark) {
         let mut entries = self.0.lock();
-        entries.list.truncate(mark.entries);
         entries.bytes = mark.bytes;
+        if entries.list.len() <= mark.entries {
+            return;
+        }
+        entries.list.truncate(mark.entries);
         let Entries { list, last, .. } = &mut *entries;
         last.clear();
         for (at, entry) in list.iter().enumerate() {

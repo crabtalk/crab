@@ -38,8 +38,8 @@ impl Holds {
         self.held.read().iter().cloned().collect()
     }
 
-    /// Hold `scopes` in place of what was held. Answers the scopes released.
-    pub(crate) async fn replace(&self, scopes: BTreeSet<String>) -> Result<Vec<String>> {
+    /// Hold `scopes` in place of what was held.
+    pub(crate) async fn replace(&self, scopes: BTreeSet<String>) -> Result<()> {
         let rows: Vec<String> = scopes.iter().cloned().collect();
         self.store
             .run(move |conn| {
@@ -54,9 +54,7 @@ impl Holds {
                 tx.commit()
             })
             .await?;
-        let mut held = self.held.write();
-        let released = held.difference(&scopes).cloned().collect();
-        *held = scopes;
-        Ok(released)
+        *self.held.write() = scopes;
+        Ok(())
     }
 }

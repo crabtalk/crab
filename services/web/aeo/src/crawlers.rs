@@ -2,7 +2,7 @@
 //! read as RFC 9309 reads them.
 
 use berm_lang::Schema;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::Deref};
 
 /// The user-agent tokens checked, as each product documents them.
 pub const AGENTS: [&str; 22] = [
@@ -43,6 +43,17 @@ pub struct ContentSignals {
     pub search: Option<bool>,
     pub ai_input: Option<bool>,
     pub ai_train: Option<bool>,
+}
+
+/// The signals of a group's `Content-Signal:` lines.
+impl From<&robots::Group> for ContentSignals {
+    fn from(group: &robots::Group) -> Self {
+        let mut signals = Self::default();
+        for value in &group.signals {
+            signals.read(value);
+        }
+        signals
+    }
 }
 
 impl ContentSignals {
@@ -88,111 +99,51 @@ pub struct Crawler {
     pub content_signals: ContentSignals,
 }
 
-pub(crate) struct Group {
-    pub agents: Vec<String>,
-    /// `(allow, path pattern)` in file order.
-    rules: Vec<(bool, String)>,
-    pub content_signals: ContentSignals,
-}
-
-impl Group {
-    fn names(&self, agent: &str) -> bool {
-        self.agents
-            .iter()
-            .any(|given| given.eq_ignore_ascii_case(agent))
-    }
-}
-
 /// A parsed `robots.txt`.
-pub struct Robots {
-    groups: Vec<Group>,
-    pub(crate) sitemaps: Vec<String>,
-}
+pub struct Robots(robots::Robots);
 
 impl From<&str> for Robots {
     fn from(text: &str) -> Self {
-        let mut groups: Vec<Group> = Vec::new();
-        let mut open = false;
-        let mut sitemaps = Vec::new();
-        for line in text.trim_start_matches('\u{feff}').lines() {
-            let line = line.split('#').next().unwrap_or_default().trim();
-            let Some((key, value)) = line.split_once(':') else {
-                continue;
-            };
-            let value = value.trim();
-            match key.trim().to_ascii_lowercase().as_str() {
-                "user-agent" => {
-                    if !open {
-                        groups.push(Group {
-                            agents: Vec::new(),
-                            rules: Vec::new(),
-                            content_signals: ContentSignals::default(),
-                        });
-                        open = true;
-                    }
-                    if let Some(group) = groups.last_mut() {
-                        group.agents.push(value.to_owned());
-                    }
-                }
-                rule @ ("allow" | "disallow") => {
-                    open = false;
-                    if let Some(group) = groups.last_mut()
-                        && !value.is_empty()
-                    {
-                        group.rules.push((rule == "allow", value.to_owned()));
-                    }
-                }
-                "content-signal" => {
-                    if let Some(group) = groups.last_mut() {
-                        group.content_signals.read(value);
-                    }
-                }
-                "sitemap" if !value.is_empty() => sitemaps.push(value.to_owned()),
-                _ => {}
-            }
-        }
-        Self { groups, sitemaps }
+        Self(robots::Robots::from(text))
+    }
+}
+
+impl Deref for Robots {
+    type Target = robots::Robots;
+
+    fn deref(&self) -> &robots::Robots {
+        &self.0
     }
 }
 
 impl Robots {
-    /// The groups for `agent`'s token, the part before its first `/`, else `*`.
-    fn groups_for<'a>(&self, agent: &'a str) -> (&'a str, Vec<(usize, &Group)>) {
-        let agent = agent.split('/').next().unwrap_or_default();
-        let named = |name| {
-            self.groups
-                .iter()
-                .enumerate()
-                .filter(|(_, group)| group.names(name))
-                .collect::<Vec<_>>()
-        };
-        match named(agent) {
-            own if !own.is_empty() => (agent, own),
-            _ => ("*", named("*")),
-        }
-    }
-
-    pub(crate) fn restrictive_groups(&self) -> impl Iterator<Item = (&Group, Vec<&'static str>)> {
-        let mut applied = BTreeMap::<_, Vec<_>>::new();
+    /// The signals of each group that applies to one of `AGENTS` and asks to
+    /// keep the site out of search or AI answers, with the agents it applies
+    /// to.
+    pub(crate) fn restrictive_groups(
+        &self,
+    ) -> impl Iterator<Item = (ContentSignals, Vec<&'static str>)> {
+        let mut applied = BTreeMap::<_, (ContentSignals, Vec<_>)>::new();
         for agent in AGENTS {
-            for (index, group) in self.groups_for(agent).1 {
-                if group.content_signals.ai_input == Some(false)
-                    || group.content_signals.search == Some(false)
-                {
-                    applied.entry(index).or_default().push(agent);
+            for (index, group) in self.applied(agent).groups {
+                let signals = ContentSignals::from(group);
+                if signals.ai_input == Some(false) || signals.search == Some(false) {
+                    applied
+                        .entry(index)
+                        .or_insert((signals, Vec::new()))
+                        .1
+                        .push(agent);
                 }
             }
         }
-        applied
-            .into_iter()
-            .map(|(index, agents)| (&self.groups[index], agents))
+        applied.into_values()
     }
 
     /// What applies to `agent` fetching `path`: its own groups, else `*`'s;
     /// the longest matching pattern wins, and `allow` wins a tie.
     pub fn crawler(&self, agent: &str, path: &str) -> Crawler {
-        let (group, groups) = self.groups_for(agent);
-        if groups.is_empty() {
+        let applied = self.applied(agent);
+        if applied.groups.is_empty() {
             return Crawler {
                 agent: agent.into(),
                 rule: Rule::Unspecified,
@@ -201,13 +152,13 @@ impl Robots {
             };
         }
         let mut content_signals = ContentSignals::default();
-        for (_, group) in &groups {
-            content_signals.merge(&group.content_signals);
+        for (_, group) in &applied.groups {
+            content_signals.merge(&ContentSignals::from(*group));
         }
         Crawler {
             agent: agent.into(),
-            rule: rule(&groups, path),
-            group: Some(group.into()),
+            rule: rule(&applied, path),
+            group: Some(applied.name.into()),
             content_signals,
         }
     }
@@ -219,14 +170,14 @@ impl Robots {
         AGENTS
             .iter()
             .map(|agent| {
-                let groups = self.groups_for(agent).1;
-                let indices = groups.iter().map(|(index, _)| *index).collect();
+                let applied = self.applied(agent);
+                let indices = applied.groups.iter().map(|(index, _)| *index).collect();
                 let blocked = decided
                     .entry(indices)
                     .or_insert_with(|| {
                         pages
                             .iter()
-                            .filter(|(_, path)| rule(&groups, path) == Rule::Blocked)
+                            .filter(|(_, path)| rule(&applied, path) == Rule::Blocked)
                             .map(|(url, _)| *url)
                             .collect()
                     })
@@ -237,41 +188,10 @@ impl Robots {
     }
 }
 
-/// What `groups` decide for `path`: the longest matching pattern wins, and
-/// `allow` wins a tie.
-fn rule(groups: &[(usize, &Group)], path: &str) -> Rule {
-    let best = groups
-        .iter()
-        .flat_map(|(_, group)| &group.rules)
-        .filter(|(_, pattern)| matches(pattern, path))
-        .max_by_key(|(allow, pattern)| (pattern.len(), *allow));
-    match best {
-        Some((false, _)) => Rule::Blocked,
+/// What `applied` decides for `path`.
+fn rule(applied: &robots::Applied<'_>, path: &str) -> Rule {
+    match applied.decide(path) {
+        Some(false) => Rule::Blocked,
         _ => Rule::Allowed,
     }
-}
-
-/// Whether `path` matches `pattern`, where `*` is any run of characters and a
-/// final `$` ends the path.
-fn matches(pattern: &str, path: &str) -> bool {
-    let (pattern, anchored) = match pattern.strip_suffix('$') {
-        Some(pattern) => (pattern, true),
-        None => (pattern, false),
-    };
-    let mut parts = pattern.split('*');
-    let first = parts.next().unwrap_or_default();
-    let Some(mut rest) = path.strip_prefix(first) else {
-        return false;
-    };
-    let mut parts = parts.peekable();
-    while let Some(part) = parts.next() {
-        if anchored && parts.peek().is_none() {
-            return rest.ends_with(part);
-        }
-        match rest.find(part) {
-            Some(at) => rest = &rest[at + part.len()..],
-            None => return false,
-        }
-    }
-    !anchored || rest.is_empty()
 }

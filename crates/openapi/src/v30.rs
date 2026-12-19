@@ -1,5 +1,5 @@
 use proc_macro2::Span;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 pub(crate) fn normalize(document: &mut Value) -> syn::Result<()> {
     if let Some(components) = document["components"].as_object_mut() {
@@ -123,6 +123,32 @@ fn content(value: &mut Value) -> syn::Result<()> {
     Ok(())
 }
 
+/// Let `object`, a schema 3.0 marked `nullable`, also match `null`.
+fn nullable(object: &mut Map<String, Value>) {
+    if let Some(ty) = object.get("type").and_then(Value::as_str) {
+        let ty = ty.to_owned();
+        object.insert("type".into(), json!([ty, "null"]));
+        return;
+    }
+    let composed: Map<_, _> = ["allOf", "anyOf", "oneOf"]
+        .into_iter()
+        .filter_map(|key| Some((key.to_owned(), object.remove(key)?)))
+        .collect();
+    match composed.len() {
+        0 => {}
+        1 if !composed.contains_key("allOf") => {
+            let (key, mut choices) = composed.into_iter().next().expect("one composition");
+            if let Some(choices) = choices.as_array_mut() {
+                choices.push(json!({"type": "null"}));
+            }
+            object.insert(key, choices);
+        }
+        _ => {
+            object.insert("anyOf".into(), json!([composed, {"type": "null"}]));
+        }
+    }
+}
+
 fn schema(value: &mut Value) -> syn::Result<()> {
     let Some(object) = value.as_object_mut() else {
         return Ok(());
@@ -131,13 +157,8 @@ fn schema(value: &mut Value) -> syn::Result<()> {
         object.retain(|key, _| key == "$ref");
         return Ok(());
     }
-    if object.remove("nullable") == Some(Value::Bool(true))
-        && let Some(ty) = object
-            .get("type")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    {
-        object.insert("type".into(), json!([ty, "null"]));
+    if object.remove("nullable") == Some(Value::Bool(true)) {
+        nullable(object);
     }
     for (exclusive, bound) in [
         ("exclusiveMinimum", "minimum"),

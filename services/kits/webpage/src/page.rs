@@ -6,7 +6,7 @@ use berm_lang::{
 use html5ever::{driver, ns, tendril::TendrilSink};
 use lol_html::{HtmlRewriter, Settings, element};
 use scraper::{ElementRef, Html, HtmlTreeSink, Selector};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::LazyLock};
 use url::Url;
 
 /// The most bytes of a response read as a page.
@@ -56,10 +56,10 @@ impl Page {
 
     /// The page at `given`, fetched as `agent`.
     pub fn fetch(given: &str, agent: &str) -> Result<Self> {
-        let mut url = Url::parse(given).map_err(|_| "Provide an absolute HTTP or HTTPS URL")?;
         if given.len() > MAX_URL {
             return Err("The URL exceeds 4096 bytes".into());
         }
+        let mut url = Url::parse(given).map_err(|_| "Provide an absolute HTTP or HTTPS URL")?;
         let mut seen = BTreeSet::new();
         for hop in 0..=REDIRECTS {
             if !matches!(url.scheme(), "http" | "https")
@@ -92,6 +92,9 @@ impl Page {
                 url = url
                     .join(location)
                     .map_err(|_| "The redirect has an invalid Location")?;
+                if url.as_str().len() > MAX_URL {
+                    return Err("The redirect target exceeds 4096 bytes".into());
+                }
                 continue;
             }
             return Self::try_from((url, response));
@@ -169,13 +172,7 @@ impl TryFrom<(Url, Response)> for Page {
         if !response.is_success() {
             return Err(format!("The page returned HTTP {}", response.status).into());
         }
-        let media = response
-            .header("content-type")
-            .unwrap_or("")
-            .split(';')
-            .next()
-            .unwrap_or("")
-            .trim();
+        let media = response.media_type().unwrap_or_default();
         if !media.eq_ignore_ascii_case("text/html")
             && !media.eq_ignore_ascii_case("application/xhtml+xml")
         {
@@ -237,8 +234,10 @@ impl TryFrom<(Url, Response)> for Page {
         }
         let document = parser.finish();
         Self::check_complexity(&document, 0)?;
+        static BASE: LazyLock<Selector> =
+            LazyLock::new(|| Selector::parse("base[href]").expect("static selector"));
         let base = document
-            .select(&Selector::parse("base[href]").expect("static selector"))
+            .select(&BASE)
             .next()
             .and_then(|element| url.join(element.value().attr("href")?).ok())
             .filter(|base| matches!(base.scheme(), "http" | "https"))

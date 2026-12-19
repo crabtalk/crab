@@ -4,8 +4,7 @@ use crate::{Refused, code::Code};
 use anyhow::{Result, bail};
 use berm_api::{
     Meter,
-    host::Failure,
-    host::{Busy, Memory},
+    host::{Busy, Failure, Memory},
 };
 use parking_lot::Mutex;
 use std::{
@@ -275,20 +274,22 @@ impl Held {
             return Ok(());
         };
         let more = budget - self.budget;
-        loop {
-            let freed = self.reserve.freed.notified();
-            tokio::pin!(freed);
-            freed.as_mut().enable();
-            if self.reserve.grow(more).is_ok() {
-                break;
-            }
-            if tokio::time::timeout_at(deadline.into(), freed)
-                .await
-                .is_err()
-            {
-                let busy = Busy::Memory;
-                return Err(anyhow::Error::new(Refused(busy.message().to_owned()))
-                    .context(Failure::from(busy)));
+        if more > 0 {
+            loop {
+                let freed = self.reserve.freed.notified();
+                tokio::pin!(freed);
+                freed.as_mut().enable();
+                if self.reserve.grow(more).is_ok() {
+                    break;
+                }
+                if tokio::time::timeout_at(deadline.into(), freed)
+                    .await
+                    .is_err()
+                {
+                    let busy = Busy::Memory;
+                    return Err(anyhow::Error::new(Refused(busy.message().to_owned()))
+                        .context(Failure::from(busy)));
+                }
             }
         }
         self.spent = self.held_until_now();

@@ -11,4 +11,3 @@ categories = ["wasm", "web-programming"]
 
 [dependencies]
 berm-lang.workspace = true
-url.workspace = true

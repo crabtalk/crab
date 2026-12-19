@@ -169,14 +169,15 @@ async fn upload(
     Path((_, sha256)): Path<(String, String)>,
     image: Bytes,
 ) -> Result<StatusCode, Denied> {
-    let kept = node.keep(&image).await?;
+    let uploaded = digest::of(&image);
     let named = digest::prefixed(&sha256);
-    if kept != named {
+    if uploaded != named {
         return Err(deny(
             StatusCode::BAD_REQUEST,
-            format!("the image uploaded is {kept}, not {named}"),
+            format!("the image uploaded is {uploaded}, not {named}"),
         ));
     }
+    node.keep(&image).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

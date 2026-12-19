@@ -18,6 +18,7 @@ use berm_api::{
     schedule as cron, storage,
 };
 use std::{path::Path, sync::Arc};
+use tokio::{fs, task};
 
 /// The error code for a var name or value the deployment refuses.
 const VAR: &str = "E0011";
@@ -61,6 +62,19 @@ impl<E: Env> Host<E> {
         deploy: Deploy,
         seed: Option<&Path>,
     ) -> Result<Installed, Denied> {
+        let prepared = self.prepare(service, &deploy).await?;
+        self.install(service, deploy, seed, prepared).await
+    }
+
+    /// [`Host::deploy`] of `deploy` with the image and manifest
+    /// [`Host::prepare`] answered for it.
+    pub(super) async fn install(
+        &self,
+        service: &str,
+        deploy: Deploy,
+        seed: Option<&Path>,
+        (image, manifest): (Vec<u8>, Manifest),
+    ) -> Result<Installed, Denied> {
         let Deploy {
             storage_id,
             reference,
@@ -68,71 +82,26 @@ impl<E: Env> Host<E> {
             force,
             size,
             stopped,
-            check_secrets,
             project,
             exempt,
             vars,
             text,
             schedules,
-            rollback,
+            ..
         } = deploy;
-        let (image, mut manifest) = self.image(&reference, &digest, size, rollback).await?;
-        if let Some(text) = &text {
-            text.apply(&mut manifest)
-                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {e}")))?;
-        }
-        for (tool, cron) in &schedules {
-            berm_api::schedule::parse(cron)
-                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {tool}: {e:#}")))?;
-            manifest
-                .crons
-                .get_mut(tool)
-                .ok_or_else(|| {
-                    deny(
-                        StatusCode::BAD_REQUEST,
-                        format!("{service}: the image has no cron tool named {tool:?}"),
-                    )
-                })?
-                .clone_from(cron);
-        }
-        let unset = match check_secrets {
-            true => self.unset(service, &manifest.deps).await?,
-            false => Vec::new(),
-        };
-        if !unset.is_empty() {
-            return Err(deny(
-                StatusCode::CONFLICT,
-                format!(
-                    "{service}: required secrets are unset: {}",
-                    unset.join(", ")
-                ),
-            )
-            .explained(SECRETS_UNSET));
-        }
-        for (var, value) in &vars {
-            manifest.deps.settable(var, value).map_err(|e| {
-                deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}")).explained(VAR)
-            })?;
-        }
 
         // The row is read under the lock, so the breaks are against what the
         // service runs, and the row is written only once the image has
         // compiled: a refused image leaves the service on what it ran.
         let key = service.to_owned();
         let (scope, name) = host::split(service);
-        let lock = self
-            .deploying
-            .lock()
-            .entry(key.clone())
-            .or_default()
-            .clone();
-        let _deploying = lock.lock().await;
+        let _deploying = self.deploying.hold(service).await;
         if seed.is_some() {
             self.seedable(service).await?;
         }
         let current = self.current(service).await?;
         self.moving(service, project.as_deref(), force).await?;
-        let cron_tools = self.cron_tools(&manifest).await?;
+        let cron_tools = cron_tools(&manifest)?;
         if let Some(current) = &current
             && !force
         {
@@ -145,27 +114,33 @@ impl<E: Env> Host<E> {
             .filter(|_| !manifest.keeps_database())
             .map(Path::to_path_buf);
         if let Some(seed) = seed {
-            let bytes = std::fs::metadata(seed)
-                .map_err(|error| deny(StatusCode::BAD_REQUEST, error.to_string()))?
-                .len();
-            if bytes > size {
-                return Err(deny(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "The seed is larger than the service's storage size",
-                )
-                .explained(Denied::SEED_SIZE));
-            }
-            if manifest.keeps_database() {
-                self.databases.seed(&key, seed).map_err(|error| {
-                    deny(StatusCode::CONFLICT, error.to_string()).explained(Denied::SEEDED)
-                })?;
-            } else {
-                let path = seed.to_owned();
-                tokio::task::spawn_blocking(move || service::check_seed(&path))
-                    .await
-                    .map_err(|error| deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
-                    .map_err(|error| deny(StatusCode::BAD_REQUEST, error.to_string()))?;
-            }
+            let (path, databases, keeps) = (
+                seed.to_owned(),
+                self.databases.clone(),
+                manifest.keeps_database(),
+            );
+            let key = key.clone();
+            task::spawn_blocking(move || {
+                let bytes = std::fs::metadata(&path)
+                    .map_err(|error| deny(StatusCode::BAD_REQUEST, error.to_string()))?
+                    .len();
+                if bytes > size {
+                    return Err(deny(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "The seed is larger than the service's storage size",
+                    )
+                    .explained(Denied::SEED_SIZE));
+                }
+                match keeps {
+                    true => databases.seed(&key, &path).map_err(|error| {
+                        deny(StatusCode::CONFLICT, error.to_string()).explained(Denied::SEEDED)
+                    }),
+                    false => service::check_seed(&path)
+                        .map_err(|error| deny(StatusCode::BAD_REQUEST, error.to_string())),
+                }
+            })
+            .await
+            .map_err(|error| deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))??;
         }
         let mut limited: Option<(Arc<Database>, u64)> = None;
         let installed = async {
@@ -265,16 +240,18 @@ impl<E: Env> Host<E> {
         {
             tracing::error!(service, error = %e, "the refused size stays");
         }
-        if seed.is_some()
-            && manifest.keeps_database()
-            && installed.is_err()
-            && let Err(e) = self.databases.remove(&key)
-        {
-            tracing::error!(service, error = %e, "the refused seed stays");
+        if seed.is_some() && manifest.keeps_database() && installed.is_err() {
+            let databases = self.databases.clone();
+            let removed = task::spawn_blocking(move || databases.remove(&key))
+                .await
+                .map_err(anyhow::Error::from)
+                .and_then(|removed| removed);
+            if let Err(e) = removed {
+                tracing::error!(service, error = %e, "the refused seed stays");
+            }
         }
         if installed.is_ok() {
             self.waking.notify_one();
-            self.scheduling.notify_one();
             if let Err(e) = self.sample(service).await {
                 tracing::warn!(service, "sampling usage failed: {e:#}");
             }
@@ -294,50 +271,38 @@ impl<E: Env> Host<E> {
         deploy: Deploy,
         seeded: bool,
     ) -> Result<Checked, Denied> {
-        let (_, manifest) = self
-            .image(
-                &deploy.reference,
-                &deploy.digest,
-                deploy.size,
-                deploy.rollback,
-            )
-            .await?;
-        if deploy.check_secrets {
-            let unset = self.unset(service, &manifest.deps).await?;
-            if !unset.is_empty() {
-                return Err(deny(
-                    StatusCode::CONFLICT,
-                    format!(
-                        "{service}: required secrets are unset: {}",
-                        unset.join(", ")
-                    ),
-                )
-                .explained(SECRETS_UNSET));
-            }
-        }
+        let (_, manifest) = self.prepare(service, &deploy).await?;
+        self.rehearse(service, &deploy, seeded, &manifest).await
+    }
+
+    /// [`Host::check`] of `deploy` with the manifest [`Host::prepare`]
+    /// answered for it.
+    pub(super) async fn rehearse(
+        &self,
+        service: &str,
+        deploy: &Deploy,
+        seeded: bool,
+        manifest: &Manifest,
+    ) -> Result<Checked, Denied> {
         let key = service.to_owned();
-        let lock = self
-            .deploying
-            .lock()
-            .entry(key.clone())
-            .or_default()
-            .clone();
-        let _deploying = lock.lock().await;
+        let _deploying = self.deploying.hold(service).await;
         if seeded {
             self.seedable(service).await?;
         }
         let current = self.current(service).await?;
         self.moving(service, deploy.project.as_deref(), deploy.force)
             .await?;
-        self.cron_tools(&manifest).await?;
+        cron_tools(manifest)?;
         let breaks = match &current {
             Some(current) => Broken::exempted(
-                self.broken(service, current, &manifest).await?,
+                self.broken(service, current, manifest).await?,
                 &deploy.exempt,
             ),
             None => Vec::new(),
         };
-        let exists = self.databases.path(&key).exists();
+        let exists = fs::try_exists(self.databases.path(&key))
+            .await
+            .unwrap_or(false);
         let mut migrations = Vec::new();
         if manifest.keeps_database() && exists {
             let database = self
@@ -374,6 +339,61 @@ impl<E: Env> Host<E> {
             secrets: manifest.deps.secrets.clone(),
             required: manifest.deps.unset(&[]),
         })
+    }
+
+    /// The image `deploy` names and its manifest as `service` would run it,
+    /// its text and schedules applied, refused as [`Host::deploy`] refuses it
+    /// before taking the service's deploy lock.
+    pub(super) async fn prepare(
+        &self,
+        service: &str,
+        deploy: &Deploy,
+    ) -> Result<(Vec<u8>, Manifest), Denied> {
+        let (image, mut manifest) = self
+            .image(
+                &deploy.reference,
+                &deploy.digest,
+                deploy.size,
+                deploy.rollback,
+            )
+            .await?;
+        if let Some(text) = &deploy.text {
+            text.apply(&mut manifest)
+                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {e}")))?;
+        }
+        for (tool, cron) in &deploy.schedules {
+            berm_api::schedule::parse(cron)
+                .map_err(|e| deny(StatusCode::BAD_REQUEST, format!("{service}: {tool}: {e:#}")))?;
+            manifest
+                .crons
+                .get_mut(tool)
+                .ok_or_else(|| {
+                    deny(
+                        StatusCode::BAD_REQUEST,
+                        format!("{service}: the image has no cron tool named {tool:?}"),
+                    )
+                })?
+                .clone_from(cron);
+        }
+        if deploy.check_secrets {
+            let unset = self.unset(service, &manifest.deps).await?;
+            if !unset.is_empty() {
+                return Err(deny(
+                    StatusCode::CONFLICT,
+                    format!(
+                        "{service}: required secrets are unset: {}",
+                        unset.join(", ")
+                    ),
+                )
+                .explained(SECRETS_UNSET));
+            }
+        }
+        for (var, value) in &deploy.vars {
+            manifest.deps.settable(var, value).map_err(|e| {
+                deny(StatusCode::BAD_REQUEST, format!("{service}: {e:#}")).explained(VAR)
+            })?;
+        }
+        Ok((image, manifest))
     }
 
     /// The image `digest` names and its manifest, refused when `size` is
@@ -441,7 +461,9 @@ impl<E: Env> Host<E> {
     async fn seedable(&self, service: &str) -> Result<(), Denied> {
         let (scope, name) = host::split(service);
         if service::row(&self.store, scope, name).await?.is_some()
-            || self.databases.path(service).exists()
+            || fs::try_exists(self.databases.path(service))
+                .await
+                .unwrap_or(false)
         {
             return Err(
                 deny(StatusCode::CONFLICT, "A seed only starts a new service")
@@ -527,26 +549,6 @@ impl<E: Env> Host<E> {
         Ok(())
     }
 
-    async fn cron_tools(&self, manifest: &Manifest) -> Result<Vec<String>, Denied> {
-        let tools: Vec<String> = manifest
-            .tools
-            .iter()
-            .filter(|tool| tool.cron)
-            .map(|tool| tool.name.clone())
-            .collect();
-        for (tool, expression) in &manifest.crons {
-            if !tools.contains(tool) {
-                return Err(deny(
-                    StatusCode::BAD_REQUEST,
-                    format!("crons names {tool}, which is not a cron tool"),
-                ));
-            }
-            cron::parse(expression)
-                .map_err(|error| deny(StatusCode::BAD_REQUEST, format!("{tool}: {error:#}")))?;
-        }
-        Ok(tools)
-    }
-
     /// How `manifest` breaks a public tool or event of `current`, the service
     /// `service` runs, that a caller used, with a call that was done, in the
     /// last [`usage::WINDOW`] days, with each caller and its last call.
@@ -590,4 +592,26 @@ impl<E: Env> Host<E> {
         }
         Ok(breaks)
     }
+}
+
+/// The cron tools `manifest` declares, refused when its crons name another
+/// tool or an expression that does not parse.
+fn cron_tools(manifest: &Manifest) -> Result<Vec<String>, Denied> {
+    let tools: Vec<String> = manifest
+        .tools
+        .iter()
+        .filter(|tool| tool.cron)
+        .map(|tool| tool.name.clone())
+        .collect();
+    for (tool, expression) in &manifest.crons {
+        if !tools.contains(tool) {
+            return Err(deny(
+                StatusCode::BAD_REQUEST,
+                format!("crons names {tool}, which is not a cron tool"),
+            ));
+        }
+        cron::parse(expression)
+            .map_err(|error| deny(StatusCode::BAD_REQUEST, format!("{tool}: {error:#}")))?;
+    }
+    Ok(tools)
 }

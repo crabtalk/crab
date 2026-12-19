@@ -1,4 +1,4 @@
-use alloc::{string::String, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use berm_lang::{Result, Schema, json, rows};
 
 const VISIT_LIMIT: usize = 25;
@@ -54,52 +54,64 @@ impl Journey {
             return Err("Could not resolve the customer or visitor ID".into());
         };
 
-        let mut sessions = rows::<(String, String, String, u64)>(
+        let views = rows::<(String, String, String, u64, String, String)>(
             "WITH visitors(visitor) AS (
                SELECT visitor FROM customers WHERE ?2 AND id = ?1
                UNION
                SELECT visitor FROM analytics_sales WHERE ?2 AND customer = ?1 AND visitor IS NOT NULL
                UNION
                SELECT ?1 WHERE NOT ?2
+             ),
+             sessions AS (
+               SELECT h.visitor, h.domain, h.session, min(h.at) AS at
+               FROM visitors v JOIN hits h ON v.visitor = h.visitor
+               WHERE h.kind = 'view' AND h.path IS NOT NULL
+               GROUP BY h.visitor, h.domain, h.session
+               ORDER BY at, h.visitor, h.domain, h.session LIMIT ?3
+             ),
+             views AS (
+               SELECT s.visitor, s.domain, s.session, s.at, h.path, h.channel,
+                      row_number() OVER (
+                        PARTITION BY s.visitor, s.domain, s.session ORDER BY h.at, h.id
+                      ) AS n
+               FROM sessions s JOIN hits h
+                 ON h.visitor = s.visitor AND h.domain = s.domain AND h.session = s.session
+               WHERE h.kind = 'view' AND h.path IS NOT NULL
              )
-             SELECT h.visitor, h.domain, h.session, min(h.at) AS at
-             FROM visitors v JOIN hits h ON v.visitor = h.visitor
-             WHERE h.kind = 'view' AND h.path IS NOT NULL
-             GROUP BY h.visitor, h.domain, h.session
-             ORDER BY at, h.visitor, h.domain, h.session LIMIT ?3",
-            &(customer, is_customer, VISIT_LIMIT + 1),
+             SELECT visitor, domain, session, at, path, channel FROM views WHERE n <= ?4
+             ORDER BY at, visitor, domain, session, n",
+            &(customer, is_customer, VISIT_LIMIT + 1, PAGE_LIMIT + 1),
         )?;
+        let mut sessions: Vec<Visit> = Vec::new();
+        for (visitor, domain, session, at, path, channel) in views {
+            match sessions.last_mut() {
+                Some(visit)
+                    if visit.visitor == visitor
+                        && visit.domain == domain
+                        && visit.session == session =>
+                {
+                    visit.pages.push(path)
+                }
+                _ => sessions.push(Visit {
+                    visitor,
+                    domain,
+                    session,
+                    at,
+                    landing: path.clone(),
+                    channel,
+                    pages: vec![path],
+                    pages_truncated: false,
+                }),
+            }
+        }
         let mut visits_truncated = sessions.len() > VISIT_LIMIT;
         sessions.truncate(VISIT_LIMIT);
 
         let mut visits = Vec::with_capacity(sessions.len());
         let mut visit_bytes = 0;
-        for (visitor, domain, session, at) in sessions {
-            let views = rows::<(String, String)>(
-                "SELECT path, channel FROM hits
-                 WHERE kind = 'view' AND path IS NOT NULL
-                   AND visitor = ?1 AND domain = ?2 AND session = ?3
-                 ORDER BY at, id LIMIT ?4",
-                &(&visitor, &domain, &session, PAGE_LIMIT + 1),
-            )?;
-            let Some((landing, channel)) = views.first().cloned() else {
-                continue;
-            };
-            let pages_truncated = views.len() > PAGE_LIMIT;
-            let visit = Visit {
-                visitor,
-                domain,
-                session,
-                at,
-                landing,
-                channel,
-                pages: views
-                    .into_iter()
-                    .take(PAGE_LIMIT)
-                    .map(|(path, _)| path)
-                    .collect(),
-                pages_truncated,
-            };
+        for mut visit in sessions {
+            visit.pages_truncated = visit.pages.len() > PAGE_LIMIT;
+            visit.pages.truncate(PAGE_LIMIT);
             visit_bytes += json::to(&visit)?.len() + 1;
             if visit_bytes > VISIT_BYTES {
                 visits_truncated = true;
