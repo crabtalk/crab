@@ -178,7 +178,7 @@ pub fn tick<S: Source>() -> Result<()> {
     let due: Vec<&mut Watch> = watched
         .iter_mut()
         .filter(|watch| watch.warmed == 0 || now.saturating_sub(watch.warmed) >= schedule.rewarm)
-        .take(schedule.threads)
+        .take(if stored < BUDGET { schedule.threads } else { 0 })
         .collect();
     let answers = send(due.iter().map(|watch| S::request_thread(watch)).collect());
     for (watch, answer) in due.into_iter().zip(answers) {

@@ -151,6 +151,7 @@ pub fn crawl() -> Result<()> {
     if crawl::pass::<Docs>(since)? {
         berm_lang::after(0, "", "crawl", "{}")?;
     } else {
+        store::prune()?;
         berm_lang::delete(PASS)?;
     }
     Ok(())

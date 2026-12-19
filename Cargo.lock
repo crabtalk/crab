@@ -1081,6 +1081,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
+ "berm-rusqlite",
  "crabkit-crawl",
  "crabkit-webpage",
  "serde_json",
@@ -1168,6 +1169,7 @@ dependencies = [
  "crabkit-search-console",
  "crabkit-stripe",
  "crabkit-supabase",
+ "crabkit-upstash",
  "crabkit-webpage",
 ]
 
@@ -1205,7 +1207,6 @@ name = "crabkit-github"
 version = "0.2.3"
 dependencies = [
  "berm-lang",
- "url",
 ]
 
 [[package]]
@@ -1250,7 +1251,6 @@ name = "crabkit-upstash"
 version = "0.2.3"
 dependencies = [
  "berm-lang",
- "url",
 ]
 
 [[package]]

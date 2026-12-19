@@ -95,12 +95,14 @@ impl Site {
             name: "Cloudflare",
             headers: &[("Authorization", &auth)],
         };
-        let mut name = hostname.trim().trim_end_matches('.');
+        let hostname =
+            self::hostname(hostname).ok_or("Use a Cloudflare hostname such as example.com")?;
+        let mut name = hostname.as_str();
         loop {
             let url = format!("{ZONES}?name={name}");
             let zones: Zones = client.json("GET", &url, b"")?;
             if let Some(zone) = zones.result.first() {
-                return Self::new(&zone.id, hostname).map(Some);
+                return Self::new(&zone.id, &hostname).map(Some);
             }
             match name.split_once('.') {
                 Some((_, parent)) if parent.contains('.') => name = parent,
@@ -119,22 +121,8 @@ impl Site {
         if zone_id.len() != 32 || !zone_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("Use a 32-character hexadecimal Cloudflare zone ID".into());
         }
-        let Ok(Host::Domain(hostname)) = Host::parse(hostname.trim().trim_end_matches('.')) else {
-            return Err("Use a Cloudflare hostname such as example.com".into());
-        };
-        if hostname.len() > 253
-            || !hostname.split('.').all(|label| {
-                !label.is_empty()
-                    && label.len() <= 63
-                    && !label.starts_with('-')
-                    && !label.ends_with('-')
-                    && label
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-            })
-        {
-            return Err("Use a Cloudflare hostname such as example.com".into());
-        }
+        let hostname =
+            self::hostname(hostname).ok_or("Use a Cloudflare hostname such as example.com")?;
         Ok(Self {
             zone_id: zone_id.to_ascii_lowercase(),
             hostname,
@@ -210,6 +198,26 @@ impl Site {
                 .collect(),
         })
     }
+}
+
+/// `hostname` as an ASCII domain name: trimmed, lowercased, without trailing
+/// dots, its Unicode labels in Punycode. `None` when it is not a domain name of
+/// letters, digits and inner hyphens, at most 63 bytes a label and 253 in all.
+pub fn hostname(hostname: &str) -> Option<String> {
+    let Ok(Host::Domain(hostname)) = Host::parse(hostname.trim().trim_end_matches('.')) else {
+        return None;
+    };
+    let valid = hostname.len() <= 253
+        && hostname.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        });
+    valid.then_some(hostname)
 }
 
 #[derive(Deserialize)]

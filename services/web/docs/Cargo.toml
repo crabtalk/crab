@@ -24,5 +24,6 @@ berm-api.workspace = true
 berm.workspace = true
 berm-build.workspace = true
 berm-host = { workspace = true, features = ["test"] }
+rusqlite.workspace = true
 serde_json = { workspace = true, features = ["std"] }
 tokio.workspace = true

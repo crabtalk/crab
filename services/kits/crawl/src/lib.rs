@@ -301,6 +301,6 @@ fn run<C: Crawler>(sites: u64, pages: u64) -> Result<bool> {
         }
     }
     Ok(silent.is_empty()
-        && (!store::pages_due(pages, 1)?.is_empty()
+        && (store::any_page_due(pages)?
             || !store::sites_due(sites, schedule.failures, 1)?.is_empty()))
 }

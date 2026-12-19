@@ -132,9 +132,12 @@ fn invalid_configuration_and_empty_commands_fail_before_fetch() {
         "https://example.upstash.io/path",
         "https://example.upstash.io?token=x",
         "https://example.upstash.io:444",
+        "https://.upstash.io",
+        "https://example.upstash.io#x",
     ] {
         assert!(Redis::new(url).is_err(), "{url}");
     }
+    assert!(Redis::new(" HTTPS://Example.Upstash.io/ ").is_ok());
     assert!(db().set("key", "v", Some(0)).is_err());
     assert!(db().command(&[]).is_err());
     assert!(db().delete(&[]).is_err());

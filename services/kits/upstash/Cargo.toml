@@ -13,4 +13,3 @@ name = "upstash"
 
 [dependencies]
 berm-lang.workspace = true
-url.workspace = true
