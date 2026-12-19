@@ -3,8 +3,12 @@
 use crate::Images;
 use anyhow::{Context, Result};
 use berm_api::digest;
-use std::path::{Path, PathBuf};
-use tokio::fs;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
+use tempfile::NamedTempFile;
+use tokio::{fs, task};
 
 #[derive(Clone)]
 pub struct Stored {
@@ -115,16 +119,18 @@ impl Stored {
         let hex = digest::hex(image);
         let path = self.dir.join(&hex);
         if !fs::try_exists(&path).await.unwrap_or(false) {
-            fs::create_dir_all(&self.dir)
-                .await
-                .context("failed to open the images directory")?;
-            let staging = path.with_extension("writing");
-            fs::write(&staging, image)
-                .await
-                .context("failed to stage an image")?;
-            fs::rename(&staging, &path)
-                .await
-                .context("failed to keep an image")?;
+            let (dir, image) = (self.dir.clone(), image.to_vec());
+            task::spawn_blocking(move || -> Result<()> {
+                std::fs::create_dir_all(&dir).context("failed to open the images directory")?;
+                let mut staging =
+                    NamedTempFile::new_in(&dir).context("failed to stage an image")?;
+                staging
+                    .write_all(&image)
+                    .context("failed to stage an image")?;
+                staging.persist(&path).context("failed to keep an image")?;
+                Ok(())
+            })
+            .await??;
         }
         Ok(digest::prefixed(&hex))
     }

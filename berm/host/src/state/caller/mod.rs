@@ -365,13 +365,18 @@ impl Storage {
             .context("caller storage is in use")?;
         let from = self.directory(CALLERS, id);
         let to = self.directory(RETAINED, id);
-        self.databases.close_under(&format!("{CALLERS}/{id}"))?;
-        if from.exists() {
-            fs::create_dir_all(to.parent().expect("retained directory"))?;
-            fs::rename(from, to)?;
-        } else if !to.exists() {
-            fs::create_dir_all(to)?;
-        }
+        let (databases, under) = (self.databases.clone(), format!("{CALLERS}/{id}"));
+        task::spawn_blocking(move || -> Result<()> {
+            databases.close_under(&under)?;
+            if from.exists() {
+                fs::create_dir_all(to.parent().expect("retained directory"))?;
+                fs::rename(from, to)?;
+            } else if !to.exists() {
+                fs::create_dir_all(to)?;
+            }
+            Ok(())
+        })
+        .await??;
         self.locations.lock().insert(id.to_owned(), RETAINED);
         Ok(())
     }
@@ -387,10 +392,18 @@ impl Storage {
         let Some((grant, _, _)) = self.file_state(&caller_name).await? else {
             return Err(missing());
         };
-        if grant.id != id || !self.databases.path(&name).exists() {
+        if grant.id != id {
             return Err(missing());
         }
-        let file = NamedTempFile::new().map_err(anyhow::Error::from)?;
+        let database = self.databases.path(&name);
+        let Some(file) =
+            task::spawn_blocking(move || database.exists().then(NamedTempFile::new).transpose())
+                .await
+                .map_err(anyhow::Error::from)?
+                .map_err(anyhow::Error::from)?
+        else {
+            return Err(missing());
+        };
         self.databases
             .get_with_limit(&name, Some(grant.bytes))?
             .export(file.path().to_owned())

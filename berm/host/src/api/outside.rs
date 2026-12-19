@@ -6,9 +6,12 @@ use crate::{
     env::Env,
     host::{self, Host, Inner},
     record::{calls, usage},
-    state::caller as storage,
+    state::{caller as storage, service},
 };
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::{
+    body::Bytes,
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+};
 use berm::{
     Client, Meter,
     tape::{Recorder, Taping},
@@ -37,7 +40,7 @@ pub struct Call {
     pub tool: String,
     /// Whether the caller requested a query.
     pub query: bool,
-    pub args: Vec<u8>,
+    pub args: Bytes,
     pub caller: Option<Caller>,
     pub client: Client,
     /// The request's, as the daemon received it.
@@ -111,10 +114,11 @@ impl<E: Env> Host<E> {
         service: &str,
         tool: &str,
         query: bool,
-        args: Vec<u8>,
+        args: impl Into<Bytes>,
         caller: Option<Caller>,
         headers: HeaderMap,
     ) -> Result<Called, Denied> {
+        let args = args.into();
         let deployed = self.deployed(service)?;
         let Some(spec) = deployed
             .manifest
@@ -286,7 +290,9 @@ impl<E: Env> Host<E> {
             return Err(Failure::from(Busy::Calls).into());
         };
         if query && !headers.contains_key(header::CACHE_CONTROL) {
-            let commits = self.commits(&service).await?;
+            let commits = service::commits(&self.store, scope, name)
+                .await?
+                .ok_or_else(|| deny(StatusCode::NOT_FOUND, "no such service"))?;
             let tag = HeaderValue::from_str(&format!("\"{commits}\""))
                 .expect("a number is a header value");
             let unchanged = conditions.get(header::IF_NONE_MATCH) == Some(&tag);
@@ -301,7 +307,7 @@ impl<E: Env> Host<E> {
         let started = self.calls.start();
         let recorder = Recorder::default();
         let kept = args.clone();
-        let input = |args| {
+        let input = |args: &[u8]| {
             calls::ran_with(
                 &tool,
                 args,
@@ -326,7 +332,7 @@ impl<E: Env> Host<E> {
                         .map(host::user),
                     client.clone(),
                     &tool,
-                    args,
+                    args.into(),
                     Taping::Record(recorder.clone()),
                     run,
                 ),
@@ -349,7 +355,7 @@ impl<E: Env> Host<E> {
                     who,
                     Outcome::Failed,
                     None,
-                    Some(input(kept)),
+                    Some(input(&kept)),
                     Some(&recorder.tape()),
                 );
                 return Err(denied);
@@ -375,7 +381,7 @@ impl<E: Env> Host<E> {
             who,
             outcome,
             Some(&invoked),
-            failed.then(|| input(kept)),
+            failed.then(|| input(&kept)),
             failed.then(|| recorder.tape()).as_ref(),
         );
         headers.insert(

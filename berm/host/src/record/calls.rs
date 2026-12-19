@@ -117,6 +117,31 @@ impl Drop for Started {
     }
 }
 
+/// The calls a run in flight makes past its first, from
+/// [`Pending::nesting`]; dropped from [`Pending`] with it.
+pub(crate) struct Nesting<'a> {
+    pending: &'a Pending,
+    call: u64,
+}
+
+impl Nesting<'_> {
+    /// The calls the run made past its first.
+    pub(crate) fn take(self) -> Arc<[NestedCall]> {
+        self.pending
+            .nested
+            .lock()
+            .remove(&self.call)
+            .unwrap_or_default()
+            .into()
+    }
+}
+
+impl Drop for Nesting<'_> {
+    fn drop(&mut self) {
+        self.pending.nested.lock().remove(&self.call);
+    }
+}
+
 impl Pending {
     /// Handing out ids after `last`, the largest written, and holding runs
     /// after `flushed`, the last generation written.
@@ -204,9 +229,13 @@ impl Pending {
         self.nested.lock().entry(call).or_default().push(nested);
     }
 
-    /// The calls run `call` made past its first, taken out.
-    pub(crate) fn take_nested(&self, call: u64) -> Arc<[NestedCall]> {
-        self.nested.lock().remove(&call).unwrap_or_default().into()
+    /// The calls run `call` makes past its first, held until taken or the
+    /// guard drops.
+    pub(crate) fn nesting(&self, call: u64) -> Nesting<'_> {
+        Nesting {
+            pending: self,
+            call,
+        }
     }
 
     /// Take what is pending, held in flight until [`Pending::land`].
@@ -272,15 +301,14 @@ impl Ran {
 /// UTF-8 with invalid bytes replaced.
 pub(crate) fn ran_with(
     tool: &str,
-    args: Vec<u8>,
+    args: &[u8],
     caller: Option<Caller>,
     client_key: Option<String>,
     digest: &str,
 ) -> CallInput {
     CallInput {
         tool: tool.to_owned(),
-        args: String::from_utf8(args)
-            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        args: String::from_utf8_lossy(args).into_owned(),
         caller,
         client_key,
         digest: digest::prefixed(digest),

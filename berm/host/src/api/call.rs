@@ -9,7 +9,7 @@ use crate::{
     state::service,
     wake::table,
 };
-use axum::http::StatusCode;
+use axum::{body::Bytes, http::StatusCode};
 use berm::{
     Client, Meters, Refused, Service,
     tape::{Recorder, Taping},
@@ -519,7 +519,7 @@ impl<E: Env> Host<E> {
                 .await;
             let used = meters.take();
             launched = used.values().any(|used| used.calls > 0);
-            self.metered(used.clone());
+            self.metered(&used);
             let outcome = match outcome {
                 Ok(outcome) => outcome,
                 Err(error) if error.is::<Failure>() => return Err(error.into()),
@@ -567,7 +567,7 @@ impl<E: Env> Host<E> {
 
     /// Call `service`'s `#[tool(webhook)]` tool `tool` with `event`, a webhook's
     /// body as its daemon verified it.
-    pub async fn webhook(&self, service: &str, tool: &str, event: Vec<u8>) -> Result<(), Denied> {
+    pub async fn webhook(&self, service: &str, tool: &str, event: Bytes) -> Result<(), Denied> {
         let deployed = self.deployed(service)?;
         if !deployed
             .manifest
@@ -595,7 +595,7 @@ impl<E: Env> Host<E> {
         deployed: Arc<Service>,
         tool: String,
         source: Source,
-        event: Vec<u8>,
+        event: Bytes,
     ) -> Result<(), Denied> {
         let paused = match () {
             _ if self.holds.holds(host::split(service).0) => Some("held"),
@@ -627,7 +627,7 @@ impl<E: Env> Host<E> {
                 None,
                 Client::default(),
                 &tool,
-                event,
+                event.into(),
                 Taping::Record(recorder.clone()),
                 true,
             )
@@ -647,7 +647,7 @@ impl<E: Env> Host<E> {
             outcome,
             invoked.as_ref().ok(),
             (outcome == Outcome::Failed)
-                .then(|| calls::ran_with(&tool, kept, None, None, &deployed.digest)),
+                .then(|| calls::ran_with(&tool, &kept, None, None, &deployed.digest)),
             (outcome == Outcome::Failed)
                 .then(|| recorder.tape())
                 .as_ref(),

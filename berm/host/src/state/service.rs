@@ -308,10 +308,16 @@ pub(crate) async fn remove(store: &Store, scope: &str, name: &str) -> Result<boo
     let (scope, name) = (scope.to_owned(), name.to_owned());
     store
         .run(move |conn| {
-            let removed = conn.execute(
+            let tx = conn.transaction()?;
+            tx.execute(
+                "DELETE FROM service_nested_calls WHERE scope = ?1 AND name = ?2",
+                params![scope, name],
+            )?;
+            let removed = tx.execute(
                 "DELETE FROM services WHERE scope = ?1 AND name = ?2",
                 params![scope, name],
             )?;
+            tx.commit()?;
             Ok(removed == 1)
         })
         .await
