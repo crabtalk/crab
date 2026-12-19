@@ -61,32 +61,38 @@ impl Stored {
             .join("references")
             .join(&reference.owner)
             .join(&reference.name);
-        let mut entries = match fs::read_dir(&dir).await {
-            Ok(entries) => entries,
+        let version = match &reference.version {
+            Some(version) => version.clone(),
+            None => {
+                let mut entries = match fs::read_dir(&dir).await {
+                    Ok(entries) => entries,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                    Err(e) => return Err(e.into()),
+                };
+                let mut versions = Vec::new();
+                while let Some(entry) = entries.next_entry().await? {
+                    if let Ok(version) = entry
+                        .file_name()
+                        .to_string_lossy()
+                        .parse::<semver::Version>()
+                    {
+                        versions.push(version);
+                    }
+                }
+                let Some(version) = versions
+                    .into_iter()
+                    .max_by_key(|v| (v.pre.is_empty(), v.clone()))
+                else {
+                    return Ok(None);
+                };
+                version
+            }
+        };
+        let digest = match fs::read_to_string(dir.join(version.to_string())).await {
+            Ok(digest) => digest,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        let mut versions = Vec::new();
-        while let Some(entry) = entries.next_entry().await? {
-            if let Ok(version) = entry
-                .file_name()
-                .to_string_lossy()
-                .parse::<semver::Version>()
-                && reference
-                    .version
-                    .as_ref()
-                    .is_none_or(|selected| selected == &version)
-            {
-                versions.push(version);
-            }
-        }
-        let Some(version) = versions
-            .into_iter()
-            .max_by_key(|v| (v.pre.is_empty(), v.clone()))
-        else {
-            return Ok(None);
-        };
-        let digest = fs::read_to_string(dir.join(version.to_string())).await?;
         Ok(self.holds(&digest).await.then_some(digest))
     }
 

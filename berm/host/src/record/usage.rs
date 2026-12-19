@@ -12,7 +12,10 @@ use berm::Now;
 use berm_api::host::{self as wire, Kind, Outcome, Source, Usage, Used};
 use parking_lot::Mutex;
 use rusqlite::{OptionalExtension, Transaction, params};
-use std::{collections::HashMap, ops::Range};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    ops::Range,
+};
 
 /// Days of usage a deploy and `/usage` look back over.
 pub(crate) const WINDOW: i32 = wire::USED_DAYS;
@@ -92,10 +95,11 @@ impl Counts {
             .collect()
     }
 
-    /// Drop what generation `generation` took.
-    pub(crate) fn land(&self, generation: u64) {
+    /// Drop what generation `generation` took once `written`; otherwise
+    /// hold it for the next take.
+    pub(crate) fn land(&self, generation: u64, written: bool) {
         let _pending = self.pending.lock();
-        self.flight.lock().land(generation);
+        self.flight.lock().land(generation, written);
     }
 
     /// What `service` used that is not yet written, as rows.
@@ -139,13 +143,11 @@ pub(crate) async fn record(store: &Store, used: Vec<Used>) -> Result<()> {
         .await
 }
 
-/// Add what a flush took to what is recorded.
-pub(crate) async fn write(store: &Store, taken: Taken<Used>) -> Result<()> {
-    taken
-        .write(store, |tx, used| {
-            used.iter().try_for_each(|used| add(tx, used))
-        })
-        .await
+/// Add what a flush took to what is recorded, in `tx`.
+pub(crate) fn write(tx: &Transaction<'_>, taken: &Taken<Used>) -> rusqlite::Result<()> {
+    taken.write(tx, |tx, used| {
+        used.iter().try_for_each(|used| add(tx, used))
+    })
 }
 
 /// Add `used` to what is recorded. Uses of a service this host does not run
@@ -225,6 +227,20 @@ pub(crate) async fn read(
                 },
             )?;
             let mut usage = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut at: HashMap<(Kind, String, Source, String, Outcome), usize> = usage
+                .iter()
+                .enumerate()
+                .map(|(index, row)| {
+                    let key = (
+                        row.kind,
+                        row.item.clone(),
+                        row.source,
+                        row.caller.clone(),
+                        row.outcome,
+                    );
+                    (key, index)
+                })
+                .collect();
             for used in unsaved.resolve(conn)? {
                 if !days.contains(&used.day)
                     || kind.is_some_and(|kind| {
@@ -234,25 +250,27 @@ pub(crate) async fn read(
                 {
                     continue;
                 }
-                let caller = used.caller;
-                match usage.iter_mut().find(|row| {
-                    (&row.kind, &row.item, &row.source, &row.caller, &row.outcome)
-                        == (&used.kind, &used.item, &used.source, &caller, &used.outcome)
-                }) {
-                    Some(row) => {
+                let key = (used.kind, used.item, used.source, used.caller, used.outcome);
+                match at.entry(key) {
+                    Entry::Occupied(index) => {
+                        let row = &mut usage[*index.get()];
                         row.calls += used.calls;
                         row.last = row.last.max(used.last);
                     }
-                    None => usage.push(Usage {
-                        kind: used.kind,
-                        item: used.item,
-                        source: used.source,
-                        caller,
-                        outcome: used.outcome,
-                        calls: used.calls,
-                        last: used.last,
-                        public: None,
-                    }),
+                    Entry::Vacant(index) => {
+                        let (kind, item, source, caller, outcome) = index.key().clone();
+                        index.insert(usage.len());
+                        usage.push(Usage {
+                            kind,
+                            item,
+                            source,
+                            caller,
+                            outcome,
+                            calls: used.calls,
+                            last: used.last,
+                            public: None,
+                        });
+                    }
                 }
             }
             usage.sort_by(|a, b| {

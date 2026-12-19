@@ -6,7 +6,7 @@
 use crate::state::store::Store;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use std::sync::Arc;
+use std::{mem, sync::Arc};
 
 /// A table a flush writes.
 #[derive(Clone, Copy)]
@@ -49,29 +49,23 @@ pub(crate) struct Taken<T> {
     pub rows: Arc<Vec<T>>,
 }
 
-impl<T: Send + Sync + 'static> Taken<T> {
-    /// Write its rows with `write` and its generation as written, in one
-    /// transaction.
-    pub(crate) async fn write(
-        self,
-        store: &Store,
-        write: impl FnOnce(&Transaction<'_>, &[T]) -> rusqlite::Result<()> + Send + 'static,
-    ) -> Result<()> {
+impl<T> Taken<T> {
+    /// Write its rows with `write` and its generation as written, in `tx`.
+    pub(crate) fn write(
+        &self,
+        tx: &Transaction<'_>,
+        write: impl FnOnce(&Transaction<'_>, &[T]) -> rusqlite::Result<()>,
+    ) -> rusqlite::Result<()> {
         if self.rows.is_empty() {
             return Ok(());
         }
-        store
-            .run(move |conn| {
-                let tx = conn.transaction()?;
-                write(&tx, &self.rows)?;
-                tx.prepare_cached(
-                    "INSERT INTO flushes (batch, generation) VALUES (?1, ?2)
-                     ON CONFLICT (batch) DO UPDATE SET generation = excluded.generation",
-                )?
-                .execute(params![self.table.key(), self.generation as i64])?;
-                tx.commit()
-            })
-            .await
+        write(tx, &self.rows)?;
+        tx.prepare_cached(
+            "INSERT INTO flushes (batch, generation) VALUES (?1, ?2)
+             ON CONFLICT (batch) DO UPDATE SET generation = excluded.generation",
+        )?
+        .execute(params![self.table.key(), self.generation as i64])?;
+        Ok(())
     }
 }
 
@@ -82,6 +76,8 @@ pub(crate) struct Flight<T> {
     /// The generation of the last flush that took from the buffer.
     generation: u64,
     taken: Arc<Vec<T>>,
+    /// `taken` was not written, and the next take takes it again first.
+    failed: bool,
 }
 
 impl<T: Clone> Flight<T> {
@@ -91,12 +87,19 @@ impl<T: Clone> Flight<T> {
             table,
             generation: flushed,
             taken: Arc::default(),
+            failed: false,
         }
     }
 
-    /// Hold `rows`, taken under the next generation.
+    /// Hold `rows`, after what the last generation failed to write, taken
+    /// under the next generation.
     pub(crate) fn take(&mut self, rows: Vec<T>) -> Taken<T> {
         self.generation += 1;
+        let rows = if mem::take(&mut self.failed) {
+            self.taken.iter().cloned().chain(rows).collect()
+        } else {
+            rows
+        };
         self.taken = Arc::new(rows);
         Taken {
             table: self.table,
@@ -105,10 +108,16 @@ impl<T: Clone> Flight<T> {
         }
     }
 
-    /// Drop what generation `generation` took, written or not.
-    pub(crate) fn land(&mut self, generation: u64) {
-        if self.generation == generation {
+    /// Drop what generation `generation` took once `written`; otherwise
+    /// hold it for the next take.
+    pub(crate) fn land(&mut self, generation: u64, written: bool) {
+        if self.generation != generation {
+            return;
+        }
+        if written {
             self.taken = Arc::default();
+        } else {
+            self.failed = true;
         }
     }
 

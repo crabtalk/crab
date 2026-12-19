@@ -39,15 +39,15 @@ pub(crate) async fn arm(
     store
         .run(move |conn| {
             let [scope, name, service, tool, args] = row;
-            conn.execute(
+            conn.prepare_cached(
                 "INSERT INTO service_wakes (scope, name, service, tool, args, due)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT (scope, name, slot) DO UPDATE
                     SET service = excluded.service, tool = excluded.tool,
                         args = excluded.args, due = excluded.due,
                         armed = service_wakes.armed + 1, failures = 0",
-                params![scope, name, service, tool, args, due],
-            )?;
+            )?
+            .execute(params![scope, name, service, tool, args, due])?;
             Ok(())
         })
         .await
@@ -59,7 +59,7 @@ pub(crate) async fn arm(
 pub(crate) async fn claim(store: &Store, now: i64, lease: i64, limit: i64) -> Result<Vec<Wake>> {
     store
         .run(move |conn| {
-            let mut statement = conn.prepare(
+            let mut statement = conn.prepare_cached(
                 "UPDATE service_wakes SET due = ?2
                   WHERE rowid IN (SELECT rowid FROM service_wakes
                                    WHERE due <= ?1
@@ -100,23 +100,22 @@ pub(crate) async fn take(
     let (scope, name, slot) = (scope.to_owned(), name.to_owned(), slot.to_owned());
     store
         .run(move |conn| {
-            conn.query_row(
+            conn.prepare_cached(
                 "UPDATE service_wakes SET due = ?4
                   WHERE scope = ?1 AND name = ?2 AND slot = ?3 AND slot <> '' AND cron IS NOT NULL
                   RETURNING scope, name, service, tool, args, armed, slot",
-                params![scope, name, slot, lease],
-                |row| {
-                    Ok(Wake {
-                        scope: row.get(0)?,
-                        name: row.get(1)?,
-                        service: row.get(2)?,
-                        tool: row.get(3)?,
-                        args: row.get(4)?,
-                        armed: row.get(5)?,
-                        slot: row.get(6)?,
-                    })
-                },
-            )
+            )?
+            .query_row(params![scope, name, slot, lease], |row| {
+                Ok(Wake {
+                    scope: row.get(0)?,
+                    name: row.get(1)?,
+                    service: row.get(2)?,
+                    tool: row.get(3)?,
+                    args: row.get(4)?,
+                    armed: row.get(5)?,
+                    slot: row.get(6)?,
+                })
+            })
             .optional()
         })
         .await
@@ -131,11 +130,11 @@ pub(crate) async fn defer(store: &Store, wake: &Wake, due: i64) -> Result<()> {
     );
     store
         .run(move |conn| {
-            conn.execute(
+            conn.prepare_cached(
                 "UPDATE service_wakes SET due = ?5
                   WHERE scope = ?1 AND name = ?2 AND slot = ?3 AND armed = ?4",
-                params![scope, name, slot, armed, due],
-            )?;
+            )?
+            .execute(params![scope, name, slot, armed, due])?;
             Ok(())
         })
         .await
@@ -161,32 +160,32 @@ pub(crate) async fn settle(
         .run(move |conn| {
             if !slot.is_empty() {
                 let expression: Option<String> = conn
-                    .query_row(
-                        "SELECT cron FROM service_wakes WHERE scope = ?1 AND name = ?2 AND slot = ?3",
-                        params![scope, name, slot],
-                        |row| row.get(0),
-                    )
+                    .prepare_cached(
+                        "SELECT cron FROM service_wakes
+                          WHERE scope = ?1 AND name = ?2 AND slot = ?3",
+                    )?
+                    .query_row(params![scope, name, slot], |row| row.get(0))
                     .optional()?
                     .flatten();
                 let due = expression.and_then(|expression| cron::next(&expression, now).ok());
-                conn.execute(
+                conn.prepare_cached(
                     "UPDATE service_wakes
                         SET due = ?4, failures = IIF(?5, failures + 1, 0)
                       WHERE scope = ?1 AND name = ?2 AND slot = ?3",
-                    params![scope, name, slot, due, failed],
-                )?;
+                )?
+                .execute(params![scope, name, slot, due, failed])?;
             } else if failed {
-                conn.execute(
+                conn.prepare_cached(
                     "UPDATE service_wakes SET due = ?4, failures = failures + 1
                       WHERE scope = ?1 AND name = ?2 AND slot = '' AND armed = ?3",
-                    params![scope, name, armed, retry],
-                )?;
+                )?
+                .execute(params![scope, name, armed, retry])?;
             } else {
-                conn.execute(
+                conn.prepare_cached(
                     "DELETE FROM service_wakes
                       WHERE scope = ?1 AND name = ?2 AND slot = '' AND armed = ?3",
-                    params![scope, name, armed],
-                )?;
+                )?
+                .execute(params![scope, name, armed])?;
             }
             Ok(())
         })
@@ -323,16 +322,15 @@ pub(crate) async fn wakes(store: &Store) -> Result<Vec<(Wake, i64)>> {
 pub(crate) async fn next(store: &Store) -> Result<Option<i64>> {
     store
         .read(|conn| {
-            conn.query_row(
+            conn.prepare_cached(
                 "SELECT MIN(due) FROM service_wakes
                   WHERE scope NOT IN (SELECT scope FROM held_scopes)
                     AND (scope, name) NOT IN
                         (SELECT scope, name FROM services WHERE stopped = 1)
                     AND (scope, service) NOT IN
                         (SELECT scope, name FROM services WHERE stopped = 1)",
-                [],
-                |row| row.get(0),
-            )
+            )?
+            .query_row([], |row| row.get(0))
         })
         .await
 }

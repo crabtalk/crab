@@ -114,10 +114,11 @@ impl Pending {
         self.flight.lock().take(mem::take(&mut *pending))
     }
 
-    /// Drop what generation `generation` took.
-    pub(crate) fn land(&self, generation: u64) {
+    /// Drop what generation `generation` took once `written`; otherwise
+    /// hold it for the next take.
+    pub(crate) fn land(&self, generation: u64, written: bool) {
         let _pending = self.pending.lock();
-        self.flight.lock().land(generation);
+        self.flight.lock().land(generation, written);
     }
 
     /// The logs of the service keyed `service` not yet written, in the order
@@ -138,9 +139,9 @@ impl Pending {
     }
 }
 
-/// Add logs in per-service sequence order.
-pub(crate) async fn write(store: &Store, logs: Taken<Emitted>) -> Result<()> {
-    logs.write(store, |tx, logs| {
+/// Add logs in per-service sequence order, in `tx`.
+pub(crate) fn write(tx: &Transaction<'_>, logs: &Taken<Emitted>) -> rusqlite::Result<()> {
+    logs.write(tx, |tx, logs| {
         let logs: Vec<(&Emitted, String)> = logs
             .iter()
             .map(|log| {
@@ -194,7 +195,6 @@ pub(crate) async fn write(store: &Store, logs: Taken<Emitted>) -> Result<()> {
         }
         Ok(())
     })
-    .await
 }
 
 pub(crate) async fn prune(store: &Store, now: u64) -> Result<()> {

@@ -14,9 +14,9 @@ use anyhow::Result;
 use berm::{Meter, Now, database::Databases};
 use berm_api::host::{DatabaseUsage, Metered, Served, ServedDay};
 use parking_lot::Mutex;
-use rusqlite::params;
+use rusqlite::{Transaction, params};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, hash_map::Entry},
     fs, mem,
 };
 use tokio::task;
@@ -110,29 +110,29 @@ impl Meters {
         self.flight.lock().take(days)
     }
 
-    /// Drop what generation `generation` took.
-    pub(crate) fn land(&self, generation: u64) {
+    /// Drop what generation `generation` took once `written`; otherwise
+    /// hold it for the next take.
+    pub(crate) fn land(&self, generation: u64, written: bool) {
         let _pending = self.pending.lock();
-        self.flight.lock().land(generation);
+        self.flight.lock().land(generation, written);
     }
 }
 
-/// Add `metered` to what is recorded, by day and to `service_totals`. A
-/// service no longer deployed is dropped.
-pub(crate) async fn write(store: &Store, metered: Taken<Day>) -> Result<()> {
-    metered
-        .write(store, |tx, metered| {
-            metered.iter().try_for_each(
-                |Day {
-                     service,
-                     tool,
-                     day,
-                     used: meter,
-                 }| {
-                    let (scope, name) = host::split(service);
-                    let inserted = tx
-                        .prepare_cached(
-                            "INSERT INTO service_meters
+/// Add `metered` to what is recorded, by day and to `service_totals`, in
+/// `tx`. A service no longer deployed is dropped.
+pub(crate) fn write(tx: &Transaction<'_>, metered: &Taken<Day>) -> rusqlite::Result<()> {
+    metered.write(tx, |tx, metered| {
+        metered.iter().try_for_each(
+            |Day {
+                 service,
+                 tool,
+                 day,
+                 used: meter,
+             }| {
+                let (scope, name) = host::split(service);
+                let inserted = tx
+                    .prepare_cached(
+                        "INSERT INTO service_meters
                         (scope, name, day, calls, cpu, memory, read, written,
                          proxied, logged, failed, sent, runs, held, tool, sql_cpu)
                  SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16
@@ -150,30 +150,30 @@ pub(crate) async fn write(store: &Store, metered: Taken<Day>) -> Result<()> {
                     runs = runs + excluded.runs,
                     held = held + excluded.held,
                     sql_cpu = sql_cpu + excluded.sql_cpu",
-                        )?
-                        .execute(params![
-                            scope,
-                            name,
-                            day,
-                            meter.calls as i64,
-                            meter.cpu as i64,
-                            meter.memory as i64,
-                            meter.read as i64,
-                            meter.written as i64,
-                            meter.proxied as i64,
-                            meter.logged as i64,
-                            meter.failed as i64,
-                            meter.sent as i64,
-                            meter.runs as i64,
-                            meter.held as i64,
-                            tool,
-                            meter.sql_cpu as i64
-                        ])?;
-                    if inserted == 0 {
-                        return Ok(());
-                    }
-                    tx.prepare_cached(
-                        "INSERT INTO service_totals
+                    )?
+                    .execute(params![
+                        scope,
+                        name,
+                        day,
+                        meter.calls as i64,
+                        meter.cpu as i64,
+                        meter.memory as i64,
+                        meter.read as i64,
+                        meter.written as i64,
+                        meter.proxied as i64,
+                        meter.logged as i64,
+                        meter.failed as i64,
+                        meter.sent as i64,
+                        meter.runs as i64,
+                        meter.held as i64,
+                        tool,
+                        meter.sql_cpu as i64
+                    ])?;
+                if inserted == 0 {
+                    return Ok(());
+                }
+                tx.prepare_cached(
+                    "INSERT INTO service_totals
                         (scope, name, runs, cpu, read, written, proxied, logged)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
                      ON CONFLICT (scope, name) DO UPDATE SET
@@ -183,22 +183,21 @@ pub(crate) async fn write(store: &Store, metered: Taken<Day>) -> Result<()> {
                         written = written + excluded.written,
                         proxied = proxied + excluded.proxied,
                         logged = logged + excluded.logged",
-                    )?
-                    .execute(params![
-                        scope,
-                        name,
-                        meter.runs as i64,
-                        meter.cpu as i64,
-                        meter.read as i64,
-                        meter.written as i64,
-                        meter.proxied as i64,
-                        meter.logged as i64
-                    ])?;
-                    Ok(())
-                },
-            )
-        })
-        .await
+                )?
+                .execute(params![
+                    scope,
+                    name,
+                    meter.runs as i64,
+                    meter.cpu as i64,
+                    meter.read as i64,
+                    meter.written as i64,
+                    meter.proxied as i64,
+                    meter.logged as i64
+                ])?;
+                Ok(())
+            },
+        )
+    })
 }
 
 /// Record what `service` stores on `day`, as [`stored`] measures it.
@@ -328,6 +327,11 @@ pub(crate) async fn read(
                 })
             })?;
             let mut metered = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut at: HashMap<(i32, String), usize> = metered
+                .iter()
+                .enumerate()
+                .map(|(index, row)| ((row.day, row.tool.clone()), index))
+                .collect();
             for Day {
                 tool, day, used, ..
             } in unsaved
@@ -335,12 +339,13 @@ pub(crate) async fn read(
                 .into_iter()
                 .filter(|unsaved| unsaved.day > since)
             {
-                match metered
-                    .iter_mut()
-                    .find(|row| row.day == day && row.tool == tool)
-                {
-                    Some(row) => *row += used,
-                    None => metered.push(fresh(day, tool, used)),
+                match at.entry((day, tool)) {
+                    Entry::Occupied(index) => metered[*index.get()] += used,
+                    Entry::Vacant(index) => {
+                        let tool = index.key().1.clone();
+                        index.insert(metered.len());
+                        metered.push(fresh(day, tool, used));
+                    }
                 }
             }
             metered.sort_by(|a, b| (a.day, &a.tool).cmp(&(b.day, &b.tool)));
@@ -482,6 +487,11 @@ pub(crate) async fn since(
                 ))
             })?;
             let mut metered = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut at: HashMap<(String, i32, String), usize> = metered
+                .iter()
+                .enumerate()
+                .map(|(index, (of, row))| ((of.clone(), row.day, row.tool.clone()), index))
+                .collect();
             for Day {
                 service,
                 tool,
@@ -489,12 +499,13 @@ pub(crate) async fn since(
                 used,
             } in unsaved.resolve(conn)?
             {
-                match metered
-                    .iter_mut()
-                    .find(|(of, row)| *of == service && row.day == day && row.tool == tool)
-                {
-                    Some((_, row)) => *row += used,
-                    None => metered.push((service, fresh(day, tool, used))),
+                match at.entry((service, day, tool)) {
+                    Entry::Occupied(index) => metered[*index.get()].1 += used,
+                    Entry::Vacant(index) => {
+                        let (service, _, tool) = index.key().clone();
+                        index.insert(metered.len());
+                        metered.push((service, fresh(day, tool, used)));
+                    }
                 }
             }
             Ok(metered)

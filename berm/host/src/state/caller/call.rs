@@ -54,6 +54,7 @@ impl Session {
             }],
             wrote: false,
             created: false,
+            opened: false,
             failure: None,
             called_at,
         }));
@@ -119,6 +120,8 @@ pub(super) struct Call {
     migrations: Vec<Sequence>,
     wrote: bool,
     created: bool,
+    /// `database` is the file on disk.
+    opened: bool,
     failure: Option<Denied>,
     called_at: i64,
 }
@@ -177,12 +180,16 @@ impl Call {
             self.grant = storage.called(&name, self.called_at).await?;
             let cap = self.grant.as_ref().map(|grant| grant.bytes);
             let database = storage.databases.get_with_limit(&name, cap)?;
-            if let Some(bytes) = cap {
+            if let Some(bytes) = cap
+                && storage.applied(&name, &database, |applied| applied.limit) != Some(bytes)
+            {
                 database.limit(bytes).await?;
+                storage.applied(&name, &database, |applied| applied.limit = Some(bytes));
             }
             database
         };
         self.database = Some(database.clone());
+        self.opened = true;
         if let Some(grant) = &self.grant
             && !grant.writable
         {
@@ -205,9 +212,17 @@ impl Call {
         &mut self,
         storage: &Storage,
         at: &Callsite,
-        database: &Database,
+        database: &Arc<Database>,
         persistent: bool,
     ) -> Result<()> {
+        let name = self.name.clone().filter(|_| persistent);
+        if let Some(name) = &name
+            && storage.applied(name, database, |applied| {
+                applied.migrations.as_ref() == Some(&self.migrations)
+            })
+        {
+            return Ok(());
+        }
         let mut migrated = database.migrate(self.migrations.clone()).await;
         if persistent && migrated.as_ref().is_err_and(full) && self.grant.is_some() {
             self.grow(storage, at, database).await?;
@@ -232,6 +247,11 @@ impl Call {
             .explained(storage::MIGRATION_FAILED)
             .into());
         }
+        if let Some(name) = &name {
+            storage.applied(name, database, |applied| {
+                applied.migrations = Some(self.migrations.clone());
+            });
+        }
         Ok(())
     }
 
@@ -247,11 +267,7 @@ impl Call {
             .explained(storage::ANONYMOUS)
             .into());
         }
-        let name = self
-            .name
-            .as_ref()
-            .context("caller storage has no identity")?;
-        if !storage.databases.path(name).exists() {
+        if !self.opened {
             self.open(storage, at, true).await?;
         }
         self.check_write()?;
@@ -274,7 +290,12 @@ impl Call {
         Ok(())
     }
 
-    async fn grow(&mut self, storage: &Storage, at: &Callsite, database: &Database) -> Result<()> {
+    async fn grow(
+        &mut self,
+        storage: &Storage,
+        at: &Callsite,
+        database: &Arc<Database>,
+    ) -> Result<()> {
         let before = self
             .grant
             .as_ref()
@@ -286,11 +307,20 @@ impl Call {
         if !grant.writable || grant.bytes <= before {
             return Err(limit(grant).into());
         }
-        database.limit(grant.bytes).await?;
+        let bytes = grant.bytes;
+        database.limit(bytes).await?;
+        if let Some(name) = &self.name {
+            storage.applied(name, database, |applied| applied.limit = Some(bytes));
+        }
         Ok(())
     }
 
-    async fn retry(&mut self, storage: &Storage, at: &Callsite, database: &Database) -> Result<()> {
+    async fn retry(
+        &mut self,
+        storage: &Storage,
+        at: &Callsite,
+        database: &Arc<Database>,
+    ) -> Result<()> {
         self.grow(storage, at, database).await?;
         // SQLITE_FULL can roll back earlier statements in the same transaction.
         if !database.write_open(at.chain).await? {

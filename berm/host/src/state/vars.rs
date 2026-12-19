@@ -14,11 +14,13 @@ pub(crate) async fn read(
     let (scope, name) = (scope.to_owned(), name.to_owned());
     store
         .read(move |conn| {
-            conn.query_row(
-                "SELECT json_extract(vars, '$.' || ?3) FROM services WHERE scope = ?1 AND name = ?2",
-                params![scope, name, var],
-                |row| row.get::<_, Option<String>>(0),
-            )
+            conn.prepare_cached(
+                "SELECT json_extract(vars, '$.' || ?3) FROM services
+                  WHERE scope = ?1 AND name = ?2",
+            )?
+            .query_row(params![scope, name, var], |row| {
+                row.get::<_, Option<String>>(0)
+            })
             .optional()
             .map(Option::flatten)
         })

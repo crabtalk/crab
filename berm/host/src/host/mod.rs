@@ -384,19 +384,25 @@ impl<E: Env> Host<E> {
             emitted.generation,
             metered.generation,
         );
-        let written = [
-            usage::write(&self.store, used).await,
-            logs::write(&self.store, emitted).await,
-            calls::write(&self.store, ran).await,
-            meter::write(&self.store, metered).await,
-        ];
+        let written = self
+            .store
+            .run(move |conn| {
+                let tx = conn.transaction()?;
+                usage::write(&tx, &used)?;
+                logs::write(&tx, &emitted)?;
+                calls::write(&tx, &ran)?;
+                meter::write(&tx, &metered)?;
+                tx.commit()
+            })
+            .await;
         #[cfg(feature = "test")]
         let _landing = self.landing.lock().await;
-        self.usage.land(generations.0);
-        self.calls.land(generations.1);
-        self.logs.land(generations.2);
-        self.meters.land(generations.3);
-        written.into_iter().collect()
+        let landed = written.is_ok();
+        self.usage.land(generations.0, landed);
+        self.calls.land(generations.1, landed);
+        self.logs.land(generations.2, landed);
+        self.meters.land(generations.3, landed);
+        written
     }
 
     async fn maintain(&self) -> Result<()> {
