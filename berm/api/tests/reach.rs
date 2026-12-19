@@ -25,6 +25,7 @@ fn a_subdomain_pattern_matches_subdomains_and_not_the_domain() {
     assert_eq!(deps.reach(FETCH, "www.example.com"), Some(Reach::Pattern));
     assert_eq!(deps.reach(FETCH, "a.b.EXAMPLE.com"), Some(Reach::Pattern));
     assert_eq!(deps.reach(FETCH, "example.com"), None);
+    assert_eq!(deps.reach(FETCH, ".example.com"), None);
     assert_eq!(deps.reach(FETCH, "notexample.com"), None);
 }
 

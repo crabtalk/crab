@@ -11,8 +11,7 @@ use crate::{
 use anyhow::{Result, bail};
 use berm_api::{
     Output,
-    host::Failure,
-    host::{self, Outcome},
+    host::{self, Failure, Outcome},
 };
 use std::{
     future::Future,
@@ -222,16 +221,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                     called(&at, &deployed, tool, ended(&invoked));
                     return answer(invoked);
                 }
-                let target = {
-                    let Ok(services) = runtime.services.try_read() else {
-                        return Err(Refused(format!(
-                            "the deployed set is being written; {service}.{tool} was not reached"
-                        ))
-                        .into());
-                    };
-                    services.get(&deployed).cloned()
-                };
-                let Some(target) = target else {
+                let Some(target) = runtime.get(&deployed) else {
                     return Err(
                         Refused(format!("no service named {deployed:?} is deployed")).into(),
                     );

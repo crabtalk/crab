@@ -34,7 +34,7 @@ impl Http {
                 Some(suffix) => {
                     suffix.starts_with('.')
                         && host.len().checked_sub(suffix.len()).is_some_and(|at| {
-                            host.as_bytes()[at..].eq_ignore_ascii_case(suffix.as_bytes())
+                            at > 0 && host.as_bytes()[at..].eq_ignore_ascii_case(suffix.as_bytes())
                         })
                 }
                 None => false,

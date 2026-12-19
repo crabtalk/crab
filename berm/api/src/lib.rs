@@ -3,7 +3,7 @@
 //! Links no compiler: a client reads an image and talks to the API with this
 //! crate alone.
 
-use crate::logo::Logo;
+use crate::{logo::Logo, schema::Validator};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -390,6 +390,13 @@ impl ToolSpec {
         );
         anyhow::ensure!(!title.ends_with('.'), "a title does not end in a period");
         Ok(())
+    }
+
+    /// What a call's arguments are checked against: the `parameters` of a
+    /// public tool whose schema declares `properties`.
+    pub fn validator(&self) -> Option<anyhow::Result<Validator>> {
+        (self.public && self.parameters.get("properties").is_some())
+            .then(|| Validator::try_from(&self.parameters))
     }
 
     pub fn check_declaration(&self) -> anyhow::Result<()> {

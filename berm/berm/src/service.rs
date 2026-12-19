@@ -140,11 +140,17 @@ impl Service {
                         budget: spec
                             .and_then(|spec| spec.budget)
                             .map_or(engine.budget, |limits| limits.over(engine.budget)),
-                        parameters: spec
-                            .filter(|spec| {
-                                spec.public && spec.parameters.get("properties").is_some()
-                            })
-                            .and_then(|spec| Validator::try_from(&spec.parameters).ok()),
+                        parameters: spec.and_then(ToolSpec::validator).and_then(|validator| {
+                            validator
+                                .inspect_err(|error| {
+                                    tracing::warn!(
+                                        tool = %name,
+                                        %error,
+                                        "a tool's parameters do not compile; its arguments go unchecked"
+                                    )
+                                })
+                                .ok()
+                        }),
                     },
                 );
             }
@@ -448,6 +454,7 @@ impl Service {
     /// Run one tool as `link`, a link of a chain another runtime holds,
     /// metered in `meters`. The chain's journal starts here, and what this link
     /// changes is handed back as [`Outcome::changes`] like a first call's.
+    /// Refused when `link`'s stack is empty.
     pub async fn link(
         &self,
         link: Link,
@@ -465,6 +472,9 @@ impl Service {
             deadline,
             stack,
         } = link;
+        if stack.is_empty() {
+            return Err(Refused("the link names no service in its stack".to_owned()).into());
+        }
         let journal = Arc::new(Journal::default());
         let Ended { result, denied } = self
             .invoke(

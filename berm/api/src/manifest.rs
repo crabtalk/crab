@@ -548,6 +548,9 @@ impl Manifest {
         }
         for tool in &self.tools {
             tool.check_declaration()?;
+            tool.validator()
+                .transpose()
+                .with_context(|| format!("tool {}'s parameters", tool.name))?;
         }
         self.deps.check_secret_declarations()?;
         for (id, credential) in &self.deps.credentials {

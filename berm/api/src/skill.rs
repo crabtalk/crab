@@ -100,10 +100,10 @@ impl Skills {
 
 /// Where `skill`'s file `path` sits in the content `index` describes.
 pub fn range(index: &[Skill], skill: &str, path: &str) -> Option<Range<usize>> {
-    let mut start = 0;
+    let mut start = 0usize;
     for entry in index {
         for file in &entry.files {
-            let end = start + usize::try_from(file.size).ok()?;
+            let end = start.checked_add(usize::try_from(file.size).ok()?)?;
             if entry.name == skill && file.path == path {
                 return Some(start..end);
             }
