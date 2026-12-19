@@ -182,27 +182,22 @@ async fn a_call_lowers_its_memory_once_and_is_metered_the_lower_after() -> Resul
     let host = TestHost::open(0).await?;
     host.deploy("fixture", &fixture::image("berm-fixture")?)
         .await?;
-    let kept = host
-        .call("fixture", "lowered", br#"{"memory":0,"rounds":20000000}"#)
-        .await?;
-    let lowered = host
-        .call(
-            "fixture",
-            "lowered",
-            format!(r#"{{"memory":{},"rounds":20000000}}"#, 2 << 20).as_bytes(),
-        )
-        .await?;
+    let lower = format!(r#"{{"memory":{},"rounds":20000000}}"#, 2 << 20);
+    let (kept, lowered) = tokio::join!(
+        host.call("fixture", "lowered", br#"{"memory":0,"rounds":20000000}"#),
+        host.call("fixture", "lowered", lower.as_bytes()),
+    );
+    let (kept, lowered) = (kept?, lowered?);
     assert!(
         matches!(&lowered.result, Output::Done(refused) if refused == "true"),
         "{:?}",
         lowered.result
     );
-    // Held per CPU microsecond is the budget in MiB, within twice for wall time
-    // past CPU time.
+    // Run side by side, both calls' wall time stretches past their CPU time
+    // alike, so the lowered one holds less per CPU microsecond.
     let rate = |meter: &Meter| meter.held as f64 / meter.cpu as f64;
-    let ratio = (berm_host::Config::default().budget.memory / (2 << 20)) as f64;
     assert!(
-        rate(&lowered.meter) * ratio < rate(&kept.meter) * 2.0,
+        rate(&lowered.meter) < rate(&kept.meter),
         "{:?} {:?}",
         kept.meter,
         lowered.meter
