@@ -35,13 +35,13 @@ impl Writers {
     fn retain(&self, writer: &Arc<Writer>) {
         let removed = {
             let mut idle = self.0.lock();
-            let removed = if !idle.contains(&writer.path) && idle.len() == IDLE {
-                idle.pop_lru()
-            } else {
-                None
-            };
-            idle.put(writer.path.clone(), Arc::downgrade(writer));
-            removed
+            match idle.get_mut(&writer.path) {
+                Some(retained) => {
+                    *retained = Arc::downgrade(writer);
+                    None
+                }
+                None => idle.push(writer.path.clone(), Arc::downgrade(writer)),
+            }
         };
         if let Some((_, writer)) = removed
             && let Some(writer) = writer.upgrade()

@@ -63,6 +63,10 @@ impl Code {
             idle,
             next: AtomicU64::new(0),
         });
+        // Nothing is retained to expire.
+        if capacity == 0 || idle.is_zero() {
+            return code;
+        }
         let weak = Arc::downgrade(&code);
         let interval = idle.clamp(Duration::from_millis(1), Duration::from_secs(1));
         thread::Builder::new()
@@ -82,15 +86,11 @@ impl Code {
 
     fn get(&self, id: u64) -> Option<Arc<Image>> {
         let mut cache = self.cache.lock();
-        if cache
-            .entries
-            .peek(&id)
-            .is_some_and(|entry| entry.touched.elapsed() >= self.idle)
-        {
+        let cached = cache.entries.get_mut(&id)?;
+        if cached.touched.elapsed() >= self.idle {
             cache.remove(id);
             return None;
         }
-        let cached = cache.entries.get_mut(&id)?;
         cached.touched = Instant::now();
         Some(cached.image.clone())
     }
@@ -153,6 +153,8 @@ impl Code {
 pub(crate) struct Source {
     engine: Engine,
     file: NamedTempFile,
+    /// Bytes of its image's skills section, which compiled code leaves out.
+    skills: usize,
     table: Table,
     id: u64,
     running: Arc<Running>,
@@ -164,6 +166,7 @@ impl Source {
     pub(crate) fn new(
         engine: &Engine,
         wasm: &[u8],
+        skills: usize,
         table: Table,
         pool: Arc<Pool>,
         running: Arc<Running>,
@@ -182,6 +185,7 @@ impl Source {
         let source = Arc::new(Self {
             engine: engine.clone(),
             file,
+            skills,
             table,
             id: engine.code.next.fetch_add(1, Ordering::Relaxed),
             running,
@@ -244,7 +248,8 @@ impl Source {
                     "call deadline expired before loading executable"
                 );
                 let wasm = fs::read(source.file.path()).context("reading a deployed image")?;
-                let (image, _) = Image::compile(&source.engine, &wasm, source.table.clone())?;
+                let (image, _) =
+                    Image::compile(&source.engine, &wasm, source.table.clone(), source.skills)?;
                 let image = source.track(image);
                 source.pool.fits(image.bytes)?;
                 *latest = Arc::downgrade(&image);

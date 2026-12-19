@@ -1,6 +1,9 @@
 //! What a remix says in place of its image.
 
-use crate::{Manifest, Service, ToolSpec, skill::Skills};
+use crate::{
+    Manifest, Service, ToolSpec,
+    skill::{Skill, Skills},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -59,8 +62,8 @@ impl Text {
     }
 
     /// `service` with this text in place of its image's, for the tools it
-    /// lists.
-    pub fn serve(&self, service: &mut Service) {
+    /// lists. `skills` is [`Text::skills`]' index, `None` when it refuses them.
+    pub fn serve(&self, service: &mut Service, skills: Option<&[Skill]>) {
         if let Some(readme) = &self.readme {
             service.readme.clone_from(readme);
         }
@@ -69,11 +72,11 @@ impl Text {
                 text.apply(tool);
             }
         }
-        if let Ok(skills) = self.skills() {
+        if let Some(skills) = skills {
             service
                 .skills
                 .retain(|skill| !self.skills.contains_key(&skill.name));
-            service.skills.extend(skills.index);
+            service.skills.extend_from_slice(skills);
             service.skills.sort_by(|a, b| a.name.cmp(&b.name));
         }
     }

@@ -226,8 +226,15 @@ pub(crate) struct Image {
 
 impl Image {
     /// Compile `image` against `table`, beside the bytes the image and its
-    /// compiled code take.
-    pub(crate) fn compile(engine: &Engine, image: &[u8], table: Table) -> Result<(Self, u64)> {
+    /// compiled code take. The image's `skills` bytes of
+    /// [`abi::SKILLS_SECTION`] are left out: skill files are read from the
+    /// staged image, never loaded.
+    pub(crate) fn compile(
+        engine: &Engine,
+        image: &[u8],
+        table: Table,
+        skills: usize,
+    ) -> Result<(Self, u64)> {
         let engine = engine.wasmtime.clone();
         let module = Module::new(&engine, image)?;
 
@@ -240,75 +247,78 @@ impl Image {
 
         let mut linker: Linker<Invocation> = Linker::new(&engine);
         for (name, door) in table {
+            let call = match door {
+                Door::Builtin(call) => {
+                    linker.func_wrap(
+                        abi::MODULE,
+                        &name,
+                        move |mut caller: Caller<'_, Invocation>, ptr: u32, len: u32| {
+                            call(&mut caller, ptr as u64, len as u64).to_wasmtime_result()
+                        },
+                    )?;
+                    continue;
+                }
+                Door::Hosted(call) => call,
+            };
+            let waits = WAITS.contains(&name.as_str());
             let syscall: Arc<str> = name.as_str().into();
             linker.func_wrap_async(
                 abi::MODULE,
                 &name,
                 move |mut caller: Caller<'_, Invocation>, (ptr, len): (u32, u32)| {
-                    let (door, syscall) = (door.clone(), syscall.clone());
+                    let (call, syscall) = (call.clone(), syscall.clone());
                     Box::new(async move {
                         let (ptr, len) = (ptr as u64, len as u64);
-                        let answer = match door {
-                            Door::Builtin(call) => call(&mut caller, ptr, len),
-                            Door::Hosted(call) => match syscall::request(&mut caller, ptr, len) {
-                                Ok((at, request)) => {
-                                    let (waits, deadline) =
-                                        (WAITS.contains(&syscall.as_ref()), at.deadline);
-                                    let deck = caller.data().tape.clone();
-                                    let asked = deck.as_ref().map(|_| tape::asked(&request));
-                                    let replayed =
-                                        deck.as_ref().zip(asked).and_then(|(deck, asked)| {
-                                            deck.lock().replay(&syscall, asked)
-                                        });
-                                    match replayed {
-                                        Some(Err(diverged)) => Err(diverged),
-                                        Some(Ok(answer)) => {
-                                            let through = deck
-                                                .is_some_and(|deck| deck.lock().through(&syscall));
-                                            if through {
-                                                if waits {
-                                                    caller.data_mut().held.wait();
-                                                }
-                                                let _ = call(at, request).await;
-                                                if waits
-                                                    && let Err(error) = caller
-                                                        .data_mut()
-                                                        .held
-                                                        .resume(deadline)
-                                                        .await
-                                                {
-                                                    return Err(error).to_wasmtime_result();
-                                                }
-                                            }
-                                            Ok(syscall::stage(&mut caller, answer.reply()))
-                                        }
-                                        None => {
+                        let answer = match syscall::request(&mut caller, ptr, len) {
+                            Ok((at, request)) => {
+                                let deadline = at.deadline;
+                                let deck = caller.data().tape.clone();
+                                let asked = deck.as_ref().map(|_| tape::asked(&request));
+                                let replayed = deck
+                                    .as_ref()
+                                    .zip(asked)
+                                    .and_then(|(deck, asked)| deck.lock().replay(&syscall, asked));
+                                match replayed {
+                                    Some(Err(diverged)) => Err(diverged),
+                                    Some(Ok(answer)) => {
+                                        let through =
+                                            deck.is_some_and(|deck| deck.lock().through(&syscall));
+                                        if through {
                                             if waits {
                                                 caller.data_mut().held.wait();
                                             }
-                                            let reply = call(at, request).await;
+                                            let _ = call(at, request).await;
                                             if waits
                                                 && let Err(error) =
                                                     caller.data_mut().held.resume(deadline).await
                                             {
                                                 return Err(error).to_wasmtime_result();
                                             }
-                                            if let Some((deck, asked)) = deck.zip(asked) {
-                                                deck.lock().record(
-                                                    &syscall,
-                                                    asked,
-                                                    Answer::of(&reply),
-                                                );
-                                            }
-                                            match reply {
-                                                Err(error) if error.is::<Abort>() => Err(error),
-                                                reply => Ok(syscall::stage(&mut caller, reply)),
-                                            }
+                                        }
+                                        Ok(syscall::stage(&mut caller, answer.reply()))
+                                    }
+                                    None => {
+                                        if waits {
+                                            caller.data_mut().held.wait();
+                                        }
+                                        let reply = call(at, request).await;
+                                        if waits
+                                            && let Err(error) =
+                                                caller.data_mut().held.resume(deadline).await
+                                        {
+                                            return Err(error).to_wasmtime_result();
+                                        }
+                                        if let Some((deck, asked)) = deck.zip(asked) {
+                                            deck.lock().record(&syscall, asked, Answer::of(&reply));
+                                        }
+                                        match reply {
+                                            Err(error) if error.is::<Abort>() => Err(error),
+                                            reply => Ok(syscall::stage(&mut caller, reply)),
                                         }
                                     }
                                 }
-                                Err(error) => Err(error),
-                            },
+                            }
+                            Err(error) => Err(error),
                         };
                         answer.to_wasmtime_result()
                     })
@@ -317,10 +327,6 @@ impl Image {
         }
 
         let compiled = module.image_range();
-        // Skill files are read from the staged image, never loaded.
-        let skills = berm_api::Image(image)
-            .section(abi::SKILLS_SECTION)?
-            .map_or(0, <[u8]>::len);
         let bytes = (image.len() - skills) as u64
             + (compiled.end as usize - compiled.start as usize) as u64;
         let image = Self {

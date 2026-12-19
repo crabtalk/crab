@@ -14,7 +14,7 @@ use berm_api::host::{Failure, split};
 use ring::rand::{SecureRandom, SystemRandom};
 use std::{
     collections::HashMap,
-    sync::{Arc, atomic::Ordering},
+    sync::{Arc, LazyLock, atomic::Ordering},
     time::Instant,
 };
 use wasmtime::Caller;
@@ -51,7 +51,7 @@ pub(crate) type Table = HashMap<String, Door>;
 ///
 /// A name already spoken for, berm's own included, is refused.
 pub(crate) fn table(syscalls: &[Syscall]) -> Result<Table> {
-    let mut table = builtins();
+    let mut table = BUILTINS.clone();
     for syscall in syscalls {
         if table.contains_key(&syscall.name) {
             bail!("syscall {:?} is already served", syscall.name);
@@ -84,7 +84,7 @@ fn refusing(name: String, refusal: String) -> Syscall {
 
 /// Whether `name` is one of the ABI's own doors.
 pub(crate) fn is_builtin(name: &str) -> bool {
-    builtins().contains_key(name)
+    BUILTINS.contains_key(name)
 }
 
 /// Copy a hosted syscall's request out of the guest, beside the callsite it
@@ -123,6 +123,8 @@ pub(crate) fn stage(guest: &mut Caller<'_, Invocation>, answer: Result<Vec<u8>>)
 
 /// The doors the ABI itself owns: the argument blob in, the result out, and
 /// the few things a guest cannot learn any other way.
+static BUILTINS: LazyLock<Table> = LazyLock::new(builtins);
+
 fn builtins() -> Table {
     let mut table = Table::new();
 
@@ -138,12 +140,13 @@ fn builtins() -> Table {
     table.insert(
         abi::CALLER.to_owned(),
         handler(|guest, _, _| {
-            let at = guest.data().at.clone();
+            let at = &guest.data().at;
             let flag = |owner: bool| if owner { &b"1"[..] } else { &b"0"[..] };
-            let user = at
-                .user
-                .iter()
-                .flat_map(|user| [user.issuer.as_bytes(), user.subject.as_bytes()]);
+            let user = || {
+                at.user
+                    .iter()
+                    .flat_map(|user| [user.issuer.as_bytes(), user.subject.as_bytes()])
+            };
             let fields: Vec<&[u8]> = match &at.caller {
                 None => Vec::new(),
                 Some(Asking::Anonymous) => vec![b"anonymous"],
@@ -153,14 +156,14 @@ fn builtins() -> Table {
                 Some(Asking::App { id, account, owner }) => {
                     [&b"app"[..], id.as_bytes(), account.as_bytes(), flag(*owner)]
                         .into_iter()
-                        .chain(user)
+                        .chain(user())
                         .collect()
                 }
                 Some(Asking::Service(address)) => {
                     let owner = split(address).0 == split(&at.service).0;
                     [&b"service"[..], address.as_bytes(), flag(owner)]
                         .into_iter()
-                        .chain(user)
+                        .chain(user())
                         .collect()
                 }
             };

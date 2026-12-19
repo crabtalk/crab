@@ -174,7 +174,7 @@ impl Playing {
             return None;
         };
         let position = *at + 1;
-        let Some(entry) = tape.entries.get(*at) else {
+        let Some(entry) = tape.entries.get_mut(*at) else {
             return Some(Err(match tape.complete {
                 true => anyhow::anyhow!(
                     "diverged at syscall {position}: asked {syscall}, and the call made no more"
@@ -193,7 +193,7 @@ impl Playing {
             )));
         }
         *at += 1;
-        Some(Ok(entry.answer.clone()))
+        Some(Ok(std::mem::replace(&mut entry.answer, Answer::Number(0))))
     }
 
     /// Whether a replay runs `syscall`'s door too.

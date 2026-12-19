@@ -252,7 +252,7 @@ impl Berm {
     /// Refused when the image does not compile or exceeds its pool's limit
     /// after idle code is reclaimed.
     pub fn deploy(&self, name: &str, image: &[u8]) -> Result<Arc<Service>> {
-        let service = self.load(name, image, Load::Deploy)?;
+        let service = self.load(name, image, digest::hex(image), Load::Deploy)?;
         service.pool.fits(service.bytes)?;
         self.services
             .write()
@@ -262,13 +262,11 @@ impl Berm {
 
     /// Load a retained image without changing the deployed service.
     pub fn retained(&self, name: &str, image: &[u8]) -> Result<Arc<Service>> {
-        if let Some(service) = self
-            .get(name)
-            .filter(|service| service.digest == digest::hex(image))
-        {
+        let digest = digest::hex(image);
+        if let Some(service) = self.get(name).filter(|service| service.digest == digest) {
             return Ok(service);
         }
-        let service = self.load(name, image, Load::Deploy)?;
+        let service = self.load(name, image, digest, Load::Deploy)?;
         service.pool.fits(service.bytes)?;
         Ok(service)
     }
@@ -285,14 +283,20 @@ impl Berm {
     /// `bytes` is the recorded footprint. Without it, compile once to measure
     /// the footprint, then discard the executable image.
     pub fn restore(&self, name: &str, image: &[u8], bytes: Option<u64>) -> Result<Arc<Service>> {
-        let service = self.load(name, image, bytes.map_or(Load::Legacy, Load::Restore))?;
+        let service = self.load(
+            name,
+            image,
+            digest::hex(image),
+            bytes.map_or(Load::Legacy, Load::Restore),
+        )?;
         self.services
             .write()
             .insert(name.to_owned(), service.clone());
         Ok(service)
     }
 
-    fn load(&self, name: &str, image: &[u8], load: Load) -> Result<Arc<Service>> {
+    /// Load `image`, whose sha256 is `digest`, as `name`.
+    fn load(&self, name: &str, image: &[u8], digest: String, load: Load) -> Result<Arc<Service>> {
         let mut syscalls = self.syscalls.clone();
         syscalls.push(syscall::call::syscalls(self.me.clone(), self.calls.clone()));
         // Every call of the ABI links, so an image is refused only for one this
@@ -313,6 +317,7 @@ impl Berm {
         Ok(Arc::new(Service::load(
             &self.engine,
             image,
+            digest,
             name,
             &syscalls,
             &self.calls,

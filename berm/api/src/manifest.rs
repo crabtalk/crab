@@ -646,7 +646,9 @@ impl Manifest {
     /// `image`'s manifest, with every check a deploy makes when `deploying`.
     fn read(image: &[u8], deploying: bool) -> Result<Self> {
         let image = Image(image);
-        let abi = image.section(ABI_SECTION)?.unwrap_or_default();
+        let [abi, service, kits, content] =
+            image.sections([ABI_SECTION, SERVICE_SECTION, KITS_SECTION, SKILLS_SECTION])?;
+        let abi = abi.unwrap_or_default();
         let abi =
             str::from_utf8(abi).with_context(|| format!("service's {ABI_SECTION} is not UTF-8"))?;
         let mut tools = Vec::new();
@@ -682,13 +684,13 @@ impl Manifest {
             }
         }
 
-        let service = image.section(SERVICE_SECTION)?.with_context(|| {
+        let service = service.with_context(|| {
             format!("service has no {SERVICE_SECTION} section, which `crab build` appends")
         })?;
         let service: serde_json::Value = serde_json::from_slice(service)
             .with_context(|| format!("service's {SERVICE_SECTION} is not valid"))?;
         let service: ServiceRecord = decode(service, deploying, SERVICE_SECTION)?;
-        let kits: Vec<Kit> = match image.section(KITS_SECTION)? {
+        let kits: Vec<Kit> = match kits {
             Some(kits) => serde_json::from_slice(kits)
                 .with_context(|| format!("service's {KITS_SECTION} is not valid"))?,
             None => Vec::new(),
@@ -719,7 +721,7 @@ impl Manifest {
             database_size,
             crons,
         } = service;
-        let content = image.section(SKILLS_SECTION)?.map_or(0, <[u8]>::len) as u64;
+        let content = content.map_or(0, <[u8]>::len) as u64;
         let indexed: u64 = skills
             .iter()
             .flat_map(|skill| &skill.files)
