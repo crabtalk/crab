@@ -3,13 +3,14 @@
 //! Links no compiler: a client reads an image and talks to the API with this
 //! crate alone.
 
-use crate::{logo::Logo, schema::Validator};
+use crate::logo::Logo;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use compat::{Break, Surface};
 pub use credential::{Credential, CredentialSecret, OAuth, OAuthProvider};
 pub use http::{Http, Reach};
+#[cfg(feature = "image")]
 pub use image::Image;
 pub use manifest::{
     Database, Deps, EventSpec, Kit, Manifest, Migration, Sequence, ServiceRecord, ToolRecord,
@@ -23,9 +24,11 @@ pub mod digest;
 pub mod events;
 pub mod host;
 mod http;
+#[cfg(feature = "image")]
 mod image;
 pub mod logo;
 mod manifest;
+#[cfg(feature = "toml")]
 pub mod project;
 pub mod reference;
 pub mod remix;
@@ -394,9 +397,10 @@ impl ToolSpec {
 
     /// What a call's arguments are checked against: the `parameters` of a
     /// public tool whose schema declares `properties`.
-    pub fn validator(&self) -> Option<anyhow::Result<Validator>> {
+    #[cfg(feature = "jsonschema")]
+    pub fn validator(&self) -> Option<anyhow::Result<schema::Validator>> {
         (self.public && self.parameters.get("properties").is_some())
-            .then(|| Validator::try_from(&self.parameters))
+            .then(|| schema::Validator::try_from(&self.parameters))
     }
 
     pub fn check_declaration(&self) -> anyhow::Result<()> {

@@ -13,24 +13,46 @@ mod schema;
 mod syscalls;
 mod tool;
 
+/// Each line of a doc comment, trimmed.
+fn doc_lines(attrs: &[syn::Attribute]) -> Vec<String> {
+    attrs
+        .iter()
+        .filter_map(|attribute| {
+            if attribute.path().is_ident("doc")
+                && let syn::Meta::NameValue(pair) = &attribute.meta
+                && let Expr::Lit(ExprLit {
+                    lit: Lit::Str(line),
+                    ..
+                }) = &pair.value
+            {
+                Some(line.value().trim().to_owned())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 /// A doc comment, joined into one line.
 fn docs(attrs: &[syn::Attribute]) -> String {
-    let mut description = String::new();
-    for attribute in attrs {
-        if attribute.path().is_ident("doc")
-            && let syn::Meta::NameValue(pair) = &attribute.meta
-            && let Expr::Lit(ExprLit {
-                lit: Lit::Str(line),
-                ..
-            }) = &pair.value
-        {
-            if !description.is_empty() {
-                description.push(' ');
-            }
-            description.push_str(line.value().trim());
+    doc_lines(attrs).join(" ").trim().to_owned()
+}
+
+/// A `snake_case` name as `PascalCase`.
+fn pascal(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut upper = true;
+    for c in name.chars() {
+        if c == '_' {
+            upper = true;
+        } else if upper {
+            out.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            out.push(c);
         }
     }
-    description.trim().to_owned()
+    out
 }
 
 /// Declare the syscalls a service may call, emitting a stub for each.

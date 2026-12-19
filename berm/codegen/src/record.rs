@@ -20,23 +20,17 @@ impl Pieces {
             .push(quote!(::berm_lang::schema::Piece::Shape(&#shape)));
     }
 
-    pub fn array(mut self) -> TokenStream {
+    /// One record of the manifest; the linker joins every record in the section.
+    pub fn emit(mut self) -> TokenStream {
         self.flush();
         let pieces = self.pieces;
-        quote!({
-            const PIECES: &[::berm_lang::schema::Piece] = &[#(#pieces),*];
-            ::berm_lang::schema::render::<{ ::berm_lang::schema::len(PIECES) }>(PIECES)
-        })
-    }
-
-    pub fn emit(self) -> TokenStream {
-        let array = self.array();
         quote! {
             const _: () = {
-                const BYTES: &[u8] = &#array;
+                const PIECES: &[::berm_lang::schema::Piece] = &[#(#pieces),*];
                 #[used]
                 #[cfg_attr(target_arch = "wasm32", unsafe(link_section = #ABI_SECTION))]
-                static RECORD: [u8; BYTES.len()] = #array;
+                static RECORD: [u8; ::berm_lang::schema::len(PIECES)] =
+                    ::berm_lang::schema::render(PIECES);
             };
         }
     }

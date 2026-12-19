@@ -189,7 +189,7 @@ pub fn fetch_all_literal_body(
 }
 
 fn send_all(
-    import: impl FnOnce(usize, usize) -> u64,
+    import: fn(usize, usize) -> u64,
     requests: &[Request<'_>],
 ) -> Result<Vec<Result<Response, CallError>>, CallError> {
     let framed: Vec<Vec<u8>> = requests.iter().map(frame).collect();
@@ -226,10 +226,7 @@ fn send_all(
         .collect()
 }
 
-fn send(
-    import: impl FnOnce(usize, usize) -> u64,
-    request: &Request<'_>,
-) -> Result<Response, CallError> {
+fn send(import: fn(usize, usize) -> u64, request: &Request<'_>) -> Result<Response, CallError> {
     let request = frame(request);
     let reply = host::call(import, &request)?;
     response(&wire::fields(&reply).map_err(|_| unreadable())?)
@@ -237,14 +234,15 @@ fn send(
 
 /// `request` as [`abi::HTTP_FETCH`] frames it.
 fn frame(request: &Request<'_>) -> Vec<u8> {
-    let timeout = request
-        .timeout
-        .map(|timeout| alloc::format!("{timeout}"))
-        .unwrap_or_default();
-    let limit = request
-        .limit
-        .map(|limit| alloc::format!("{limit}"))
-        .unwrap_or_default();
+    let (mut timeout, mut limit) = (itoa::Buffer::new(), itoa::Buffer::new());
+    let timeout = match request.timeout {
+        Some(value) => timeout.format(value),
+        None => "",
+    };
+    let limit = match request.limit {
+        Some(value) => limit.format(value),
+        None => "",
+    };
     let mut framed = wire::request(&[
         request.method.as_bytes(),
         request.url.as_bytes(),

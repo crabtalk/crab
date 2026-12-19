@@ -483,6 +483,7 @@ dependencies = [
  "berm-api",
  "berm-codegen",
  "dlmalloc",
+ "itoa",
  "serde",
  "serde_json",
  "trybuild",

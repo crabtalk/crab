@@ -12,7 +12,7 @@ pub fn bind(id: &str, destination: &str) -> Result<bool, CallError> {
 }
 
 fn resource(
-    syscall: impl FnOnce(usize, usize) -> u64,
+    syscall: fn(usize, usize) -> u64,
     id: &str,
     destination: &str,
 ) -> Result<Option<String>, CallError> {

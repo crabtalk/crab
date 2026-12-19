@@ -62,12 +62,15 @@ pub fn values(schema: &Value) -> Option<Vec<&str>> {
 }
 
 /// Schema validation has no HTTP or filesystem reference retrieval.
+#[cfg(feature = "jsonschema")]
 pub fn validate(schema: &Value, input: &Value) -> anyhow::Result<()> {
     Validator::try_from(schema)?.validate(input)
 }
 
+#[cfg(feature = "jsonschema")]
 pub struct Validator(jsonschema::Validator);
 
+#[cfg(feature = "jsonschema")]
 impl TryFrom<&Value> for Validator {
     type Error = anyhow::Error;
 
@@ -78,6 +81,7 @@ impl TryFrom<&Value> for Validator {
     }
 }
 
+#[cfg(feature = "jsonschema")]
 impl Validator {
     pub fn validate(&self, input: &Value) -> anyhow::Result<()> {
         self.0

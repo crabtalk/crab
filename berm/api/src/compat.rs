@@ -269,12 +269,9 @@ fn same_type(at: &str, old: &Value, new: &Value, found: &mut Vec<String>) -> boo
     if old_type == new_type {
         return true;
     }
-    let name = |ty: Option<&Value>| ty.and_then(Value::as_str).unwrap_or("any").to_owned();
-    found.push(format!(
-        "{at} changed from {} to {}",
-        name(old_type),
-        name(new_type)
-    ));
+    let [old_type, new_type] =
+        [old_type, new_type].map(|ty| ty.and_then(Value::as_str).unwrap_or("any"));
+    found.push(format!("{at} changed from {old_type} to {new_type}"));
     false
 }
 
@@ -307,16 +304,10 @@ fn each_shared(
     }
 }
 
-fn required(schema: &Value) -> Vec<String> {
+fn required(schema: &Value) -> Vec<&str> {
     schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|names| {
-            names
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
+        .map(|names| names.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default()
 }

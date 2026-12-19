@@ -158,7 +158,8 @@ impl Project {
         {
             bail!("{}: image.remix needs image.public", path.display());
         }
-        let secrets = project.deps().secrets;
+        let deps = project.deps();
+        let secrets = &deps.secrets;
         if let Some((_, name)) = secrets
             .iter()
             .enumerate()
@@ -221,7 +222,7 @@ impl Project {
         for schedule in project.schedules.values() {
             crate::schedule::parse(schedule)?;
         }
-        project.deps().check_secret_declarations()?;
+        deps.check_secret_declarations()?;
         Ok(project)
     }
 

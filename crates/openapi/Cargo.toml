@@ -11,7 +11,7 @@ description = "OpenAPI bindings and tools for berm services"
 proc-macro = true
 
 [dependencies]
-berm-api.workspace = true
+berm-api = { workspace = true, default-features = false }
 heck.workspace = true
 oas3.workspace = true
 openapiv3.workspace = true

@@ -42,7 +42,7 @@ pub fn expand(name: &Ident) -> syn::Result<TokenStream> {
             .map(|text| quote!(#[doc = #text]));
         if let Some(values) = schema::values(schema) {
             let variants = values.into_iter().map(|value| {
-                let variant = format_ident!("{}", camel(value));
+                let variant = format_ident!("{}", crate::pascal(value));
                 quote! {
                     #[serde(rename = #value)]
                     #variant,
@@ -68,7 +68,7 @@ pub fn expand(name: &Ident) -> syn::Result<TokenStream> {
         }
         if let Some(alternatives) = schema::variants(schema) {
             let variants = alternatives.into_iter().map(|(name, payload)| {
-                let variant = format_ident!("{}", camel(name));
+                let variant = format_ident!("{}", crate::pascal(name));
                 let Some(payload) = payload else {
                     return quote!(#[serde(rename = #name)] #variant,);
                 };
@@ -308,20 +308,6 @@ fn required(schema: &Value) -> Vec<&str> {
         .as_array()
         .map(|names| names.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default()
-}
-
-/// A `snake_case` enum value as the `CamelCase` variant it was written from.
-fn camel(value: &str) -> String {
-    value
-        .split('_')
-        .map(|word| {
-            let mut chars = word.chars();
-            chars
-                .next()
-                .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
-                .unwrap_or_default()
-        })
-        .collect()
 }
 
 /// A Rust identifier for a JSON name, raw when the name is a keyword.

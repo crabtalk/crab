@@ -214,7 +214,12 @@ impl Parse for Reply {
             }
             return Ok(Self::Many(fields));
         }
-        Ok(Self::One(input.parse()?))
+        let span = input.span();
+        let ty: Ty = input.parse()?;
+        if ty == Ty::Pairs {
+            return Err(syn::Error::new(span, "a reply cannot be pairs"));
+        }
+        Ok(Self::One(ty))
     }
 }
 
@@ -375,6 +380,18 @@ impl Declaration {
                 quote!(::alloc::vec::Vec<u8>),
                 quote!(::berm_lang::host::call(#import, &request)),
             ),
+            Reply::One(Ty::Text) => (
+                quote!(),
+                quote!(::alloc::string::String),
+                quote! {
+                    let reply = ::berm_lang::host::call(#import, &request)?;
+                    ::core::result::Result::Ok(
+                        ::alloc::string::String::from_utf8(reply).unwrap_or_else(|error| {
+                            ::alloc::string::String::from_utf8_lossy(error.as_bytes()).into_owned()
+                        }),
+                    )
+                },
+            ),
             Reply::One(ty) => {
                 let owned = ty.owned();
                 let decode = ty.decode(quote!(&reply[..]));
@@ -388,7 +405,7 @@ impl Declaration {
                 )
             }
             Reply::Many(fields) => {
-                let ty = format_ident!("{}", pascal(&call.name.to_string()));
+                let ty = format_ident!("{}", crate::pascal(&call.name.to_string()));
                 let count = fields.len();
                 let declared = fields.iter().map(|f| {
                     let name = &f.name;
@@ -582,7 +599,7 @@ impl Declaration {
                 )
             }
             Reply::Many(fields) => {
-                let ty = format_ident!("{}", pascal(&call.name.to_string()));
+                let ty = format_ident!("{}", crate::pascal(&call.name.to_string()));
                 let declared = fields.iter().map(|f| {
                     let name = &f.name;
                     let owned = f.ty.host_owned();
@@ -678,21 +695,4 @@ fn doc(text: &str) -> TokenStream {
     }
     let text = format!(" {text}");
     quote!(#[doc = #text])
-}
-
-/// `fetch` -> `Fetch`, for the struct a multi-field reply lands in.
-fn pascal(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    let mut upper = true;
-    for c in name.chars() {
-        if c == '_' {
-            upper = true;
-        } else if upper {
-            out.extend(c.to_uppercase());
-            upper = false;
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
