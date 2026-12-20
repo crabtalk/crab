@@ -18,7 +18,7 @@ impl Client {
         self.json(self.at(Method::GET, "/meta/keys")).await
     }
 
-    /// Every plan Cloud sells. A local host returns [`Error::Host`].
+    /// Every plan Cloud sells. A local node returns [`Error::Host`].
     pub async fn plans(&self) -> Result<Vec<PublicPlan>, Error> {
         if self.owner.is_none() {
             return Err(Error::Host(

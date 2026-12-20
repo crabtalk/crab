@@ -152,7 +152,7 @@ fn upload(client: &Client, name: &str, seed: &Path) -> Result<String> {
     let Some(into) = copy.to_str() else {
         bail!("the seed's copy {} is not a UTF-8 path", copy.display());
     };
-    // One consistent file, its write-ahead log folded in, while the local host may
+    // One consistent file, its write-ahead log folded in, while the local node may
     // hold the database open.
     Connection::open_with_flags(seed, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .with_context(|| format!("opening the seed {}", seed.display()))?

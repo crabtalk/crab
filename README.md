@@ -35,7 +35,7 @@ For a coding agent, `npx skills add crabtalk/crab` installs the [skills](skills)
 
 ## Quick start
 
-Create a service and call it on the local host:
+Create a service and call it on the local node:
 
 ```sh
 crab new example

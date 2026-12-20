@@ -1,4 +1,4 @@
-//! Requests may carry the local host's unverified caller header.
+//! Requests may carry the local node's unverified caller header.
 
 use crate::host::Node;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts};
@@ -20,7 +20,7 @@ use rmcp::{
 };
 use std::sync::{Arc, LazyLock};
 
-/// The tools the local host's MCP server lists.
+/// The tools the local node's MCP server lists.
 static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     Action::ALL
         .map(|action| {
@@ -219,7 +219,7 @@ impl ServerHandler for Mcp {
         let tool = field("tool")?;
         if service.contains('/') {
             return Ok(CallToolResult::error(vec![ContentBlock::text(
-                "the local host has no accounts: name a service it runs",
+                "the local node has no accounts: name a service it runs",
             )]));
         }
         let mut headers = HeaderMap::new();

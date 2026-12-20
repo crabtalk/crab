@@ -16,7 +16,7 @@ Reuse the existing CrabTalk account connection. Hosted and local MCP use the sam
 3. Use `query({service, tool, input})` for a tool marked `query`, or `call({service, tool, input})` for other tools. Respect the client's confirmations and the user's budget.
 4. Answer from the returned result. Preserve refusal details, explanation codes and approval links. A priced tool from another account requires the key's service grant and available daily budget. For an E0009 grant or a request for more budget, use `crab-ship` or the [API-key guide](https://crabtalk.ai/docs/guides/keys).
 
-Do not invent service addresses, tool names, schemas or results. Reinspect after a deployment changes the service. Creating or deploying a service requires a user request for that work. Local hosts use unqualified service names; see [Local callers](references/cli.md#local-callers-and-mcp) for local identities.
+Do not invent service addresses, tool names, schemas or results. Reinspect after a deployment changes the service. Creating or deploying a service requires a user request for that work. Local nodes use unqualified service names; see [Local callers](references/cli.md#local-callers-and-mcp) for local identities.
 
 ## Relay identities
 

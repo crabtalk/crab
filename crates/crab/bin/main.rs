@@ -568,7 +568,7 @@ enum OrgCommand {
 
 #[derive(Subcommand)]
 enum ContextCommand {
-    /// Name a host: a local host, or Cloud with a token and the account it acts
+    /// Name a host: a local node, or Cloud with a token and the account it acts
     /// for (`--org`, or `--user`).
     Add {
         name: String,

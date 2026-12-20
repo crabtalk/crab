@@ -9,7 +9,7 @@ use crabtalk_sdk::client::Owner;
 use serde::Serialize;
 use std::io::Read;
 
-/// Name `host` as `name`: a local host, or with a key and `org` or `user`, Cloud.
+/// Name `host` as `name`: a local node, or with a key and `org` or `user`, Cloud.
 /// The key is `token`, or read from stdin when `token_stdin`.
 pub fn add(
     name: &str,

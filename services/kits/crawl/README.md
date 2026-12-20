@@ -13,7 +13,7 @@ crabkit = { git = "https://github.com/crabtalk/crab", tag = "v0.1.4", features =
 
 The library is also the crate `crabkit-crawl` on its own.
 
-The library's `crab.toml` declares `"berm.http.fetch" = ["*"]` and its migrations, which give the service `berm.sql`; they reach the service's manifest when the service links the library. The local host refuses a host matched only by a pattern when it resolves to an address that is not public.
+The library's `crab.toml` declares `"berm.http.fetch" = ["*"]` and its migrations, which give the service `berm.sql`; they reach the service's manifest when the service links the library. The local node refuses a host matched only by a pattern when it resolves to an address that is not public.
 
 ```rust,ignore
 use berm_lang::{Result, tool};

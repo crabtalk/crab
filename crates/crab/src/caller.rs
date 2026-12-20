@@ -9,22 +9,22 @@ use crabtalk_sdk::{
 
 #[derive(Args)]
 pub struct Identity {
-    /// On the local host, override the default caller `local`.
+    /// On the local node, override the default caller `local`.
     #[arg(long)]
     pub caller: Option<String>,
-    /// On the local host, call without a caller.
+    /// On the local node, call without a caller.
     #[arg(long, conflicts_with_all = ["caller", "issuer", "user"])]
     pub anonymous: bool,
-    /// On the local host, the end user's issuer (unchecked).
+    /// On the local node, the end user's issuer (unchecked).
     #[arg(long, requires = "user")]
     pub issuer: Option<String>,
-    /// On the local host, the end user's subject (unchecked).
+    /// On the local node, the end user's subject (unchecked).
     #[arg(long, requires = "issuer")]
     pub user: Option<String>,
 }
 
 impl Identity {
-    /// Who a call to `client` is from; on the local host, the signed-in
+    /// Who a call to `client` is from; on the local node, the signed-in
     /// account of `contexts` is the caller's.
     pub fn resolve(&self, client: &Client, contexts: &Contexts) -> Result<Option<Caller>> {
         if client.owner.is_some() {
@@ -33,7 +33,7 @@ impl Identity {
                     && self.caller.is_none()
                     && self.issuer.is_none()
                     && self.user.is_none(),
-                "caller identity flags are only available on the local host; Cloud uses your credential"
+                "caller identity flags are only available on the local node; Cloud uses your credential"
             );
             return Ok(None);
         }

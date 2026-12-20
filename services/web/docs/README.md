@@ -13,7 +13,7 @@ crab call {{service}} search '{"query":"custom domain"}'
 `search` answers up to ten sections, best first, each with its page URL, title, heading, the section's anchor and an excerpt. Then read the page, or only the section:
 
 ```sh
-crab call {{service}} read '{"page":"/docs/guides/domains","section":"limits"}'
+crab call {{service}} read '{"page":"/docs/guides/service-mcp","section":"custom-domains"}'
 ```
 
 `read` with no `page` lists every page it holds. `grep` answers up to fifty lines that hold a text, ignoring case:

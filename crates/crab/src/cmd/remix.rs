@@ -60,7 +60,7 @@ struct File {
 struct Head {
     /// The image it runs, as `owner/name:version`.
     base: String,
-    /// The remix, as `owner/name`, or `name` on the local host.
+    /// The remix, as `owner/name`, or `name` on the local node.
     name: String,
     #[serde(default)]
     public: bool,
@@ -354,7 +354,7 @@ fn published(client: &Client, cloud: &Client, at: &Reference) -> Result<Image> {
 }
 
 /// What `client`'s context deploys `image` as: its digest, stored locally
-/// first, on the local host; its registry reference on Cloud.
+/// first, on the local node; its registry reference on Cloud.
 fn reference(client: &Client, cloud: &Client, image: &Image) -> Result<String> {
     let address = format!("{}/{}", image.owner, image.name);
     if client.owner.is_some() {

@@ -40,7 +40,7 @@ pub struct Context {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
     /// The account a Cloud context acts for; a deploy goes to the account its
-    /// `[image] name` names. A context without one is a local host.
+    /// `[image] name` names. A context without one is a local node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<Owner>,
 }
@@ -57,7 +57,7 @@ impl Context {
     }
 
     /// The Cloud whose rates price this context's calls: its host for a Cloud
-    /// context, [`login::CLOUD`] for a local host.
+    /// context, [`login::CLOUD`] for a local node.
     pub fn cloud(&self) -> Client {
         Client::new(match self.owner {
             Some(_) => self.host.clone(),
