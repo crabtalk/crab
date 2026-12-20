@@ -77,6 +77,7 @@ htmd = "0.5.6"
 humantime = "2"
 humantime-serde = "1"
 itoa = "1"
+libc = "0.2"
 oas3 = { version = "0.22", default-features = false }
 object = { version = "0.40", features = ["wasm"] }
 parking_lot = "0.12"

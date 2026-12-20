@@ -15,7 +15,7 @@ Repository paths refer to the public Crab checkout; use the source links when no
 | `crab.toml` runtime keys, `[http]`, secrets, credentials, libraries | https://crabtalk.ai/docs/development/crab-toml |
 | `crab budget bench`, JSON Lines workloads, HTTP fixtures and local cost estimates | https://crabtalk.ai/docs/guides/bench |
 | Budget units, measurement, headroom, host ceilings and E0013 | https://crabtalk.ai/docs/guides/budgets |
-| `crab dev`, the local host, local secrets, replaying a failed call | https://crabtalk.ai/docs/guides/local |
+| `crab node`, the local node, local secrets, replaying a failed call | https://crabtalk.ai/docs/guides/local |
 | Deploying to Cloud, images and registries | https://crabtalk.ai/docs/guides/deploy |
 | Secrets on Cloud and asking a person to set them | https://crabtalk.ai/docs/guides/secrets |
 | Declaring and using secrets in code | https://crabtalk.ai/docs/development/secrets |

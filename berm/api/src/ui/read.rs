@@ -6,37 +6,27 @@ use crate::{
     ui::{Bundle, Entry, MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, Meta, check_name},
 };
 use anyhow::{Context, Result, bail, ensure};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
-};
+use std::{collections::BTreeMap, fs, path::Path};
 
 impl Bundle {
-    /// Every `{name}.html` file in `dir`, skipping entries starting with `.`.
+    /// Every `{name}.html` file directly in `dir`, skipping names starting
+    /// with `.`; every other entry is left out.
     pub fn read(dir: &Path, metadata: &BTreeMap<String, Meta>) -> Result<Self> {
         let mut files = Vec::new();
         for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
             let entry = entry?;
             let file_name = entry.file_name();
-            let file_name = file_name
+            let Some(name) = file_name
                 .to_str()
-                .with_context(|| format!("{} is not UTF-8", entry.path().display()))?;
-            if file_name.starts_with('.') {
+                .filter(|name| !name.starts_with('.'))
+                .and_then(|name| name.strip_suffix(".html"))
+            else {
+                continue;
+            };
+            let path = entry.path();
+            if !fs::metadata(&path)?.is_file() {
                 continue;
             }
-            let path = entry.path();
-            ensure!(
-                !fs::metadata(&path)?.is_dir(),
-                "ui directory {} contains subdirectory {file_name:?}; place bundled {{name}}.html files directly inside it or set `[image] ui`",
-                dir.display()
-            );
-            let name = file_name.strip_suffix(".html").with_context(|| {
-                format!(
-                    "ui directory {} contains non-HTML file {file_name:?}; only `{{name}}.html` files are packed",
-                    dir.display()
-                )
-            })?;
             let bytes =
                 fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
             files.push((name.to_owned(), bytes));
@@ -61,7 +51,7 @@ impl Bundle {
             check_name(name)?;
             ensure!(
                 map.contains_key(name),
-                "[ui.{name}] names {name:?}, which has no `{name}.html` in the service's ui directory"
+                "[ui.pages.{name}] names a page with no `{name}.html` among the built pages"
             );
         }
         ensure!(
@@ -86,18 +76,10 @@ impl Bundle {
                 .with_context(|| format!("ui/{name}.html is not valid UTF-8"))?;
             let meta = metadata.get(&name).cloned().unwrap_or_default();
             meta.csp.check().with_context(|| format!("ui.{name}"))?;
-            let mut seen_tools = BTreeSet::new();
-            for tool in &meta.tools {
-                ensure!(
-                    !tool.is_empty() && seen_tools.insert(tool.as_str()),
-                    "[ui.{name}] lists tool {tool:?} more than once or empty"
-                );
-            }
             out.index.push(Entry {
                 name,
                 digest: digest::of(&bytes),
                 size,
-                tools: meta.tools,
                 title: meta.title,
                 description: meta.description,
                 csp: meta.csp,

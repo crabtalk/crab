@@ -40,9 +40,9 @@ Create a service and call it on the local host:
 ```sh
 crab new example
 cd example
-crab dev -d
-crab --context dev deploy
-crab --context dev call example echo '{"query":"hello"}'
+crab node start -d
+crab deploy
+crab call example echo '{"query":"hello"}'
 ```
 
 `crab build` installs missing build tools. To deploy the same service to CrabTalk Cloud:

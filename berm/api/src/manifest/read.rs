@@ -266,7 +266,6 @@ impl Manifest {
             ui::MAX_FILES
         );
         let mut ui_names = BTreeSet::new();
-        let mut linked_tools = BTreeSet::new();
         let mut ui_total = 0u64;
         for entry in &self.ui {
             ui::check_name(&entry.name)?;
@@ -291,19 +290,21 @@ impl Manifest {
             entry
                 .csp
                 .check()
-                .with_context(|| format!("ui.{}", entry.name))?;
-            for tool_name in &entry.tools {
-                let Some(tool) = self.tools.iter().find(|tool| tool.name == *tool_name) else {
-                    bail!("ui.{} names missing tool {tool_name:?}", entry.name);
-                };
+                .with_context(|| format!("ui.pages.{}", entry.name))?;
+            anyhow::ensure!(
+                self.tools
+                    .iter()
+                    .any(|tool| tool.ui.as_ref() == Some(&entry.name)),
+                "ui page {:?} is named by no tool's `ui`",
+                entry.name
+            );
+        }
+        for tool in &self.tools {
+            if let Some(page) = &tool.ui {
                 anyhow::ensure!(
-                    tool.public && !tool.socket && !tool.cron && tool.webhook.is_none(),
-                    "ui.{} names tool {tool_name:?}, which must be a callable public tool",
-                    entry.name
-                );
-                anyhow::ensure!(
-                    linked_tools.insert(tool_name.as_str()),
-                    "tool {tool_name:?} is linked to more than one ui view"
+                    ui_names.contains(page.as_str()),
+                    "tool {} names ui {page:?}, a page the image does not carry",
+                    tool.name
                 );
             }
         }

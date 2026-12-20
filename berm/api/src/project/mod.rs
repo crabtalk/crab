@@ -12,6 +12,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 pub mod credential;
@@ -54,10 +55,66 @@ pub struct Project {
     pub vars: BTreeMap<String, String>,
     #[serde(default)]
     pub storage: Storage,
-    /// Optional metadata, tool links and CSP allowlists for bundled UI views,
-    /// keyed by view name (backed by `{name}.html`).
     #[serde(default)]
-    pub ui: BTreeMap<String, ui::Meta>,
+    pub ui: Ui,
+}
+
+/// `[ui]` of `crab.toml`: the web project its MCP App pages are built in.
+#[derive(Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ui {
+    /// The web project, relative to `crab.toml`; [`UI`] when absent.
+    pub dir: Option<PathBuf>,
+    /// The built pages, relative to `dir`; [`UI_DIST`] when absent. Every
+    /// `{page}.html` directly in it is packed.
+    pub dist: Option<PathBuf>,
+    /// Run in `dir` by `crab build` before the pages are packed.
+    pub build: Option<String>,
+    /// Run in `dir` beside the node by `crab node start --ui-dir`, rewriting `dist`
+    /// as sources change.
+    pub watch: Option<String>,
+    /// Each page's metadata and CSP allowlists, by page name.
+    pub pages: BTreeMap<String, ui::Meta>,
+}
+
+/// A service's web project, beside its `crab.toml`, unless `[ui] dir` names
+/// another.
+pub const UI: &str = "ui";
+
+/// A service's built pages, in its web project, unless `[ui] dist` names
+/// another.
+pub const UI_DIST: &str = "dist";
+
+impl Ui {
+    /// The web project of the service whose `crab.toml` is in `root`.
+    pub fn dir(&self, root: &Path) -> PathBuf {
+        root.join(self.dir.as_deref().unwrap_or(Path::new(UI)))
+    }
+
+    /// The built pages of the service whose `crab.toml` is in `root`.
+    pub fn dist(&self, root: &Path) -> PathBuf {
+        self.dir(root)
+            .join(self.dist.as_deref().unwrap_or(Path::new(UI_DIST)))
+    }
+
+    /// `script`, as `[ui] build` or `watch` holds it, run by the platform's
+    /// shell in [`Ui::dir`].
+    pub fn command(&self, root: &Path, script: &str) -> Command {
+        #[cfg(windows)]
+        let mut command = {
+            let mut command = Command::new("cmd");
+            command.args(["/C", script]);
+            command
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]);
+            command
+        };
+        command.current_dir(self.dir(root));
+        command
+    }
 }
 
 /// `[storage]` of `crab.toml`.
@@ -132,19 +189,11 @@ pub struct Image {
     /// absent.
     #[serde(default)]
     pub skills: Option<PathBuf>,
-    /// The directory of its MCP App UIs, relative to `crab.toml`; [`UI`] when
-    /// absent.
-    #[serde(default)]
-    pub ui: Option<PathBuf>,
 }
 
 /// The directory of a service's skills, beside its `crab.toml`, unless
 /// `[image] skills` names another.
 pub const SKILLS: &str = "skills";
-
-/// The directory of a service's MCP App UIs, beside its `crab.toml`, unless
-/// `[image] ui` names another.
-pub const UI: &str = "ui";
 
 impl Project {
     fn deployed() -> bool {
@@ -234,20 +283,10 @@ impl Project {
         for schedule in project.schedules.values() {
             crate::schedule::parse(schedule)?;
         }
-        for (ui_name, meta) in &project.ui {
-            ui::check_name(ui_name).with_context(|| format!("{}: ui.{ui_name}", path.display()))?;
-            meta.csp
-                .check()
-                .with_context(|| format!("{}: ui.{ui_name}", path.display()))?;
-            let mut seen = std::collections::BTreeSet::new();
-            for tool in &meta.tools {
-                if tool.is_empty() || !seen.insert(tool.as_str()) {
-                    bail!(
-                        "{}: ui.{ui_name} lists tool {tool:?} empty or twice",
-                        path.display()
-                    );
-                }
-            }
+        for (page, meta) in &project.ui.pages {
+            let at = || format!("{}: ui.pages.{page}", path.display());
+            ui::check_name(page).with_context(at)?;
+            meta.csp.check().with_context(at)?;
         }
         deps.check_secret_declarations()?;
         Ok(project)
@@ -267,22 +306,6 @@ impl Project {
             Some(path) => Some(dir.join(path)),
             None => Some(dir.join(SKILLS)).filter(|path| path.is_dir()),
         }
-    }
-
-    /// The directory of the MCP App UIs of the service whose `crab.toml` is in
-    /// `dir`: the one `[image] ui` names, else `ui/dist` when that is a
-    /// directory, else `ui` when that is a directory. `None` means it carries
-    /// none.
-    pub fn ui(&self, dir: &Path) -> Option<PathBuf> {
-        if let Some(path) = self.image.as_ref().and_then(|image| image.ui.as_ref()) {
-            return Some(dir.join(path));
-        }
-        let dist = dir.join(UI).join("dist");
-        if dist.is_dir() {
-            return Some(dist);
-        }
-        let plain = dir.join(UI);
-        plain.is_dir().then_some(plain)
     }
 
     /// Validate a service's `crab.toml`, in `dir`.
@@ -367,7 +390,7 @@ impl Project {
             ("schedules", !self.schedules.is_empty()),
             ("buffer", self.buffer.is_some()),
             ("vars", !self.vars.is_empty()),
-            ("ui", !self.ui.is_empty()),
+            ("ui", self.ui != Ui::default()),
             ("storage.size", self.storage.size.is_some()),
             ("storage.seed", self.storage.seed.is_some()),
             (

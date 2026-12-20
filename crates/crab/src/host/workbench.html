@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>crab dev — MCP App Workbench</title>
+  <title>crab node — MCP App Workbench</title>
   <style>
     :root {
       color-scheme: dark;
@@ -96,7 +96,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><span class="dot"></span>crab dev <span class="pill">SEP-1865 Workbench</span></div>
+    <div class="brand"><span class="dot"></span>crab node <span class="pill">SEP-1865 Workbench</span></div>
     <select id="serviceSelect" title="Service"></select>
     <select id="uiSelect" title="UI file"></select>
     <span id="liveBadge" class="pill" style="display:none">live disk</span>
@@ -125,14 +125,14 @@
       </div>
       <div class="section" style="flex:1; overflow:auto; border-bottom:0">
         <h2>Declared CSP &amp; URI</h2>
-        <div id="cspInfo" class="csp-list">Select a service with bundled ui/*.html.</div>
+        <div id="cspInfo" class="csp-list">Select a service with MCP App pages.</div>
       </div>
     </aside>
 
     <section id="stage" class="stage">
       <div id="emptyState" class="empty" style="display:none">
-        No services with <code>ui/*.html</code> are deployed on this local host yet.
-        Add <code>ui/&lt;name&gt;.html</code> matching a public tool (or link tools under <code>[ui.&lt;name&gt;]</code> in <code>crab.toml</code>),
+        No services with MCP App pages are deployed on this local host yet.
+        Name a page on a public tool with <code>#[tool(ui = "&lt;name&gt;")]</code>, build <code>ui/dist/&lt;name&gt;.html</code>,
         and run <code>crab deploy</code>.
       </div>
       <div id="frameWrap" class="frame-wrap" style="display:none">
@@ -161,6 +161,7 @@
   </main>
 
   <script>
+    const CALLER = __CALLER__;
     const state = {
       services: [],
       service: null,
@@ -232,11 +233,14 @@
       const url = `/services/local/${encodeURIComponent(serviceName)}/tools/${encodeURIComponent(toolName)}`;
       let res;
       if (spec && spec.query) {
-        res = await fetch(`${url}?args=${encodeURIComponent(JSON.stringify(args || {}))}`, { method: 'GET' });
+        res = await fetch(`${url}?args=${encodeURIComponent(JSON.stringify(args || {}))}`, {
+          method: 'GET',
+          headers: { [CALLER.header]: CALLER.value },
+        });
       } else {
         res = await fetch(url, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', [CALLER.header]: CALLER.value },
           body: JSON.stringify(args || {}),
         });
       }
@@ -382,7 +386,7 @@
             id,
             result: {
               protocolVersion: '2026-01-26',
-              hostInfo: { name: 'crab-dev-workbench', version: '0.1.0' },
+              hostInfo: { name: 'crab-node-workbench', version: '0.1.0' },
               hostCapabilities: { openLinks: {}, serverTools: {}, updateModelContext: {} },
               hostContext: hostContext(),
             },

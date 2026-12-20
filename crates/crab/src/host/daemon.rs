@@ -1,4 +1,5 @@
-//! The local host's own routes, at `/dev`: what is running, and stopping it.
+//! The local node's own routes, at [`STATUS`] and [`STOP`]: what is running,
+//! and stopping it.
 
 use crate::host::{Node, workbench};
 use axum::{
@@ -11,26 +12,32 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio::sync::watch::Sender;
 
-/// The running host, as `GET /dev` answers it.
+/// Where the node answers what is running.
+pub const STATUS: &str = "/node";
+
+/// Where the node is asked to stop.
+pub const STOP: &str = "/node/stop";
+
+/// The running node, as `GET` [`STATUS`] answers it.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Status {
     pub pid: u32,
-    pub root: PathBuf,
+    pub data_root: PathBuf,
     /// When it started, in epoch milliseconds.
     pub since: u64,
 }
 
-pub struct Dev {
+pub struct Daemon {
     pub node: Arc<Node>,
     pub status: Status,
-    /// Optional `service -> local ui/ directory` overrides for live-disk reload
-    /// in the `/__ui` workbench.
+    /// Each service's built MCP App pages, which the `/__ui` workbench reads
+    /// from disk on every request in place of its image's.
     pub ui_dirs: BTreeMap<String, PathBuf>,
-    /// Set once the host is asked to stop, so the server can drain.
+    /// Set once the node is asked to stop, so the server can drain.
     stop: Sender<bool>,
 }
 
-impl Dev {
+impl Daemon {
     pub fn new(node: Arc<Node>, status: Status) -> Arc<Self> {
         Self::with_ui_dirs(node, status, BTreeMap::new())
     }
@@ -48,7 +55,8 @@ impl Dev {
         })
     }
 
-    /// The host's routes, with the dev and `/__ui` workbench routes beside them.
+    /// The host's routes, with the node's own and the `/__ui` workbench's
+    /// beside them.
     pub fn router(self: Arc<Self>) -> Router {
         self.node
             .clone()
@@ -56,23 +64,23 @@ impl Dev {
             .merge(workbench::router(self.clone()))
             .merge(
                 Router::new()
-                    .route("/dev", get(status))
-                    .route("/dev/stop", post(stop))
+                    .route(STATUS, get(status))
+                    .route(STOP, post(stop))
                     .with_state(self),
             )
     }
 
-    /// Resolves once the host is asked to stop.
+    /// Resolves once the node is asked to stop.
     pub async fn stopped(&self) {
         let _ = self.stop.subscribe().wait_for(|stopped| *stopped).await;
     }
 }
 
-async fn status(State(dev): State<Arc<Dev>>) -> Json<Status> {
-    Json(dev.status.clone())
+async fn status(State(daemon): State<Arc<Daemon>>) -> Json<Status> {
+    Json(daemon.status.clone())
 }
 
-async fn stop(State(dev): State<Arc<Dev>>) -> StatusCode {
-    dev.stop.send_replace(true);
+async fn stop(State(daemon): State<Arc<Daemon>>) -> StatusCode {
+    daemon.stop.send_replace(true);
     StatusCode::NO_CONTENT
 }

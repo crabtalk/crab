@@ -1,7 +1,10 @@
 //! MCP Apps extension (SEP-1865): capability ID, MIME type, digest-versioned
 //! `ui://` resource URIs and `_meta.ui` builders.
 
-use berm_api::ui::{Csp, MIME_TYPE as API_MIME_TYPE, check_name};
+use berm_api::{
+    ToolSpec,
+    ui::{Csp, MIME_TYPE as API_MIME_TYPE, check_name},
+};
 use serde_json::{Map, Value, json};
 
 /// The extension's ID in a server's `capabilities.extensions`.
@@ -46,16 +49,22 @@ pub fn parse(uri: &str) -> Option<(&str, &str, &str)> {
     Some((service, digest, name))
 }
 
-/// SEP-1865 `_meta` object attached to a tool linked to a UI resource.
-pub fn tool_meta(resource_uri: &str) -> Map<String, Value> {
+/// The `_meta` of `tool` as `service`'s image `digest` lists it over MCP:
+/// `ui.resourceUri` naming its page, and, for a [`ToolSpec::entrypoint`],
+/// draft SEP-1865 `entrypoints` under `ui` and `openai/ui`. `None` for a tool
+/// naming no page.
+pub fn tool_meta(tool: &ToolSpec, service: &str, digest: &str) -> Option<Map<String, Value>> {
+    let page = tool.ui.as_deref()?;
+    let mut ui = Map::new();
+    ui.insert("resourceUri".into(), json!(uri(service, digest, page)));
     let mut meta = Map::new();
-    meta.insert(
-        "ui".into(),
-        json!({
-            "resourceUri": resource_uri,
-        }),
-    );
-    meta
+    if tool.entrypoint() {
+        let entrypoints = json!([{ "type": "global" }, { "type": "thread" }]);
+        ui.insert("entrypoints".into(), entrypoints.clone());
+        meta.insert("openai/ui".into(), json!({ "entrypoints": entrypoints }));
+    }
+    meta.insert("ui".into(), Value::Object(ui));
+    Some(meta)
 }
 
 /// SEP-1865 `_meta` object attached to a `ui://` resource and its contents.

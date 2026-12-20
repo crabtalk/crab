@@ -1,7 +1,7 @@
 //! `crab remix` — another account's service as your own: its code, your text
 //! and settings.
 
-use crate::{cmd::dev, deployment, runtime};
+use crate::{cmd::node, deployment, runtime};
 use anyhow::{Context, Result, bail, ensure};
 use berm_api::{
     Image as ImageBytes, Manifest, digest,
@@ -311,9 +311,7 @@ fn store(
     version: &str,
     expected: &str,
 ) -> Result<String> {
-    if local.base == dev::url("") {
-        dev::up()?;
-    }
+    node::up(&local.base)?;
     match runtime::wait(local.published_image(address, Some(version))) {
         Ok(image) => {
             ensure!(
@@ -345,9 +343,7 @@ fn published(client: &Client, cloud: &Client, at: &Reference) -> Result<Image> {
             cloud.published_image(&address, selected.as_deref()),
         )?);
     }
-    if client.base == dev::url("") {
-        dev::up()?;
-    }
+    node::up(&client.base)?;
     match runtime::wait(client.published_image(&address, selected.as_deref())) {
         Ok(image) => Ok(image),
         Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => Ok(runtime::wait(

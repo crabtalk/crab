@@ -127,6 +127,8 @@ pub fn hosts(input: TokenStream) -> TokenStream {
 /// `#[tool]`; a tool without `access` is internal. The first doc line is its
 /// title and the remaining lines are its description. `query` marks a tool
 /// read-only; `cron` and `webhook` identify internal host-triggered tools.
+/// `ui = "inbox"` names the MCP App page its calls open, `inbox.html` among
+/// the service's built pages; only a callable public tool names one.
 ///
 /// `request` marks a read-only review builder for a host's service-request flow.
 /// Its implementation returns `berm_lang::abi::requests::Review<T>`; a supporting

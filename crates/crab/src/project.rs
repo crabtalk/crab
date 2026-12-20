@@ -1,14 +1,30 @@
 //! A service's or kit's `crab.toml`: reading it, and writing it with its
 //! layout kept as written.
 
+use crate::{node, watch::Watch};
 use anyhow::{Context, Result, bail};
 use berm_api::project::Project;
-use berm_build::Workspace;
+use berm_build::{Builder, Workspace};
 use cargo_toml::{Manifest, Package};
 use std::path::{Path, PathBuf};
 
 /// What the project file beside a service's or kit's `Cargo.toml` is called.
 pub const FILE: &str = berm_api::project::FILE;
+
+/// Build the service in `dir` and answer the path of its image. While the
+/// local node runs its `[ui] watch`, its pages are packed as that keeps them,
+/// with no `[ui] build`.
+pub fn build(dir: &Path) -> Result<PathBuf> {
+    let mut builder = Builder::new(dir)?;
+    let exec_root = node::Config::load()?.exec_root()?;
+    if let Some(pid) = Watch::running(&exec_root, dir) {
+        eprintln!(
+            "ui pages come from the node's `[ui] watch` (pid {pid}); not running `[ui] build`"
+        );
+        builder.ui_build = false;
+    }
+    builder.build(None)
+}
 
 /// Read the service runtime settings in `dir`.
 pub fn read(dir: &Path) -> Result<Project> {

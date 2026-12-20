@@ -1,0 +1,11 @@
+
+# Its MCP App pages: `crab build` runs `build` in `ui/` and packs each
+# `ui/dist/{page}.html`; `crab node start --ui-dir` runs `watch` beside the node.
+[ui]
+build = "npm run build"
+watch = "npm run watch"
+
+# A page's title and description, and the origins it reaches.
+# [ui.pages.message]
+# title = "Message"
+# csp = { connect_domains = ["https://api.example.com"] }

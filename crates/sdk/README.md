@@ -1,6 +1,6 @@
 # crabtalk-sdk
 
-Rust types and HTTP client for the CrabTalk Cloud API at `https://api.crabtalk.ai`. The same client also talks to the local host, `crab dev`.
+Rust types and HTTP client for the CrabTalk Cloud API at `https://api.crabtalk.ai`. The same client also talks to the local node, `crab node`.
 
 ## Install
 

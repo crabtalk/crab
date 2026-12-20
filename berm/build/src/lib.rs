@@ -23,7 +23,7 @@ use berm_api::{
     ui,
 };
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     process,
 };
@@ -60,6 +60,9 @@ pub struct Builder {
     dir: PathBuf,
     toolchain: Toolchain,
     metadata: Metadata,
+    /// Whether a build runs `[ui] build`; set by default. Unset, it packs the
+    /// pages `dist` holds as they are.
+    pub ui_build: bool,
 }
 
 impl Builder {
@@ -71,6 +74,7 @@ impl Builder {
             dir: dir.to_owned(),
             toolchain,
             metadata,
+            ui_build: true,
         })
     }
 
@@ -80,6 +84,7 @@ impl Builder {
             dir,
             toolchain,
             metadata,
+            ui_build,
         } = self;
         let service = metadata.package(dir, package)?;
         let project = Project::read(&service.manifest_path.dir().join(project::FILE))?;
@@ -99,15 +104,6 @@ impl Builder {
             .map(|dir| Skills::read(&dir))
             .transpose()?
             .unwrap_or_default();
-        let ui = match project.ui(service.manifest_path.dir()) {
-            Some(dir) => ui::Bundle::read(&dir, &project.ui)?,
-            None => {
-                if !project.ui.is_empty() {
-                    bail!("[ui] is declared in crab.toml, but no ui directory exists");
-                }
-                ui::Bundle::default()
-            }
-        };
         let mut record = ServiceRecord {
             public: project.image.as_ref().is_some_and(|image| image.public),
             remix: project.image.as_ref().is_some_and(|image| image.remix),
@@ -127,7 +123,7 @@ impl Builder {
             },
             logo: project.image.as_ref().and_then(|image| image.logo.clone()),
             skills: skills.index,
-            ui: ui.index,
+            ui: Vec::new(),
             buffer: project.buffer(),
             deps: project.deps(),
             database: project
@@ -183,6 +179,13 @@ impl Builder {
             true => bytes,
             false => Image(&bytes).with_section(SKILLS_SECTION, &skills.content)?,
         };
+        let ui = pages(
+            &project,
+            service.manifest_path.dir(),
+            *ui_build,
+            &Image(&bytes).with_section(SERVICE_SECTION, &serde_json::to_vec(&record)?)?,
+        )?;
+        record.ui = ui.index;
         let bytes = match ui.content.is_empty() {
             true => bytes,
             false => Image(&bytes).with_section(UI_SECTION, &ui.content)?,
@@ -213,25 +216,6 @@ impl Builder {
                 bail!("cron tool {} needs a schedule in [schedules]", tool.name);
             }
         }
-        for entry in &mut record.ui {
-            if entry.tools.is_empty() {
-                if declared.tools.iter().any(|tool| {
-                    tool.name == entry.name
-                        && tool.public
-                        && !tool.socket
-                        && !tool.cron
-                        && tool.webhook.is_none()
-                }) {
-                    entry.tools.push(entry.name.clone());
-                } else {
-                    bail!(
-                        "ui/{}.html is not linked to any tool; name it after a public tool or set `[ui.{}] tools = [...]`",
-                        entry.name,
-                        entry.name
-                    );
-                }
-            }
-        }
         let finished = serde_json::to_vec(&record)?;
         let (bytes, manifest) = match finished == declared_record {
             true => (bare, declared),
@@ -257,6 +241,53 @@ impl Builder {
         fs::rename(&partial, &image)
             .with_context(|| format!("cannot write {}", image.display()))?;
         Ok(image)
+    }
+}
+
+/// The MCP App pages of the service whose `crab.toml` is in `root`, for its
+/// `image` built without them: `crab.d.ts` written in its web project, then
+/// `[ui] build` run there when `ui_build`, then every page in its `dist` read.
+fn pages(project: &Project, root: &Path, ui_build: bool, image: &[u8]) -> Result<ui::Bundle> {
+    let tools = Manifest::accepted(image)?.tools;
+    let dir = project.ui.dir(root);
+    if dir.is_dir() {
+        let path = dir.join(ui::typescript::FILE);
+        let declarations = ui::typescript::declarations(&tools);
+        if fs::read_to_string(&path).ok().as_deref() != Some(declarations.as_str()) {
+            fs::write(&path, declarations)
+                .with_context(|| format!("cannot write {}", path.display()))?;
+        }
+    }
+    if let Some(script) = project.ui.build.as_ref().filter(|_| ui_build) {
+        if !dir.is_dir() {
+            bail!("[ui] build runs in {}, which does not exist", dir.display());
+        }
+        let status = project
+            .ui
+            .command(root, script)
+            .stdout(io::stderr())
+            .status()
+            .with_context(|| format!("cannot run `{script}` in {}", dir.display()))?;
+        if !status.success() {
+            bail!("`{script}` in {} failed: {status}", dir.display());
+        }
+    }
+    let dist = project.ui.dist(root);
+    for tool in &tools {
+        if let Some(page) = &tool.ui {
+            let file = dist.join(format!("{page}.html"));
+            if !file.is_file() {
+                bail!(
+                    "tool {} names ui {page:?}, but {} does not exist",
+                    tool.name,
+                    file.display()
+                );
+            }
+        }
+    }
+    match dist.is_dir() {
+        true => ui::Bundle::read(&dist, &project.ui.pages),
+        false => ui::Bundle::new([], &project.ui.pages),
     }
 }
 

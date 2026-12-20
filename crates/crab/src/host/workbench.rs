@@ -1,6 +1,6 @@
-//! Embedded SEP-1865 MCP App Host Workbench served by `crab dev` at `/__ui`.
+//! Embedded SEP-1865 MCP App Host Workbench served by `crab node start` at `/__ui`.
 
-use crate::host::Dev;
+use crate::host::Daemon;
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -8,15 +8,40 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use berm_api::ui::{self, Csp};
+use berm_api::{
+    host,
+    ui::{self, Csp},
+};
 use berm_host::{Denied, deny};
-use crabtalk_sdk::mcp::ui as mcp_ui;
+use crabtalk_sdk::{client, mcp::ui as mcp_ui};
 use serde::Serialize;
-use std::{fs, sync::Arc};
+use serde_json::json;
+use std::{
+    fs,
+    sync::{Arc, LazyLock},
+};
 
-const WORKBENCH_HTML: &str = include_str!("workbench.html");
+/// The workbench page, its tool calls made as the local caller `crab call`
+/// makes them as by default.
+static PAGE: LazyLock<String> = LazyLock::new(|| {
+    let caller = host::Caller {
+        account: None,
+        id: client::LOCAL.to_owned(),
+        key: None,
+        app: None,
+        user: None,
+        client: None,
+        agent: None,
+        member: false,
+    };
+    let caller = json!({
+        "header": host::CALLER,
+        "value": serde_json::to_string(&caller).expect("a caller serializes"),
+    });
+    include_str!("workbench.html").replace("__CALLER__", &caller.to_string())
+});
 
-pub fn router(dev: Arc<Dev>) -> Router {
+pub fn router(daemon: Arc<Daemon>) -> Router {
     Router::new()
         .route("/__ui", get(page))
         .route("/__ui/", get(page))
@@ -24,13 +49,13 @@ pub fn router(dev: Arc<Dev>) -> Router {
         .route("/__ui/raw/{service}/{name}", get(raw))
         .route("/__ui/{service}", get(page))
         .route("/__ui/{service}/{name}", get(page))
-        .with_state(dev)
+        .with_state(daemon)
 }
 
 async fn page() -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-        Html(WORKBENCH_HTML),
+        Html(PAGE.as_str()),
     )
 }
 
@@ -72,44 +97,44 @@ struct WorkbenchTool {
     parameters: serde_json::Value,
 }
 
-async fn services(State(dev): State<Arc<Dev>>) -> Json<Vec<WorkbenchService>> {
-    let list = dev
+async fn services(State(daemon): State<Arc<Daemon>>) -> Json<Vec<WorkbenchService>> {
+    let list = daemon
         .node
         .list()
         .into_iter()
-        .filter(|deployed| !dev.node.host.stopped(&deployed.name))
+        .filter(|deployed| !daemon.node.host.stopped(&deployed.name))
         .map(|deployed| {
             let service = deployed.idl(&deployed.name);
-            let live_dir = dev
+            let live_dir = daemon
                 .ui_dirs
                 .get(&service.name)
                 .map(|dir| dir.display().to_string());
-            let ui_entries = service.ui;
-            let tools = service
+            let tools: Vec<WorkbenchTool> = service
                 .tools
                 .into_iter()
                 .filter(|tool| tool.public && !tool.socket)
-                .map(|tool| {
-                    let linked_ui = ui::entry_for_tool(&ui_entries, &tool.name)
-                        .map(|entry| entry.name.clone());
-                    WorkbenchTool {
-                        name: tool.name,
-                        title: tool.title,
-                        description: tool.description,
-                        query: tool.query,
-                        ui: linked_ui,
-                        parameters: tool.parameters,
-                    }
+                .map(|tool| WorkbenchTool {
+                    name: tool.name,
+                    title: tool.title,
+                    description: tool.description,
+                    query: tool.query,
+                    ui: tool.ui,
+                    parameters: tool.parameters,
                 })
                 .collect();
-            let ui = ui_entries
+            let ui = service
+                .ui
                 .into_iter()
                 .map(|entry| WorkbenchUi {
                     uri: mcp_ui::uri(&service.name, &service.digest, &entry.name),
+                    tools: tools
+                        .iter()
+                        .filter(|tool| tool.ui.as_ref() == Some(&entry.name))
+                        .map(|tool| tool.name.clone())
+                        .collect(),
                     name: entry.name,
                     digest: entry.digest,
                     size: entry.size,
-                    tools: entry.tools,
                     title: entry.title,
                     description: entry.description,
                     csp: entry.csp,
@@ -129,11 +154,11 @@ async fn services(State(dev): State<Arc<Dev>>) -> Json<Vec<WorkbenchService>> {
 }
 
 async fn raw(
-    State(dev): State<Arc<Dev>>,
+    State(daemon): State<Arc<Daemon>>,
     Path((service, name)): Path<(String, String)>,
 ) -> Result<Response, Denied> {
     ui::check_name(&name).map_err(|_| deny(StatusCode::NOT_FOUND, "no such ui view"))?;
-    let csp = dev
+    let csp = daemon
         .node
         .host
         .idl(&service)
@@ -141,11 +166,11 @@ async fn raw(
         .and_then(|idl| idl.ui.into_iter().find(|entry| entry.name == name))
         .map(|entry| entry.csp)
         .unwrap_or_default();
-    let bytes = if let Some(dir) = dev.ui_dirs.get(&service) {
+    let bytes = if let Some(dir) = daemon.ui_dirs.get(&service) {
         let file = dir.join(format!("{name}.html"));
         fs::read(&file).map_err(|_| deny(StatusCode::NOT_FOUND, "no such ui view"))?
     } else {
-        dev.node.host.ui_file(&service, &name)?
+        daemon.node.host.ui_file(&service, &name)?
     };
     let csp_header = HeaderValue::from_str(&csp.header())
         .map_err(|_| deny(StatusCode::INTERNAL_SERVER_ERROR, "invalid ui csp"))?;

@@ -30,8 +30,8 @@ pub fn expand(name: &Ident) -> syn::Result<TokenStream> {
     // Every titled object anywhere in the IDL is one struct, by its title.
     let mut structs = BTreeMap::new();
     for tool in tools {
-        collect(&tool["parameters"], &mut structs);
-        collect(&tool["returns"], &mut structs);
+        schema::titled(&tool["parameters"], &mut structs);
+        schema::titled(&tool["returns"], &mut structs);
     }
 
     let types = structs.iter().map(|(title, schema)| {
@@ -113,7 +113,7 @@ pub fn expand(name: &Ident) -> syn::Result<TokenStream> {
         let deprecated = deprecation(tool);
         let types = quote!(super::types::);
         let parameters = &tool["parameters"];
-        let required = required(parameters);
+        let required = schema::required(parameters);
         let properties: Vec<_> = parameters["properties"]
             .as_object()
             .into_iter()
@@ -236,25 +236,8 @@ fn find(name: &Ident) -> syn::Result<PathBuf> {
         })
 }
 
-/// Every titled object in `schema`, by title.
-fn collect(schema: &Value, structs: &mut BTreeMap<String, Value>) {
-    if let Some(title) = schema["title"].as_str() {
-        structs.insert(title.to_owned(), schema.clone());
-    }
-    for property in schema["properties"].as_object().into_iter().flatten() {
-        collect(property.1, structs);
-    }
-    for union in ["anyOf", "oneOf"] {
-        for variant in schema[union].as_array().into_iter().flatten() {
-            collect(variant, structs);
-        }
-    }
-    collect_inner(&schema["items"], structs);
-    collect_inner(&schema["additionalProperties"], structs);
-}
-
 fn fields(schema: &Value, public: bool, path: &TokenStream) -> Vec<TokenStream> {
-    let required = required(schema);
+    let required = schema::required(schema);
     let visibility = public.then(|| quote!(pub));
     schema["properties"].as_object().into_iter().flatten().map(|(field, property)| {
         let ident = field_ident(field);
@@ -266,12 +249,6 @@ fn fields(schema: &Value, public: bool, path: &TokenStream) -> Vec<TokenStream> 
             quote!(#doc #[serde(rename = #field, default, skip_serializing_if = "::core::option::Option::is_none")] #visibility #ident: ::core::option::Option<#ty>,)
         }
     }).collect()
-}
-
-fn collect_inner(schema: &Value, structs: &mut BTreeMap<String, Value>) {
-    if schema.is_object() {
-        collect(schema, structs);
-    }
 }
 
 /// The Rust type a schema describes. `path` prefixes a struct's name.
@@ -300,14 +277,6 @@ fn rust_type(schema: &Value, path: &TokenStream) -> TokenStream {
         }
         _ => quote!(::berm_lang::serde_json::Value),
     }
-}
-
-/// The names an object schema requires.
-fn required(schema: &Value) -> Vec<&str> {
-    schema["required"]
-        .as_array()
-        .map(|names| names.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default()
 }
 
 /// A Rust identifier for a JSON name, raw when the name is a keyword.

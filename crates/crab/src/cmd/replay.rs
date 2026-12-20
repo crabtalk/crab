@@ -25,7 +25,7 @@ pub fn tape(from: &Client, service: &str, id: u64, build: Option<&Path>) -> Resu
     let tape = Tape::try_from(&tape[..])?;
     let bytes = if let Some(dir) = build {
         project::read(dir)?;
-        let image = fs::read(berm_build::build(dir, None)?)?;
+        let image = fs::read(project::build(dir)?)?;
         eprintln!("recorded {}; built {}", input.digest, digest::of(&image));
         image
     } else {

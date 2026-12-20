@@ -25,6 +25,7 @@
 - Validate generated provider adapters explicitly when changing or publishing them; do not add per-provider Wasm export or schema snapshots to the default CI suite.
 - A test never caps wall-clock time: compare against a run measured beside it, or drive time by hand. CI's shared runners stretch wall time unevenly.
 - After changing a public signature, run `cargo nextest run --no-run` so every test target that calls it compiles.
+- Run the `crab` binary by hand only with `HOME` set to a temporary directory and `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_RUNTIME_DIR` unset. `crab auth login` and `crab context` write `~/.crab/contexts.toml`, and `crab node` writes under `~/.local/share/crab`: the user's own.
 
 # Runtime compatibility
 

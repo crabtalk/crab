@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
 mod read;
+pub mod typescript;
 
 /// The MIME type MCP Apps use for bundled HTML UI resources.
 pub const MIME_TYPE: &str = "text/html;profile=mcp-app";
@@ -94,9 +95,6 @@ pub struct Entry {
     /// `sha256:` and the lowercase hex of its bytes.
     pub digest: String,
     pub size: u64,
-    /// Public tools whose calls open this view (`_meta.ui.resourceUri`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tools: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,14 +103,10 @@ pub struct Entry {
     pub csp: Csp,
 }
 
-/// UI metadata declared under `[ui.<name>]` in `crab.toml`.
+/// UI metadata declared under `[ui.pages.<name>]` in `crab.toml`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Meta {
-    /// Tools whose calls open this view; defaults to `[name]` when a public
-    /// tool has the same name.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tools: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -147,13 +141,6 @@ pub fn range(index: &[Entry], name: &str) -> Option<Range<usize>> {
         start = end;
     }
     None
-}
-
-/// The UI entry whose `tools` list includes `tool`, when one does.
-pub fn entry_for_tool<'a>(index: &'a [Entry], tool: &str) -> Option<&'a Entry> {
-    index
-        .iter()
-        .find(|entry| entry.tools.iter().any(|name| name == tool))
 }
 
 /// Refuse UI view names that are not 1 to [`MAX_NAME`] lowercase ASCII

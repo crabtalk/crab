@@ -6,7 +6,7 @@ use axum::{
 use berm_api::digest;
 use crab_agent::{
     cmd::billing,
-    host::{Dev, Node, Status},
+    host::{Daemon, Node, Status},
 };
 use crabtalk_sdk::client::Client;
 use std::{process, time::Duration};
@@ -24,11 +24,11 @@ async fn local_host_answers_the_status_probe_without_deployed_services() -> Resu
         Duration::from_secs(60),
     )
     .await?;
-    let dev = Dev::new(
+    let dev = Daemon::new(
         node,
         Status {
             pid: process::id(),
-            root: root.path().into(),
+            data_root: root.path().into(),
             since: 0,
         },
     );

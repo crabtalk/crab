@@ -76,19 +76,48 @@ fn ui_uris_embed_short_digest_and_round_trip() {
         "inbox",
     );
     assert_eq!(uri, "ui://feedback/0123456789ab/inbox");
-    assert_eq!(
-        ui::parse(&uri),
-        Some(("feedback", "0123456789ab", "inbox"))
-    );
+    assert_eq!(ui::parse(&uri), Some(("feedback", "0123456789ab", "inbox")));
     assert_eq!(ui::parse("ui://feedback/not-hex/inbox"), None);
     assert_eq!(ui::parse("ui://feedback/0123456789ab/inbox.html"), None);
     assert_eq!(ui::parse("ui://feedback/0123456789ab/views/inbox"), None);
 
-    let tool_meta = ui::tool_meta(&uri);
+    let digest = "sha256:0123456789abcdef0123456789abcdef";
+    let tool = |spec: serde_json::Value| -> ToolSpec { serde_json::from_value(spec).unwrap() };
+    let meta =
+        |spec: &ToolSpec| ui::tool_meta(spec, "feedback", digest).map(serde_json::Value::Object);
+    let entrypoints = json!([{ "type": "global" }, { "type": "thread" }]);
+    let opened = tool(json!({
+        "name": "inbox", "description": "", "public": true, "query": true, "ui": "inbox",
+        "parameters": {"type": "object", "properties": {"limit": {"type": "integer"}}, "required": []},
+    }));
     assert_eq!(
-        serde_json::Value::Object(tool_meta),
-        json!({ "ui": { "resourceUri": uri } })
+        meta(&opened),
+        Some(json!({
+            "ui": { "resourceUri": uri, "entrypoints": entrypoints },
+            "openai/ui": { "entrypoints": entrypoints },
+        }))
     );
+    let needs_argument = tool(json!({
+        "name": "message", "description": "", "public": true, "query": true, "ui": "inbox",
+        "parameters": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+    }));
+    let writes = tool(json!({
+        "name": "archive", "description": "", "public": true, "ui": "inbox",
+        "parameters": {"type": "object"},
+    }));
+    for spec in [&needs_argument, &writes] {
+        assert_eq!(
+            meta(spec),
+            Some(json!({ "ui": { "resourceUri": uri } })),
+            "{}",
+            spec.name
+        );
+    }
+    let unlinked = tool(json!({
+        "name": "refresh", "description": "", "public": true, "query": true,
+        "parameters": {"type": "object"},
+    }));
+    assert_eq!(meta(&unlinked), None);
     let csp = Csp {
         connect_domains: vec!["https://api.example.com".into()],
         ..Default::default()

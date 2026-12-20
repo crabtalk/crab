@@ -71,7 +71,7 @@ The resulting `.wasm` is the whole artifact: one file, every platform.
 
 ## Rotating egress
 
-Use `http::Request::new(method, url, headers, body).rotating().send()` to request rotating egress. The destination needs `[http] fetch` permission. Hosted availability depends on the deployment. Local `crab dev` fetches directly and logs a warning.
+Use `http::Request::new(method, url, headers, body).rotating().send()` to request rotating egress. The destination needs `[http] fetch` permission. Hosted availability depends on the deployment. A local node fetches directly and logs a warning.
 
 ## Runtime secret resources
 

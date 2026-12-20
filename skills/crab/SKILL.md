@@ -5,7 +5,7 @@ description: Find and call deployed CrabTalk tools, and use Relay identities thr
 
 # Crab
 
-Use deployed CrabTalk services through the connected MCP tools. To call services from a terminal, read [Calling from the CLI](references/cli.md). Connected MCP tools do not require installing the CLI. Other jobs have their own skills: `crab-build` writes a service, `crab-wrap` turns an HTTP API into one, `crab-ship` deploys and operates it and hands a person what only they can approve, `crab-debug` investigates a failed call.
+Use deployed CrabTalk services through the connected MCP tools. To call services from a terminal, read [Calling from the CLI](references/cli.md). Connected MCP tools do not require installing the CLI. Other jobs have their own skills: `crab-build` writes a service, `crab-wrap` turns an HTTP API into one, `crab-ui` adds pages a chat host shows for its tools, `crab-ship` deploys and operates it and hands a person what only they can approve, `crab-debug` investigates a failed call.
 
 ## Connected services
 

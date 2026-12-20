@@ -1000,6 +1000,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "hex",
+ "libc",
  "parking_lot",
  "pulldown-cmark",
  "ratatui",

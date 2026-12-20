@@ -380,6 +380,10 @@ pub struct ToolSpec {
     /// calls.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub socket: bool,
+    /// The MCP App page its calls open, by the name of the page its image
+    /// carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<String>,
 }
 
 impl ToolSpec {
@@ -453,7 +457,26 @@ impl ToolSpec {
             tool.public || tool.catalog.is_none(),
             "an internal tool has no catalog job"
         );
+        if let Some(page) = &tool.ui {
+            ui::check_name(page)?;
+            anyhow::ensure!(
+                tool.public && !tool.socket && !tool.cron && tool.webhook.is_none(),
+                "tool {} names ui {page:?} and must be a callable public tool",
+                tool.name
+            );
+        }
         Ok(())
+    }
+
+    /// Whether an MCP host may open its page with no conversation behind it:
+    /// a public query naming a `ui` that requires no argument.
+    pub fn entrypoint(&self) -> bool {
+        self.ui.is_some()
+            && self.public
+            && self.query
+            && self.parameters["required"]
+                .as_array()
+                .is_none_or(Vec::is_empty)
     }
 
     /// Who may call it, as `access` in its declaration says it; `None` is

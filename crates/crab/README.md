@@ -3,7 +3,7 @@
 The [local host](https://crabtalk.ai/docs/guides/local), and the command-line client for it and CrabTalk Cloud.
 
 ```sh
-crab dev -d
+crab node start -d
 crab new example
 cd example
 crab build
@@ -69,20 +69,29 @@ The build embeds `[schedules]` in the image. Every deploy applies those schedule
 
 ## Developing
 
-`crab dev` runs the local host on `127.0.0.1:7777`, its root `~/.crab/host`, in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `host.log` under its root. It is one per machine and knows nothing of directories. It keeps the context `dev` on the address it listens on, in use when no context is, and services reach it through `crab deploy` on that context, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab dev status` prints its pid, root and start, and `crab dev stop` stops it.
+`crab node start` runs the local node on `127.0.0.1:7777` in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `node.log` under its data root. It is one per machine and knows nothing of directories. Services reach it through `crab deploy` on the context `node`, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab node status` prints its pid, data root and start, and `crab node stop` stops it.
 
-`crab --context dev auth status` probes the local host at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
+| File | Written by | Override |
+|---|---|---|
+| `~/.crab/contexts.toml` | `crab auth login`, `crab context` | `CRAB_CONFIG` names the directory |
+| `~/.config/crab/node.toml` | you; no command writes it | `--config-file` |
+| `~/.local/share/crab/`: `node.db`, `node.log`, `images/`, `databases/`, `cache/` | the node | `--data-root`, or `data_root` in `node.toml` |
+| `$XDG_RUNTIME_DIR/crab/` (`$TMPDIR/crab-<uid>/` without it) | the node, while it runs | `--exec-root`, or `exec_root` in `node.toml` |
+
+`node.toml` takes `addr`, `data_root`, `exec_root`, `max_call_depth`, `max_cpu_millis` and `max_call_seconds`, every key optional. A flag to `crab node start` wins over its key for that run and is never saved. `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the defaults; on Windows they are `%APPDATA%\crab` and `%LOCALAPPDATA%\crab`.
+
+`crab --context node auth status` probes the local node at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
 
 ## Contexts
 
-`crab` talks to the host its context names, the way `kubectl` picks a cluster. `crab auth login` keeps a Cloud context, `cloud` unless named, and puts it in use; `crab dev` keeps `dev`, the local host, and puts it in use when no context is. With no context in use, a command that needs a host says to sign in or start the local host, and `crab explain` asks Cloud. `--context` picks another for one command.
+`crab` talks to the host its context names, the way `kubectl` picks a cluster. `crab auth login` keeps a Cloud context, `cloud` unless named, and puts it in use; the built-in context `node` is the local node at the address `node.toml` gives, and is in use when no other context is; it is never stored, and `crab context add`, `rename` and `rm` refuse its name. `crab explain` asks Cloud. `--context` picks another for one command.
 
 ```sh
 crab context add ci https://api.crabtalk.ai --token "$KEY" --org acme
 crab context use ci
 crab context ls
 crab context rename ci acme
-crab context use dev
+crab context use node
 ```
 
 A service's manifest declares its secrets and their destinations. `crab secret ls NAME` lists names and hosts, never values. `crab secret fill NAME`, run by a person at a terminal, shows each credential's guide and fixed manifest hosts, then provisions or replaces the values they enter. On Cloud provisioning requires a signed-in owner. `crab secret request NAME` prints a link where an owner supplies unset credentials; `--credential ID` requests one again for rotation. `--copy KEY=VALUE` supplies provider setup values such as a callback URL. For direct provisioning, `printf %s "$VALUE" | crab secret put NAME SECRET` provisions or replaces a declared secret; `crab secret rm NAME SECRET` revokes one. Cloud CLI sessions open a browser approval request for revocation. API keys with `services:write` revoke directly. Outbound credentials need `hosts` in `[credentials]`; a hostless credential has no outbound destinations. Changing manifest destinations requires fresh provisioning. Saved values are never returned, including fields with `masked = false`.
@@ -150,7 +159,7 @@ steps:
 ```
 
 
-`crab new` writes a service crate pinning `berm-lang` to the CLI release tag; it needs no running host.
+`crab new` writes a service crate pinning `berm-lang` to the CLI release tag; it needs no running host. `crab new NAME --ui vanilla|svelte|react` adds an MCP App page: a Vite project in `ui/` that builds `ui/dist/message.html`, `[ui] build` and `watch` in `crab.toml`, and `recall` opening the page with `ui = "message"`. Run `npm install --prefix ui` before the first `crab build`.
 
 `crab inspect .` builds the service in the current directory and reads its image; `crab inspect ./services/foo` selects another directory, and `-p` selects services in a workspace. Arguments starting with `.` or `/` are directories; other arguments are service addresses. `--json` prints the built manifest. Local inspection shows tool access, prices, budgets and catalog jobs; it has no deployment runtime, unresolved secrets or Cloud quote.
 

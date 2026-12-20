@@ -1,0 +1,4 @@
+interface:
+  display_name: "CrabTalk: pages"
+  short_description: "add MCP App pages to a CrabTalk service"
+  default_prompt: "Use $crab-ui to add a page to this CrabTalk service that "

@@ -3,14 +3,14 @@ use axum::{
     body::{self, Body},
     http::{Request, StatusCode, header},
 };
-use berm::abi::{SERVICE_SECTION, UI_SECTION};
+use berm::abi::{ABI_SECTION, SERVICE_SECTION, UI_SECTION};
 use berm_api::{
     Image, ServiceRecord,
     host::Deploy,
     ui::{Bundle, Csp, Meta},
 };
 use berm_build::fixture;
-use crab_agent::host::{Dev, Node, Status};
+use crab_agent::host::{Daemon, Node, Status};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, time::Duration};
 use tower::ServiceExt;
@@ -21,7 +21,6 @@ fn fixture_with_ui(html: &str, connect_domain: &str) -> Result<Vec<u8>> {
     meta.insert(
         "inbox".into(),
         Meta {
-            tools: vec!["echo".into()],
             title: Some("Fixture UI".into()),
             description: Some("Interactive fixture view".into()),
             csp: Csp {
@@ -32,13 +31,28 @@ fn fixture_with_ui(html: &str, connect_domain: &str) -> Result<Vec<u8>> {
     );
     let bundle = Bundle::new([("inbox".into(), html.as_bytes().to_vec())], &meta)?;
 
-    let service_bytes = Image(&base)
+    // `echo` names the page, as `#[tool(ui = "inbox")]` compiles it.
+    let mut abi = Vec::new();
+    for record in serde_json::Deserializer::from_slice(
+        Image(&base).section(ABI_SECTION)?.expect("abi section"),
+    )
+    .into_iter::<Value>()
+    {
+        let mut record = record?;
+        if record["tool"]["name"] == "echo" {
+            record["tool"]["ui"] = json!("inbox");
+        }
+        abi.extend(serde_json::to_vec(&record)?);
+    }
+    let image = Image(&base).replace_section(ABI_SECTION, &abi)?;
+
+    let service_bytes = Image(&image)
         .section(SERVICE_SECTION)?
         .expect("service section");
     let mut service: ServiceRecord = serde_json::from_slice(service_bytes)?;
     service.ui = bundle.index;
 
-    let image = Image(&base).replace_section(SERVICE_SECTION, &serde_json::to_vec(&service)?)?;
+    let image = Image(&image).replace_section(SERVICE_SECTION, &serde_json::to_vec(&service)?)?;
     Image(&image).with_section(UI_SECTION, &bundle.content)
 }
 
@@ -62,13 +76,20 @@ async fn ui_bundle_serves_via_host_and_crab_dev_workbench() -> Result<()> {
     let (installed, _) = node.deploy("fixture", deploy).await?;
     assert_eq!(installed.service.manifest.ui.len(), 1);
     assert_eq!(installed.service.manifest.ui[0].name, "inbox");
-    assert_eq!(installed.service.manifest.ui[0].tools, vec!["echo"]);
+    let echo = installed
+        .service
+        .manifest
+        .tools
+        .iter()
+        .find(|tool| tool.name == "echo")
+        .expect("echo");
+    assert_eq!(echo.ui.as_deref(), Some("inbox"));
 
-    let dev = Dev::new(
+    let dev = Daemon::new(
         node.clone(),
         Status {
             pid: 1,
-            root: root.path().into(),
+            data_root: root.path().into(),
             since: 0,
         },
     );
@@ -139,11 +160,11 @@ async fn ui_bundle_serves_via_host_and_crab_dev_workbench() -> Result<()> {
     fs::write(live.path().join("inbox.html"), "<h1>Live v1</h1>")?;
     let mut dirs = BTreeMap::new();
     dirs.insert("fixture".into(), live.path().to_path_buf());
-    let live_router = Dev::with_ui_dirs(
+    let live_router = Daemon::with_ui_dirs(
         node,
         Status {
             pid: 1,
-            root: root.path().into(),
+            data_root: root.path().into(),
             since: 0,
         },
         dirs,

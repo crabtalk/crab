@@ -12,6 +12,34 @@ pub fn nullable(schema: &Value) -> Option<&Value> {
     variants.iter().find(|variant| variant["type"] != "null")
 }
 
+/// Every titled schema in `schema`, by title, into `titled`.
+pub fn titled(schema: &Value, titled: &mut BTreeMap<String, Value>) {
+    if let Some(title) = schema["title"].as_str() {
+        titled.insert(title.to_owned(), schema.clone());
+    }
+    for property in schema["properties"].as_object().into_iter().flatten() {
+        self::titled(property.1, titled);
+    }
+    for union in ["anyOf", "oneOf"] {
+        for variant in schema[union].as_array().into_iter().flatten() {
+            self::titled(variant, titled);
+        }
+    }
+    for inner in [&schema["items"], &schema["additionalProperties"]] {
+        if inner.is_object() {
+            self::titled(inner, titled);
+        }
+    }
+}
+
+/// The names an object schema requires.
+pub fn required(schema: &Value) -> Vec<&str> {
+    schema["required"]
+        .as_array()
+        .map(|names| names.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default()
+}
+
 /// Named branches of a string enum or an externally tagged payload enum.
 pub fn variants(schema: &Value) -> Option<BTreeMap<&str, Option<&Value>>> {
     if schema["type"] == "string" {

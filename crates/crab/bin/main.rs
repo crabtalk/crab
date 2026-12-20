@@ -12,7 +12,7 @@ use std::{cell::OnceCell, io::IsTerminal, path::PathBuf, process::ExitCode};
 #[command(
     name = "crab",
     version,
-    about = "Run the local host, deploy and inspect services on it or Cloud, and run a Cloud account"
+    about = "Run the local node, deploy and inspect services on it or Cloud, and run a Cloud account"
 )]
 struct Args {
     /// The context to talk to, in place of the one in use.
@@ -56,23 +56,20 @@ enum Command {
         #[arg(long, default_value_t = 600)]
         timeout: u64,
     },
-    /// Run the local host: deploy services to it and serve their tools over
-    /// HTTP and MCP, in the foreground until Ctrl-C or `crab dev stop`.
+    /// Run the local node: deploy services to it and serve their tools over
+    /// HTTP and MCP.
     ///
-    /// It keeps the context `dev` on the address it listens on, in use when no
-    /// context is; other commands reach it with `--context dev`.
-    #[command(args_conflicts_with_subcommands = true)]
-    Dev {
-        #[command(subcommand)]
-        command: Option<DevCommand>,
-        #[command(flatten)]
-        daemon: cmd::dev::Daemon,
-        /// Run it in the background and return once it answers.
-        #[arg(short, long)]
-        detach: bool,
-    },
+    /// The built-in context `node` reaches it at the address `node.toml`
+    /// gives, and is in use when no other context is.
+    #[command(subcommand)]
+    Node(NodeCommand),
     /// Scaffold a service crate.
-    New { name: String },
+    New {
+        name: String,
+        /// Add an MCP App page in `ui/`, built with this framework.
+        #[arg(long, value_enum)]
+        ui: Option<cmd::new::Ui>,
+    },
     /// List deployed services.
     Ls,
     /// Caller storage, yours or the callers' of a service you operate, and a
@@ -303,8 +300,8 @@ enum SecretCommand {
     /// Revoke a secret of a service.
     Rm { name: String, secret: String },
     /// Set a service's credentials at this terminal, typed by the person
-    /// here: in `secrets.toml` under the local host's root against the local
-    /// host, on the account against Cloud. Refused when not run at a terminal.
+    /// here: in `secrets.toml` under the local node's data root against the
+    /// local node, on the account against Cloud. Refused when not run at a terminal.
     Fill {
         name: String,
         /// A value the credentials have the person enter at the provider,
@@ -424,10 +421,12 @@ enum BillingCommand {
 }
 
 #[derive(Subcommand)]
-enum DevCommand {
-    /// Whether the local host runs, and where.
+enum NodeCommand {
+    /// Run the node, in the foreground until Ctrl-C or `crab node stop`.
+    Start(cmd::node::Start),
+    /// Whether the node runs, and where.
     Status,
-    /// Stop the local host.
+    /// Stop the node.
     Stop,
 }
 
@@ -669,24 +668,9 @@ fn run() -> Result<ExitCode> {
             timeout,
             ..
         } => cmd::request::run(&client()?, code, *wait, *timeout, json)?,
-        Command::Dev {
-            command: Some(DevCommand::Status),
-            ..
-        } => cmd::dev::status(json)?,
-        Command::Dev {
-            command: Some(DevCommand::Stop),
-            ..
-        } => cmd::dev::stop()?,
-        Command::Dev {
-            command: None,
-            daemon,
-            detach: true,
-        } => cmd::dev::detach(daemon)?,
-        Command::Dev {
-            command: None,
-            daemon,
-            detach: false,
-        } => cmd::dev::run(daemon)?,
+        Command::Node(NodeCommand::Start(start)) => cmd::node::start(start)?,
+        Command::Node(NodeCommand::Status) => cmd::node::status(json)?,
+        Command::Node(NodeCommand::Stop) => cmd::node::stop()?,
         Command::Context(ContextCommand::Add {
             name,
             host,
@@ -705,7 +689,7 @@ fn run() -> Result<ExitCode> {
         Command::Context(ContextCommand::Ls) => cmd::context::ls(json)?,
         Command::Context(ContextCommand::Rename { old, new }) => cmd::context::rename(old, new)?,
         Command::Context(ContextCommand::Rm { name }) => cmd::context::rm(name)?,
-        Command::New { name } => cmd::new::run(name)?,
+        Command::New { name, ui } => cmd::new::run(name, *ui)?,
         Command::Ls => cmd::ls::run(&client()?, json)?,
         Command::Storage { action } => cmd::storage::run(&client()?, action.as_ref(), json, yes)?,
         Command::Build { dir } => cmd::build::run(dir)?,
