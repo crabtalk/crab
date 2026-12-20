@@ -298,6 +298,9 @@ impl Report {
             .budget
             .map_or(defaults.budget, |budget| budget.over(defaults.budget));
         let root = tempfile::tempdir()?;
+        let live = live_http.then(host::Fetch::new).transpose()?;
+        let images = Stored::open(&root.path().join("images"));
+        let digest = images.put(image).await?;
         let mut measured = Vec::new();
         for case in cases {
             ensure!(
@@ -310,13 +313,10 @@ impl Report {
             for response in &case.http {
                 response.arrange(&fixtures)?;
             }
-            let fetch = if live_http {
-                Fetch::Live(host::Fetch::new()?)
-            } else {
-                Fetch::Fixtures(fixtures.clone())
+            let fetch = match &live {
+                Some(live) => Fetch::Live(live.clone()),
+                None => Fetch::Fixtures(fixtures.clone()),
             };
-            let images = Stored::open(directory.path());
-            let digest = images.put(image).await?;
             let own = Own::default();
             let host = Host::<Local>::open(
                 &directory.path().join("host.db"),
@@ -327,7 +327,7 @@ impl Report {
                 },
                 Edges {
                     fetch,
-                    images,
+                    images: images.clone(),
                     peers: Alone,
                     secrets: Grants::open(directory.path().join("secrets.toml")),
                     layers: Layers::new(tower::layer::util::Identity::new()),
@@ -342,7 +342,7 @@ impl Report {
                 Deploy {
                     storage_id: None,
                     reference: digest.clone(),
-                    digest,
+                    digest: digest.clone(),
                     force: true,
                     size,
                     stopped: false,
@@ -504,20 +504,25 @@ impl Report {
     }
 }
 
-pub fn run(cloud: &Client, bench: &Bench, json: bool) -> Result<ExitCode> {
+/// Bench `bench`, pricing it at the rates of the Cloud `cloud` resolves,
+/// which `--offline` never calls.
+pub fn run(cloud: impl FnOnce() -> Result<Client>, bench: &Bench, json: bool) -> Result<ExitCode> {
     let cases = Case::read(&bench.cases)?;
     let project = project::read(&bench.dir)?;
     let image = fs::read(berm_build::build(&bench.dir, None)?)?;
     let (metering, source) = if bench.offline {
         (None, "unpriced (--offline)")
-    } else if cloud.owner.is_none() || cloud.token.is_none() {
-        (None, "unpriced (no Cloud login)")
     } else {
-        match runtime::wait(cloud.rates()) {
-            Ok(rates) => (Some(rates), "Cloud rates"),
-            Err(error) => {
-                eprintln!("Cloud rates unavailable: {error}");
-                (None, "unpriced (Cloud rates unavailable)")
+        let cloud = cloud()?;
+        if cloud.owner.is_none() || cloud.token.is_none() {
+            (None, "unpriced (no Cloud login)")
+        } else {
+            match runtime::wait(cloud.rates()) {
+                Ok(rates) => (Some(rates), "Cloud rates"),
+                Err(error) => {
+                    eprintln!("Cloud rates unavailable: {error}");
+                    (None, "unpriced (Cloud rates unavailable)")
+                }
             }
         }
     };

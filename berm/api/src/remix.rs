@@ -1,6 +1,6 @@
 //! What a remix says in place of its image.
 
-use crate::{Manifest, Service, ToolSpec, skill::Skills};
+use crate::{Service, ToolSpec, skill::Skill};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -40,7 +40,8 @@ pub struct ToolText {
 impl Text {
     /// Refused when it names a tool `manifest` lacks, text a tool declaration
     /// could not hold, or skills a build would refuse or past [`SKILL_BYTES`].
-    pub fn apply(&self, manifest: &mut Manifest) -> Result<(), String> {
+    #[cfg(feature = "yaml")]
+    pub fn apply(&self, manifest: &mut crate::Manifest) -> Result<(), String> {
         self.skills()?;
         if let Some(readme) = &self.readme {
             manifest.readme.clone_from(readme);
@@ -59,8 +60,8 @@ impl Text {
     }
 
     /// `service` with this text in place of its image's, for the tools it
-    /// lists.
-    pub fn serve(&self, service: &mut Service) {
+    /// lists. `skills` is [`Text::skills`]' index, `None` when it refuses them.
+    pub fn serve(&self, service: &mut Service, skills: Option<&[Skill]>) {
         if let Some(readme) = &self.readme {
             service.readme.clone_from(readme);
         }
@@ -69,17 +70,18 @@ impl Text {
                 text.apply(tool);
             }
         }
-        if let Ok(skills) = self.skills() {
+        if let Some(skills) = skills {
             service
                 .skills
                 .retain(|skill| !self.skills.contains_key(&skill.name));
-            service.skills.extend(skills.index);
+            service.skills.extend_from_slice(skills);
             service.skills.sort_by(|a, b| a.name.cmp(&b.name));
         }
     }
 
     /// Its skills, checked as a build checks a service's.
-    pub fn skills(&self) -> Result<Skills, String> {
+    #[cfg(feature = "yaml")]
+    pub fn skills(&self) -> Result<crate::skill::Skills, String> {
         let size: usize = self
             .skills
             .values()
@@ -91,7 +93,7 @@ impl Text {
                 "a remix's skills hold {size} bytes, more than {SKILL_BYTES}"
             ));
         }
-        Skills::new(self.skills.iter().flat_map(|(name, files)| {
+        crate::skill::Skills::new(self.skills.iter().flat_map(|(name, files)| {
             files
                 .iter()
                 .map(move |(path, text)| (format!("{name}/{path}"), text.as_bytes().to_vec()))

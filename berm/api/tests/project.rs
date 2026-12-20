@@ -246,6 +246,33 @@ google = ["https://www.googleapis.com/auth/webmasters.readonly"]
 }
 
 #[test]
+fn oauth_credentials_support_cloudflare_and_refuse_mixed_forms() {
+    const CLOUDFLARE: &str = r#"
+[credentials.cloudflare]
+title = "Cloudflare"
+hosts = ["api.cloudflare.com"]
+oauth = { provider = "cloudflare", scopes = ["zone:read", "analytics:read"] }
+"#;
+    let deps = read(CLOUDFLARE).unwrap().deps();
+    assert_eq!(deps.secrets, ["CLOUDFLARE"]);
+    assert_eq!(deps.oauth_secret("api.cloudflare.com"), Some("CLOUDFLARE"));
+    assert_eq!(deps.oauth_secret("api.example.com"), None);
+    for refused in [
+        CLOUDFLARE.replace("api.cloudflare.com", "dash.cloudflare.com"),
+        CLOUDFLARE.replace("[\"zone:read\", \"analytics:read\"]", "[]"),
+        CLOUDFLARE.replace("\"zone:read\"", "\"zone read\""),
+        CLOUDFLARE.replace(
+            "oauth = ",
+            "google = [\"https://www.googleapis.com/auth/webmasters.readonly\"]\noauth = ",
+        ),
+        CLOUDFLARE.replace("oauth = ", "secrets = [{ name = \"TOKEN\" }]\noauth = "),
+        CLOUDFLARE.replace("oauth = ", "guide = \"Connect.\"\noauth = "),
+    ] {
+        assert!(read(&refused).is_err(), "{refused}");
+    }
+}
+
+#[test]
 fn migrations_default_to_their_directories_unless_named() {
     let dir = tempfile::tempdir().unwrap();
     let defaults = read("").unwrap();

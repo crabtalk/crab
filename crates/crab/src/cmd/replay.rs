@@ -19,8 +19,10 @@ const FAILED: u8 = 2;
 /// image it ran, its arguments and caller, each syscall answered from its
 /// tape. Its logs are printed here.
 pub fn tape(from: &Client, service: &str, id: u64, build: Option<&Path>) -> Result<ExitCode> {
-    let input = runtime::wait(from.call_input(service, id))?;
-    let tape = Tape::try_from(&runtime::wait(from.call_tape(service, id))?[..])?;
+    let (input, tape) = runtime::wait(async {
+        tokio::try_join!(from.call_input(service, id), from.call_tape(service, id))
+    })?;
+    let tape = Tape::try_from(&tape[..])?;
     let bytes = if let Some(dir) = build {
         project::read(dir)?;
         let image = fs::read(berm_build::build(dir, None)?)?;
@@ -101,8 +103,10 @@ pub fn tape(from: &Client, service: &str, id: u64, build: Option<&Path>) -> Resu
 /// arguments and its caller, against `on`'s own state, priced at `cloud`'s
 /// rates.
 pub fn on(from: &Client, on: &Client, cloud: &Client, service: &str, id: u64) -> Result<ExitCode> {
-    let input = runtime::wait(from.call_input(service, id))?;
-    let running = runtime::wait(on.inspect(service))?.digest;
+    let (input, running) = runtime::wait(async {
+        tokio::try_join!(from.call_input(service, id), on.inspect(service))
+    })?;
+    let running = running.digest;
     let running = digest::prefixed(running.trim_start_matches(digest::PREFIX));
     if input.digest != running {
         eprintln!(

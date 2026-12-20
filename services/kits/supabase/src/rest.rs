@@ -159,13 +159,14 @@ impl Query {
     /// The table's URL with `select`, and with the filters, order and range
     /// when `filtered`.
     fn url(&self, filtered: bool) -> String {
-        let order = self.order.join(",");
+        let order;
         let mut fields: Vec<(&str, &str)> = Vec::new();
         if let Some(columns) = &self.columns {
             fields.push(("select", columns));
         }
         if filtered {
             fields.extend(self.params.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+            order = self.order.join(",");
             if !order.is_empty() {
                 fields.push(("order", &order));
             }

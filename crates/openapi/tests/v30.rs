@@ -28,6 +28,9 @@ fn v30_schemas_preserve_nullable_bounds_reference_rules_and_literal_examples() {
     assert_eq!(body["label"]["minLength"], 2);
     assert_eq!(body["label"]["type"], "string");
     assert_eq!(body["nullable"]["type"], "string");
+    assert_eq!(body["either"]["anyOf"][2], json!({"type": "null"}));
+    assert_eq!(body["whole"]["anyOf"][1], json!({"type": "null"}));
+    assert!(body["whole"]["anyOf"][0]["allOf"].is_array());
     assert_eq!(
         body["literal"]["examples"][0],
         json!({"nullable":true,"exclusiveMinimum":false,"schema":{"nullable":true,"type":"string"}})

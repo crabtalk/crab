@@ -10,14 +10,13 @@
 
 extern crate alloc;
 
-use crate::robots::Robots;
 use alloc::{collections::VecDeque, string::String, vec::Vec};
 use berm_lang::{CallError, Result, event};
-use url::Url;
+use robots::Robots;
+use url::{Position, Url};
 
 mod fetch;
 mod page;
-mod robots;
 mod site;
 pub mod store;
 
@@ -69,6 +68,8 @@ pub trait Crawler {
     /// again. Without it, a page is fetched again each `refetch` or pass, with
     /// `If-None-Match` and `If-Modified-Since`.
     const LASTMOD: bool = true;
+    /// Whether a page's text is kept, in `crawl_pages.text`.
+    const TEXT: bool = true;
     /// The kind of `url`, listed by `domain`'s sitemaps, when it is a page
     /// fetched.
     fn kind(domain: &str, url: &Url) -> Option<&'static str>;
@@ -167,13 +168,14 @@ pub fn list<C: Crawler>(
     bytes: Option<usize>,
 ) -> Result<usize, CallError> {
     let domain = domain.to_ascii_lowercase();
-    let robots = Robots::parse(&store::robots(&domain)?.unwrap_or_default(), C::AGENT);
+    let robots = Robots::from(store::robots(&domain)?.unwrap_or_default().as_str());
+    let applied = robots.applied(C::AGENT);
     let listed: Vec<(String, &str)> = urls
         .iter()
         .filter_map(|listed| {
             let url = Url::parse(listed).ok()?;
             let on_site = url.host_str().is_some_and(|host| same_site(host, &domain));
-            if !on_site || !robots.allows(&url) {
+            if !on_site || !applied.allows(&url[Position::BeforePath..Position::AfterQuery]) {
                 return None;
             }
             let kind = C::kind(&domain, &url)?;
@@ -227,7 +229,7 @@ fn run<C: Crawler>(sites: u64, pages: u64) -> Result<bool> {
         match read {
             Ok(None) => {}
             Ok(Some(site)) => {
-                stored += store::read(&domain, now, &site)?;
+                stored += store::read(&domain, now, &site, C::AGENT)?;
                 berm_lang::emit!(Read {
                     domain,
                     urls: site.urls.as_ref().map_or(0, Vec::len) as u64,
@@ -299,6 +301,6 @@ fn run<C: Crawler>(sites: u64, pages: u64) -> Result<bool> {
         }
     }
     Ok(silent.is_empty()
-        && (!store::pages_due(pages, 1)?.is_empty()
+        && (store::any_page_due(pages)?
             || !store::sites_due(sites, schedule.failures, 1)?.is_empty()))
 }

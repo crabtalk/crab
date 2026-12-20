@@ -173,8 +173,8 @@ pub fn portal(client: &Client, flow: Option<PortalFlow>) -> Result<()> {
 /// The plans the deployment sells and their allowances, then the rates every
 /// plan pays.
 pub fn plans(client: &Client, json: bool) -> Result<()> {
-    let plans = runtime::wait(client.plans())?;
-    let metering = runtime::wait(client.rates())?;
+    let (plans, metering) =
+        runtime::wait(async { tokio::try_join!(client.plans(), client.rates()) })?;
     if json {
         return terminal::json(&serde_json::json!({ "plans": plans, "rates": metering }));
     }

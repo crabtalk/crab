@@ -297,13 +297,7 @@ impl<E: Env> Host<E> {
                 outcome,
                 invoked.as_ref().ok(),
                 (outcome == Outcome::Failed).then(|| {
-                    calls::ran_with(
-                        &wake.tool,
-                        wake.args.clone().into_bytes(),
-                        None,
-                        None,
-                        &target.digest,
-                    )
+                    calls::ran_with(&wake.tool, wake.args.as_bytes(), None, None, &target.digest)
                 }),
                 (outcome == Outcome::Failed)
                     .then(|| recorder.tape())
@@ -332,7 +326,7 @@ impl<E: Env> Host<E> {
             Err(e) => {
                 tracing::warn!(
                     service = wake.name,
-                    service = wake.service,
+                    target = wake.service,
                     "wake failed: {e:#}"
                 );
                 true

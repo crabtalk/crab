@@ -100,11 +100,10 @@ impl Databases {
     }
 
     pub fn get_with_limit(&self, service: &str, limit: Option<u64>) -> Result<Arc<Database>> {
-        let mut open = self.open.lock();
-        if let Some(database) = open.get(service) {
+        if let Some(database) = self.open.lock().get(service) {
             return Ok(database.clone());
         }
-        let database = Arc::new(Database::open(
+        let opened = Arc::new(Database::open(
             &self.path(service),
             service.into(),
             self.graph.clone(),
@@ -113,8 +112,14 @@ impl Databases {
             limit,
             self.commit_hook.clone(),
         )?);
-        open.insert(service.to_owned(), database.clone());
-        Ok(database)
+        // One database per path: an open that lost the race to insert is dropped.
+        let kept = self
+            .open
+            .lock()
+            .entry(service.to_owned())
+            .or_insert_with(|| opened.clone())
+            .clone();
+        Ok(kept)
     }
 
     pub fn memory(&self) -> Result<Arc<Database>> {
@@ -152,9 +157,8 @@ impl Databases {
     /// place. `seed` is on the same filesystem as the databases. Refused when
     /// `service` has a database, open or on disk.
     pub fn seed(&self, service: &str, seed: &Path) -> Result<()> {
-        let open = self.open.lock();
         let path = self.path(service);
-        if open.contains_key(service) || path.exists() {
+        if self.open.lock().contains_key(service) || path.exists() {
             bail!("{service} has a database, and a seed only starts one");
         }
         if let Some(dir) = path.parent() {
@@ -180,34 +184,41 @@ impl Databases {
     }
 
     pub fn close(&self, service: &str) -> Result<()> {
-        let mut open = self.open.lock();
-        match open.remove(service).map(Arc::try_unwrap) {
-            Some(Ok(database)) => database.close(),
-            Some(Err(database)) => {
-                open.insert(service.to_owned(), database);
-                bail!("{service}'s database is in use");
+        let closing = {
+            let mut open = self.open.lock();
+            match open.remove(service).map(Arc::try_unwrap) {
+                Some(Ok(database)) => database,
+                Some(Err(database)) => {
+                    open.insert(service.to_owned(), database);
+                    bail!("{service}'s database is in use");
+                }
+                None => return Ok(()),
             }
-            None => {}
-        }
+        };
+        closing.close();
         Ok(())
     }
 
     pub fn close_under(&self, dir: &str) -> Result<()> {
-        let mut open = self.open.lock();
-        let names: Vec<_> = open
-            .keys()
-            .filter(|name| Path::new(name).starts_with(dir))
-            .cloned()
-            .collect();
-        for name in &names {
-            if Arc::strong_count(&open[name]) != 1 {
-                bail!("{name}'s database is in use");
+        let closing: Vec<_> = {
+            let mut open = self.open.lock();
+            let names: Vec<_> = open
+                .keys()
+                .filter(|name| Path::new(name).starts_with(dir))
+                .cloned()
+                .collect();
+            for name in &names {
+                if Arc::strong_count(&open[name]) != 1 {
+                    bail!("{name}'s database is in use");
+                }
             }
-        }
-        for name in names {
-            if let Some(database) = open.remove(&name).and_then(|db| Arc::try_unwrap(db).ok()) {
-                database.close();
-            }
+            names
+                .iter()
+                .filter_map(|name| open.remove(name).and_then(|db| Arc::try_unwrap(db).ok()))
+                .collect()
+        };
+        for database in closing {
+            database.close();
         }
         Ok(())
     }
@@ -584,9 +595,9 @@ impl Database {
                     }
                 }
                 for next in &migrations[applied.len()..] {
-                    query::GUEST.set(true);
+                    let guest = query::Guest::enter();
                     let applying = tx.execute_batch(&next.sql);
-                    query::GUEST.set(false);
+                    drop(guest);
                     applying.with_context(|| format!("migration {} failed", named(&next.name)))?;
                     tx.execute(
                         "INSERT INTO _berm_migrations (kit, name, sql) VALUES (?1, ?2, ?3)",

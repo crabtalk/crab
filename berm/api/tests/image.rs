@@ -87,6 +87,7 @@ fn credentialed(name: &str, id: &str, secret: &str) -> Kit {
                 pattern: None,
             }],
             google: Vec::new(),
+            oauth: None,
         },
     );
     kit
@@ -342,6 +343,19 @@ fn invalid_compiled_declarations_are_refused() {
             .extend(fields.as_object().unwrap().clone());
         assert!(Manifest::try_from(&*image(&record.to_string(), Some(&service()), &[])).is_err());
     }
+}
+
+#[test]
+fn a_public_tool_whose_parameters_do_not_compile_is_refused_at_deploy_and_loads() {
+    let mut record: Value = serde_json::from_str(&tool("a", "demo")).unwrap();
+    record["tool"]["parameters"] = serde_json::json!({"type": 5, "properties": {}});
+    record["tool"]["access"] = "public".into();
+    let bytes = image(&record.to_string(), Some(&service()), &[]);
+    assert!(Manifest::try_from(bytes.as_slice()).is_err());
+    assert!(Manifest::accepted(bytes.as_slice()).unwrap().tools[0].public);
+
+    record["tool"]["access"] = "internal".into();
+    assert!(Manifest::try_from(&*image(&record.to_string(), Some(&service()), &[])).is_ok());
 }
 
 #[test]

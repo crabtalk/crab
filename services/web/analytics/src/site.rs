@@ -1,5 +1,6 @@
 use alloc::{format, string::String, vec::Vec};
 use berm_lang::{Result, Schema, deny, now, rows};
+use cloudflare_analytics::traffic;
 use url::{Host, Url};
 
 /// A website the owner measures.
@@ -51,7 +52,11 @@ impl Site {
     }
 
     fn find(domain: &str) -> Result<Option<Self>> {
-        Ok(Self::all()?.into_iter().find(|site| site.domain == domain))
+        Ok(rows::<Self>(
+            "SELECT domain, added_at, removed_at FROM sites WHERE domain = ?1",
+            &(domain,),
+        )?
+        .pop())
     }
 
     /// `domain`, normalized, when it is a site measured now; refused otherwise.
@@ -75,26 +80,14 @@ pub(crate) fn normalize(domain: &str) -> Result<String> {
         Url::parse(&format!("https://{domain}"))
     }
     .map_err(|_| deny("Use a valid domain name"))?;
-    let Some(Host::Domain(host)) = url.host() else {
+    let (Some(Host::Domain(host)), "http" | "https", "", None) =
+        (url.host(), url.scheme(), url.username(), url.password())
+    else {
         return Err(deny("Use a valid domain name"));
     };
-    let host = host.strip_suffix('.').unwrap_or(host);
-    let host = host.strip_prefix("www.").unwrap_or(host);
-    if !matches!(url.scheme(), "http" | "https")
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || host.len() > 253
-        || host.split('.').any(|label| {
-            label.is_empty()
-                || label.len() > 63
-                || label.starts_with('-')
-                || label.ends_with('-')
-                || !label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-    {
-        return Err(deny("Use a valid domain name"));
-    }
-    Ok(host.into())
+    let host = traffic::hostname(host).ok_or_else(|| deny("Use a valid domain name"))?;
+    Ok(match host.strip_prefix("www.") {
+        Some(host) => host.into(),
+        None => host,
+    })
 }

@@ -28,6 +28,10 @@ use tower::Service;
 /// its own heap.
 const MAX_BODY: usize = 16 << 20;
 
+/// The most a response's untrusted `Content-Length` reserves before its body
+/// arrives.
+const RESERVE: usize = 256 << 10;
+
 /// A client that answers a redirect to the guest as one.
 ///
 /// A host the manifest reaches only through a pattern is refused when it is,
@@ -176,6 +180,7 @@ impl Service<Request> for Fetch {
                 usize::try_from(length)
                     .unwrap_or(usize::MAX)
                     .min(cut.unwrap_or(MAX_BODY))
+                    .min(RESERVE)
             });
             let mut body = Vec::with_capacity(capacity);
             while let Some(chunk) = response.chunk().await? {

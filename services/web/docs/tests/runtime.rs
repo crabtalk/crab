@@ -1,12 +1,13 @@
 //! The docs service against an arranged site: the sitemap's pages under the
 //! `site` var's path and those the `pages` var names read into sections, searched, read whole or by section and
 //! grepped, a page's Markdown kept in place of its HTML, and a page dropped
-//! from the sitemap no longer answered.
+//! from the sitemap no longer answered or kept.
 
 use anyhow::Result;
 use berm::syscall::http::Response;
 use berm_build::fixture;
 use berm_host::test::TestHost;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -261,6 +262,15 @@ async fn a_page_dropped_from_the_sitemap_is_no_longer_answered() -> Result<()> {
         .call_json(SERVICE, "grep", json!({"text": "128 MB"}))
         .await?;
     assert_eq!(unknown, json!([]));
+
+    let kept = Connection::open(host.host.databases.path(SERVICE))?.query_row(
+        "SELECT (SELECT count(*) FROM docs_pages WHERE url = ?1)
+              + (SELECT count(*) FROM docs_sections WHERE url = ?1)
+              + (SELECT count(*) FROM docs_search WHERE docs_search MATCH 'budget')",
+        ["https://docs.example.com/docs/budgets"],
+        |row| row.get::<_, i64>(0),
+    )?;
+    assert_eq!(kept, 0);
     Ok(())
 }
 

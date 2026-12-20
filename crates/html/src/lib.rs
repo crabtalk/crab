@@ -22,11 +22,25 @@ const LONGEST_ENTITY: usize = 8;
 /// assert_eq!(said, "It's fine.\n\nNext");
 /// ```
 pub fn text(html: &str) -> String {
+    text_within(html, usize::MAX)
+}
+
+/// [`text`] cut at `max` bytes, on a char boundary; `html` is read only as far
+/// as the cut needs.
+///
+/// ```
+/// assert_eq!(crab_html::text_within("<p>Fish <b>and</b> chips", 8), "Fish and");
+/// ```
+pub fn text_within(html: &str, max: usize) -> String {
     let bytes = html.as_bytes();
     let mut out = String::with_capacity(html.len());
     let mut link = None;
     let mut at = 0;
     while let Some(found) = bytes[at..].iter().position(|&b| b == b'<' || b == b'&') {
+        // Past `max` with no link open, what is written up to it is final.
+        if link.is_none() && out.trim_end().len() > max {
+            return finish(out, max);
+        }
         let mark = at + found;
         out.push_str(&html[at..mark]);
         if bytes[mark] == b'&' {
@@ -35,7 +49,7 @@ pub fn text(html: &str) -> String {
         }
         let end = tag_end(&html[mark..]);
         if mark + end == html.len() {
-            return finish(out);
+            return finish(out, max);
         }
         let tag = &html[mark + 1..mark + end];
         at = mark + end + 1;
@@ -50,8 +64,8 @@ pub fn text(html: &str) -> String {
             .unwrap_or("");
         let is = |candidate: &str| name.eq_ignore_ascii_case(candidate);
         if !closing && (is("script") || is("style")) {
-            let close = if is("script") { "</script" } else { "</style" };
-            at = match find_ignore_case(&html[at..], close) {
+            let close = if is("script") { "script" } else { "style" };
+            at = match find(&html[at..], close, true) {
                 Some(found) => at + found + tag_end(&html[at + found..]) + 1,
                 None => html.len(),
             }
@@ -94,7 +108,7 @@ pub fn text(html: &str) -> String {
         }
     }
     out.push_str(&html[at..]);
-    finish(out)
+    finish(out, max)
 }
 
 /// `s` with its entities decoded, the same entities [`text`] decodes, and
@@ -166,15 +180,15 @@ fn scan(html: &str, titled: bool, properties: &[&str]) -> Head {
         let mark = at + found;
         at = mark + 1;
         let rest = &bytes[mark..];
-        if titled && starts_ignore_case(rest, "<title") {
+        if titled && names(&rest[1..], "title") {
             titled = false;
             let start = mark + tag_end(&html[mark..]) + 1;
             head.title = html.get(start..).and_then(|inner| {
-                let end = start + find_ignore_case(inner, "</title")?;
+                let end = start + find(inner, "title", true)?;
                 collapse(&unescape(&html[start..end]))
             });
         }
-        if wanted == 0 || mark < metas_from || !starts_ignore_case(rest, "<meta") {
+        if wanted == 0 || mark < metas_from || !names(&rest[1..], "meta") {
             continue;
         }
         let start = mark + "<meta".len();
@@ -236,7 +250,7 @@ pub fn links(html: &str) -> Vec<Link> {
         let inner = (open + 1).min(html.len());
         let close = find_tag(&html[inner..], "a").map_or(html.len(), |(end, _)| inner + end);
         let contents = &html[inner..close];
-        let image = find_ignore_case(contents, "<img").and_then(|found| {
+        let image = find(contents, "img", false).and_then(|found| {
             let tag = &contents[found + "<img".len()..];
             collapse(&unescape(attribute(&tag[..tag_end(tag)], "alt")?))
         });
@@ -255,12 +269,11 @@ pub fn links(html: &str) -> Vec<Link> {
 pub fn scripts<'a>(html: &'a str, kind: &str) -> Vec<&'a str> {
     let mut scripts = Vec::new();
     let mut at = 0;
-    while let Some(found) = find_ignore_case(&html[at..], "<script") {
+    while let Some(found) = find(&html[at..], "script", false) {
         let start = at + found + "<script".len();
         let open = start + tag_end(&html[start..]);
         let inner = (open + 1).min(html.len());
-        let close =
-            find_ignore_case(&html[inner..], "</script").map_or(html.len(), |end| inner + end);
+        let close = find(&html[inner..], "script", true).map_or(html.len(), |end| inner + end);
         at = close;
         if attribute(&html[start..open], "type")
             .is_some_and(|value| value.trim().eq_ignore_ascii_case(kind))
@@ -325,31 +338,16 @@ fn tag_end(s: &str) -> usize {
     s.len()
 }
 
-/// The offset of the first match of `needle`, an ASCII lowercase string, in
-/// `s`, ASCII case ignored.
-fn find_ignore_case(s: &str, needle: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    let first = *needle.as_bytes().first()?;
-    let mut at = 0;
-    while let Some(found) = bytes[at..]
-        .iter()
-        .position(|b| b.eq_ignore_ascii_case(&first))
-    {
-        let mark = at + found;
-        if starts_ignore_case(&bytes[mark..], needle) {
-            return Some(mark);
-        }
-        at = mark + 1;
-    }
-    None
-}
-
-/// Whether `bytes` starts with `prefix`, an ASCII lowercase string, ASCII case
-/// ignored.
-fn starts_ignore_case(bytes: &[u8], prefix: &str) -> bool {
+/// Whether `bytes` starts with the tag name `name`, an ASCII lowercase tag
+/// name, ASCII case ignored, followed by whitespace, `>`, `/` or the end of
+/// `bytes`.
+fn names(bytes: &[u8], name: &str) -> bool {
     bytes
-        .get(..prefix.len())
-        .is_some_and(|start| start.eq_ignore_ascii_case(prefix.as_bytes()))
+        .get(..name.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(name.as_bytes()))
+        && bytes
+            .get(name.len())
+            .is_none_or(|&b| b.is_ascii_whitespace() || b == b'>' || b == b'/')
 }
 
 /// The offset of the first `<name` or `</name` in `s`, `name` an ASCII
@@ -362,16 +360,23 @@ fn find_tag(s: &str, name: &str) -> Option<(usize, bool)> {
         let mark = at + found;
         at = mark + 1;
         let closing = bytes.get(at) == Some(&b'/');
-        let start = at + usize::from(closing);
-        let candidate = bytes.get(start..start + name.len())?;
-        let bounded = bytes
-            .get(start + name.len())
-            .is_none_or(|&b| b.is_ascii_whitespace() || b == b'>' || b == b'/');
-        if bounded && candidate.eq_ignore_ascii_case(name.as_bytes()) {
+        if names(&bytes[at + usize::from(closing)..], name) {
             return Some((mark, closing));
         }
     }
     None
+}
+
+/// The offset of the first [`find_tag`] match in `s` that is closing, or not.
+fn find(s: &str, name: &str, closing: bool) -> Option<usize> {
+    let mut at = 0;
+    loop {
+        let (found, closes) = find_tag(&s[at..], name)?;
+        if closes == closing {
+            return Some(at + found);
+        }
+        at += found + 1;
+    }
 }
 
 /// `s` with its whitespace collapsed to single spaces and trimmed; `None` when
@@ -387,8 +392,11 @@ fn collapse(s: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
-fn finish(mut out: String) -> String {
+/// `out` without its trailing whitespace, cut at `max` bytes on a char
+/// boundary.
+fn finish(mut out: String, max: usize) -> String {
     out.truncate(out.trim_end().len());
+    out.truncate(out.floor_char_boundary(max));
     out
 }
 
@@ -414,7 +422,7 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
         let equals = from + found;
         let key = tag[..equals].trim_end();
         let key = &key[key
-            .rfind(|c: char| c.is_ascii_whitespace())
+            .rfind(|c: char| c.is_ascii_whitespace() || c == '"' || c == '\'')
             .map_or(0, |i| i + 1)..];
         let value = tag[equals + 1..].trim_start();
         let (value, rest) = match value.chars().next()? {

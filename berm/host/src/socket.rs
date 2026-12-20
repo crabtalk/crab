@@ -74,6 +74,19 @@ impl Sockets {
     }
 }
 
+/// A connection whose `open` event is running, forgotten when it drops
+/// before the event succeeds.
+struct Opening<'a> {
+    sockets: &'a Sockets,
+    id: &'a str,
+}
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        self.sockets.0.lock().remove(self.id);
+    }
+}
+
 impl<E: Env> Host<E> {
     /// Open a connection on `service`'s socket tool `tool` as `caller`, who
     /// must reach it as they would a call. The tool takes the `open` event
@@ -109,13 +122,13 @@ impl<E: Env> Host<E> {
             frames: sender,
         });
         self.sockets.0.lock().insert(id.clone(), connection.clone());
-        let opened = self
-            .event(&connection, json!({"open": {"connection": id}}), true)
-            .await;
-        if let Err(denied) = opened {
-            self.sockets.0.lock().remove(&id);
-            return Err(denied);
-        }
+        let opening = Opening {
+            sockets: &self.sockets,
+            id: &id,
+        };
+        self.event(&connection, json!({"open": {"connection": id}}), true)
+            .await?;
+        std::mem::forget(opening);
         Ok(Socket { id, frames })
     }
 
@@ -165,7 +178,9 @@ impl<E: Env> Host<E> {
             service: connection.service.clone(),
             tool: connection.tool.clone(),
             query: false,
-            args: serde_json::to_vec(&json!({ "event": event })).map_err(anyhow::Error::from)?,
+            args: serde_json::to_vec(&json!({ "event": event }))
+                .map_err(anyhow::Error::from)?
+                .into(),
             caller: connection.caller.clone(),
             client: Client {
                 key: None,

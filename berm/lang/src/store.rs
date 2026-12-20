@@ -28,10 +28,11 @@ const SHARED: Keyspace = Keyspace {
 
 impl Keyspace {
     pub(crate) fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, CallError> {
-        let Some(bytes) = self.get_raw(key)? else {
+        let reply = self.reply(key)?;
+        let Some(bytes) = Self::value(&reply)? else {
             return Ok(None);
         };
-        serde_json::from_slice(&bytes)
+        serde_json::from_slice(bytes)
             .map(Some)
             .map_err(|error| CallError::Failed(format!("{key} holds unreadable JSON: {error}")))
     }
@@ -43,14 +44,23 @@ impl Keyspace {
     }
 
     pub(crate) fn get_raw(&self, key: &str) -> Result<Option<Vec<u8>>, CallError> {
-        let reply = host::call(self.get, &wire::request(&[key.as_bytes()]))?;
-        // One field is a value, a stored empty one included; none is an absent key.
-        let Ok(fields) = wire::fields(&reply) else {
+        Ok(Self::value(&self.reply(key)?)?.map(<[u8]>::to_vec))
+    }
+
+    /// The host's reply to reading `key`.
+    fn reply(&self, key: &str) -> Result<Vec<u8>, CallError> {
+        host::call(self.get, &wire::request(&[key.as_bytes()]))
+    }
+
+    /// The value a read's `reply` holds. One field is a value, a stored empty
+    /// one included; none is an absent key.
+    fn value(reply: &[u8]) -> Result<Option<&[u8]>, CallError> {
+        let Ok(fields) = wire::fields(reply) else {
             return Err(CallError::Failed(String::from(
                 "host framed a reply this guest cannot read",
             )));
         };
-        Ok(fields.first().map(|value| value.to_vec()))
+        Ok(fields.first().copied())
     }
 
     pub(crate) fn set_raw(&self, key: &str, value: &[u8]) -> Result<(), CallError> {

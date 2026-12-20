@@ -3,7 +3,8 @@
 use crate::{runtime, terminal};
 use anyhow::Result;
 use berm_api::Service;
-use crabtalk_sdk::client::Client;
+use crabtalk_sdk::client::{Client, Error};
+use futures_util::future;
 use serde::Serialize;
 
 /// Enough of a digest to tell two images apart at a glance, which is all a
@@ -19,11 +20,14 @@ struct Listed {
 }
 
 pub fn run(client: &Client, json: bool) -> Result<()> {
-    let mut services = Vec::new();
-    for service in runtime::wait(client.list())? {
-        let stopped = runtime::wait(client.listing(&service.name))?.stopped;
-        services.push(Listed { service, stopped });
-    }
+    let services = runtime::wait(async {
+        let services = client.list().await?;
+        future::try_join_all(services.into_iter().map(|service| async {
+            let stopped = client.listing(&service.name).await?.stopped;
+            Ok::<_, Error>(Listed { service, stopped })
+        }))
+        .await
+    })?;
     if json {
         return terminal::json(&services);
     }

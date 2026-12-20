@@ -19,6 +19,7 @@ use std::{
     net::SocketAddr,
     path::{Path, PathBuf},
     process::{self, Command, Stdio},
+    sync::LazyLock,
     thread,
     time::{Duration, Instant},
 };
@@ -32,6 +33,9 @@ const POLL: Duration = Duration::from_millis(250);
 
 /// How long a host started in the background has to answer.
 const STARTING: Duration = Duration::from_secs(15);
+
+/// The one HTTP client `crab dev`'s probes of the host share.
+static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
 
 /// How the host runs.
 #[derive(Args)]
@@ -261,7 +265,7 @@ pub fn status(json: bool) -> Result<()> {
 
 /// Stop the host.
 pub fn stop() -> Result<()> {
-    let response = runtime::wait(reqwest::Client::new().post(url("/dev/stop")).send())
+    let response = runtime::wait(HTTP.post(url("/dev/stop")).send())
         .with_context(|| format!("no host on {}", context::LOCAL))?;
     if response.status() == StatusCode::NOT_FOUND {
         bail!(
@@ -276,7 +280,7 @@ pub fn stop() -> Result<()> {
 
 /// The state of the host at `at`; `None` when something else answers there.
 async fn ask(at: &str) -> reqwest::Result<Option<Status>> {
-    let response = reqwest::get(format!("{at}/dev")).await?;
+    let response = HTTP.get(format!("{at}/dev")).send().await?;
     if response.status() == StatusCode::NOT_FOUND {
         return Ok(None);
     }

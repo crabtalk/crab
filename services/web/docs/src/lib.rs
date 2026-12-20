@@ -87,6 +87,7 @@ impl Crawler for Docs {
     };
     const AGENT: &'static str = "CrabTalk-Docs/1.0 (+https://crabtalk.ai/docs/reference/crawlers)";
     const ACCEPT: &'static str = "text/markdown, text/html;q=0.9";
+    const TEXT: bool = false;
 
     fn kind(_domain: &str, url: &Url) -> Option<&'static str> {
         let path = url.path();
@@ -150,6 +151,7 @@ pub fn crawl() -> Result<()> {
     if crawl::pass::<Docs>(since)? {
         berm_lang::after(0, "", "crawl", "{}")?;
     } else {
+        store::prune()?;
         berm_lang::delete(PASS)?;
     }
     Ok(())

@@ -8,7 +8,7 @@ use berm_api::{
     remix::Text,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
 /// What a service runs next: a published Cloud image, or one
 /// uploaded through `POST /services/{owner}/{name}/image`, named by its digest,
@@ -380,10 +380,17 @@ impl Secret {
 
 /// The body of `PUT …/secrets/{name}`.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetSecret {
     pub value: String,
+}
+
+// The value is a credential, and a derived `Debug` would print it.
+impl fmt::Debug for SetSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SetSecret").field("value", &"…").finish()
+    }
 }
 
 impl SetSecret {

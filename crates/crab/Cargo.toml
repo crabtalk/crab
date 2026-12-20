@@ -26,13 +26,13 @@ clap.workspace = true
 bytesize.workspace = true
 cargo_toml.workspace = true
 crabtalk-sdk = { workspace = true, features = ["client"] }
+futures-util.workspace = true
+getrandom.workspace = true
 hex = { workspace = true, features = ["std"] }
-humantime.workspace = true
 parking_lot.workspace = true
 pulldown-cmark.workspace = true
 ratatui.workspace = true
 regex.workspace = true
-ring.workspace = true
 reqwest = { workspace = true, features = ["json", "rustls"] }
 rmcp.workspace = true
 rusqlite.workspace = true
@@ -46,7 +46,4 @@ toml.workspace = true
 tower.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-uuid = { workspace = true, features = ["v4"] }
-
-[dev-dependencies]
-futures-util.workspace = true
+uuid.workspace = true

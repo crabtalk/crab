@@ -3,6 +3,7 @@
 use crate::page::Page;
 use berm_lang::Schema;
 use scraper::{ElementRef, Selector};
+use std::sync::LazyLock;
 
 #[derive(Debug, Schema)]
 pub enum Source {
@@ -29,11 +30,10 @@ impl Canonical {
     /// Each canonical the page declares, in a `<link rel="canonical">` or a
     /// `Link` header, and each `Link` header with why it could not be parsed.
     pub fn declared(page: &Page) -> (Vec<Self>, Vec<LinkHeader>) {
+        static LINKS: LazyLock<Selector> =
+            LazyLock::new(|| Selector::parse("link[rel]").expect("static selector"));
         let mut declarations = Vec::new();
-        for element in page
-            .document
-            .select(&Selector::parse("link[rel]").expect("static selector"))
-        {
+        for element in page.document.select(&LINKS) {
             if !element
                 .value()
                 .attr("rel")

@@ -4,10 +4,7 @@ use crate::{
     v30,
 };
 use heck::ToUpperCamelCase;
-use oas3::{
-    Spec,
-    spec::{Parameter, ParameterIn, ParameterStyle},
-};
+use oas3::spec::{Parameter, ParameterIn, ParameterStyle, RequestBody};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use serde_json::{Value, json};
@@ -20,8 +17,12 @@ enum ParameterShape {
     Object,
 }
 
+/// The methods a path item may hold an operation for, as a selector spells them.
+const METHODS: [&str; 8] = [
+    "GET", "PUT", "POST", "DELETE", "OPTIONS", "HEAD", "PATCH", "TRACE",
+];
+
 pub(crate) struct Document {
-    spec: Spec,
     source: Value,
     path: PathBuf,
     next_schema_id: Cell<usize>,
@@ -35,17 +36,11 @@ impl Document {
             fs::read_to_string(&path).map_err(|e| syn::Error::new(config.spec.span(), e))?;
         let mut source: Value = serde_json::from_str(&source).map_err(Self::error)?;
         match source["openapi"].as_str() {
-            Some(version) if version.starts_with("3.0.") => {
-                let _: openapiv3::OpenAPI =
-                    serde_json::from_value(source.clone()).map_err(Self::error)?;
-                v30::normalize(&mut source)?;
-            }
+            Some(version) if version.starts_with("3.0.") => v30::normalize(&mut source)?,
             Some(version) if version.starts_with("3.1.") => {}
             _ => return Err(Self::error("expected OpenAPI 3.0 or 3.1")),
         }
-        let spec = serde_json::from_value(source.clone()).map_err(Self::error)?;
         Ok(Self {
-            spec,
             source,
             path,
             next_schema_id: Cell::new(0),
@@ -128,34 +123,33 @@ impl Document {
         let (method, route) = selector
             .split_once(' ')
             .ok_or_else(|| Self::error("use METHOD /path"))?;
-        let item = self
-            .spec
-            .paths
-            .as_ref()
-            .and_then(|paths| paths.get(route))
+        let item = self.source["paths"]
+            .get(route)
             .ok_or_else(|| Self::error("path not found"))?;
-        if item.reference.is_some() {
+        if item.get("$ref").is_some() {
             return Err(Self::error("path-item references are not supported"));
         }
-        let operation = item
-            .methods()
-            .into_iter()
-            .find(|(m, _)| m.as_str() == method)
-            .map(|(_, op)| op)
+        let operation = METHODS
+            .contains(&method)
+            .then(|| item.get(method.to_ascii_lowercase()))
+            .flatten()
+            .filter(|operation| !operation.is_null())
             .ok_or_else(|| Self::error("method not found"))?;
-        if operation.deprecated == Some(true) {
+        if operation["deprecated"].as_bool() == Some(true) {
             return Err(Self::error("operation is deprecated"));
         }
-        let server = operation
-            .servers
-            .first()
-            .or_else(|| item.servers.first())
-            .or_else(|| self.spec.servers.first());
+        let server = [
+            &operation["servers"],
+            &item["servers"],
+            &self.source["servers"],
+        ]
+        .into_iter()
+        .find_map(|servers| servers[0]["url"].as_str());
         let base = config
             .base_url
             .as_ref()
             .map(|s| s.value())
-            .or_else(|| server.map(|s| s.url.clone()))
+            .or_else(|| server.map(str::to_owned))
             .ok_or_else(|| Self::error("missing server URL or base_url"))?;
         if !(base.starts_with("https://") || base.starts_with("http://"))
             || base.contains(['{', '}', '?', '#'])
@@ -165,13 +159,11 @@ impl Document {
             ));
         }
         let mut parameters: Vec<(Parameter, Value)> = Vec::new();
-        let raw_item = &self.source["paths"][route];
-        let raw_operation = &raw_item[method.to_ascii_lowercase()];
-        for parameter in raw_item["parameters"]
+        for parameter in item["parameters"]
             .as_array()
             .into_iter()
             .flatten()
-            .chain(raw_operation["parameters"].as_array().into_iter().flatten())
+            .chain(operation["parameters"].as_array().into_iter().flatten())
         {
             let resolved = self.reference(parameter, &mut Vec::new())?;
             let parameter: Parameter =
@@ -371,9 +363,10 @@ impl Document {
             return Err(Self::error("path parameter absent from template"));
         }
         let mut body = quote!(::alloc::vec::Vec::<u8>::new());
-        if operation.request_body.is_some() {
-            let raw = self.reference(&raw_operation["requestBody"], &mut Vec::new())?;
-            let request_body: oas3::spec::RequestBody =
+        let has_body = !operation["requestBody"].is_null();
+        if has_body {
+            let raw = self.reference(&operation["requestBody"], &mut Vec::new())?;
+            let request_body: RequestBody =
                 serde_json::from_value(raw.clone()).map_err(Self::error)?;
             let schema = raw
                 .pointer("/content/application~1json/schema")
@@ -407,9 +400,8 @@ impl Document {
             .next()
             .unwrap_or_default();
         let title = if title.is_empty() {
-            operation
-                .summary
-                .as_deref()
+            operation["summary"]
+                .as_str()
                 .unwrap_or_default()
                 .trim()
                 .to_owned()
@@ -419,7 +411,7 @@ impl Document {
         if config.tools {
             berm_api::ToolSpec::check_title(&title).map_err(Self::error)?;
         }
-        let description = operation.description.as_deref().unwrap_or_default();
+        let description = operation["description"].as_str().unwrap_or_default();
         let tool_attrs: Vec<_> = attrs
             .iter()
             .filter(|attr| attr.path().is_ident("tool"))
@@ -440,8 +432,19 @@ impl Document {
             .cloned()
             .unwrap_or_else(|| quote!(#[::berm_lang::tool]));
         let client = &config.client;
-        let mutable_headers =
-            (!headers.is_empty() || operation.request_body.is_some()).then(|| quote!(mut));
+        let send = if headers.is_empty() && !has_body {
+            quote! {
+                let response = ::berm_lang::http::Client { name: client.name, headers: client.headers }.request(#method, url.as_str(), &[])?;
+            }
+        } else {
+            quote! {
+                let mut headers: ::alloc::vec::Vec<(::alloc::string::String, ::alloc::string::String)> = client.headers.iter().map(|(k,v)| ((*k).into(), (*v).into())).collect();
+                #(#headers)*
+                let body = #body;
+                let headers: ::alloc::vec::Vec<(&str, &str)> = headers.iter().map(|(k,v)| (k.as_str(), v.as_str())).collect();
+                let response = ::berm_lang::http::Client { name: client.name, headers: &headers }.request(#method, url.as_str(), &body)?;
+            }
+        };
         let module = &config.module;
         let output = if config.raw_response {
             quote!(::berm_lang::http::Response)
@@ -474,11 +477,7 @@ impl Document {
                 url.path_segments_mut().map_err(|_| ::berm_lang::Error::from("invalid base URL"))?.pop_if_empty();
                 #(#segments)*
                 #(#query)*
-                let #mutable_headers headers: ::alloc::vec::Vec<(::alloc::string::String, ::alloc::string::String)> = client.headers.iter().map(|(k,v)| ((*k).into(), (*v).into())).collect();
-                #(#headers)*
-                let body = #body;
-                let headers: ::alloc::vec::Vec<(&str, &str)> = headers.iter().map(|(k,v)| (k.as_str(), v.as_str())).collect();
-                let response = ::berm_lang::http::Client { name: client.name, headers: &headers }.request(#method, url.as_str(), &body)?;
+                #send
                 #decode
                 #response
             }

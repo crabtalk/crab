@@ -29,14 +29,14 @@ use journal::Journal;
 pub use journal::{Changes, Log, Write};
 use meter::Own;
 pub use meter::{ByTool, MemoryLimit, Meters, Pool, Running};
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use service::Load;
 pub use service::{Ended, Invocation, Link, Outcome, Refused, Service};
 use std::{
     collections::BTreeMap,
     net::IpAddr,
     pin::Pin,
-    sync::{Arc, RwLock, Weak, atomic::AtomicU32},
+    sync::{Arc, Weak, atomic::AtomicU32},
     time::Instant,
 };
 pub use syscall::call::{
@@ -252,24 +252,21 @@ impl Berm {
     /// Refused when the image does not compile or exceeds its pool's limit
     /// after idle code is reclaimed.
     pub fn deploy(&self, name: &str, image: &[u8]) -> Result<Arc<Service>> {
-        let service = self.load(name, image, Load::Deploy)?;
+        let service = self.load(name, image, digest::hex(image), Load::Deploy)?;
         service.pool.fits(service.bytes)?;
         self.services
             .write()
-            .expect("deployed services")
             .insert(name.to_owned(), service.clone());
         Ok(service)
     }
 
     /// Load a retained image without changing the deployed service.
     pub fn retained(&self, name: &str, image: &[u8]) -> Result<Arc<Service>> {
-        if let Some(service) = self
-            .get(name)
-            .filter(|service| service.digest == digest::hex(image))
-        {
+        let digest = digest::hex(image);
+        if let Some(service) = self.get(name).filter(|service| service.digest == digest) {
             return Ok(service);
         }
-        let service = self.load(name, image, Load::Deploy)?;
+        let service = self.load(name, image, digest, Load::Deploy)?;
         service.pool.fits(service.bytes)?;
         Ok(service)
     }
@@ -286,15 +283,20 @@ impl Berm {
     /// `bytes` is the recorded footprint. Without it, compile once to measure
     /// the footprint, then discard the executable image.
     pub fn restore(&self, name: &str, image: &[u8], bytes: Option<u64>) -> Result<Arc<Service>> {
-        let service = self.load(name, image, bytes.map_or(Load::Legacy, Load::Restore))?;
+        let service = self.load(
+            name,
+            image,
+            digest::hex(image),
+            bytes.map_or(Load::Legacy, Load::Restore),
+        )?;
         self.services
             .write()
-            .expect("deployed services")
             .insert(name.to_owned(), service.clone());
         Ok(service)
     }
 
-    fn load(&self, name: &str, image: &[u8], load: Load) -> Result<Arc<Service>> {
+    /// Load `image`, whose sha256 is `digest`, as `name`.
+    fn load(&self, name: &str, image: &[u8], digest: String, load: Load) -> Result<Arc<Service>> {
         let mut syscalls = self.syscalls.clone();
         syscalls.push(syscall::call::syscalls(self.me.clone(), self.calls.clone()));
         // Every call of the ABI links, so an image is refused only for one this
@@ -315,6 +317,7 @@ impl Berm {
         Ok(Arc::new(Service::load(
             &self.engine,
             image,
+            digest,
             name,
             &syscalls,
             &self.calls,
@@ -326,12 +329,7 @@ impl Berm {
     /// Forget one deployment. Active calls retain their executable images.
     /// `false` if nothing answered to that name.
     pub fn remove(&self, name: &str) -> bool {
-        let removed = self
-            .services
-            .write()
-            .expect("deployed services")
-            .remove(name)
-            .is_some();
+        let removed = self.services.write().remove(name).is_some();
         self.activity
             .lock()
             .retain(|_, running| running.strong_count() != 0);
@@ -339,21 +337,12 @@ impl Berm {
     }
 
     pub fn get(&self, name: &str) -> Option<Arc<Service>> {
-        self.services
-            .read()
-            .expect("deployed services")
-            .get(name)
-            .cloned()
+        self.services.read().get(name).cloned()
     }
 
     /// Every deployed service, as a snapshot the caller can hold.
     pub fn list(&self) -> Vec<Arc<Service>> {
-        self.services
-            .read()
-            .expect("deployed services")
-            .values()
-            .cloned()
-            .collect()
+        self.services.read().values().cloned().collect()
     }
 
     /// Run one tool on one service.

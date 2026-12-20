@@ -1,7 +1,7 @@
 //! Outbound HTTP requests to hosts the service declares under `[http] fetch`.
 //!
 //! berm checks the request against the asking service's [`crate::Deps`],
-//! gives a request to a Google credential's host that carries no
+//! gives a request to an OAuth credential's host that carries no
 //! `Authorization` that credential's access token, and substitutes every
 //! `{secret:NAME}` in a header value and in the body.
 //! Resolving a secret and sending the request are the host's, and arrive as
@@ -108,7 +108,9 @@ where
             let (send, secret) = (send.clone(), secret.clone());
             Box::pin(async move {
                 let response = answer(&at, false, rotating, &request, &*send, &*secret).await?;
-                Ok(write(&response))
+                let mut reply = Vec::new();
+                write(&mut reply, &response);
+                Ok(reply)
             })
         }),
     }
@@ -168,10 +170,13 @@ where
                 {
                     return Err(Abort(abort.0.clone()).into());
                 }
-                let framed: Vec<Vec<u8>> = answers
-                    .iter()
-                    .map(|answered| match answered {
-                        Ok(response) => [abi::wire::request(&[b"ok"]), write(response)].concat(),
+                let mut reply = Vec::new();
+                for answered in &answers {
+                    abi::wire::nested(&mut reply, |framed| match answered {
+                        Ok(response) => {
+                            abi::wire::field(framed, b"ok");
+                            write(framed, response);
+                        }
                         Err(error) if error.is::<Refused>() => {
                             let message = format!("{error:#}");
                             let body = error.downcast_ref::<Failure>().map(|failure| &failure.body);
@@ -179,15 +184,16 @@ where
                             let message = body
                                 .and_then(|body| body["error"].as_str())
                                 .unwrap_or(&message);
-                            abi::wire::http_refusal(message, explanation)
+                            framed
+                                .extend_from_slice(&abi::wire::http_refusal(message, explanation));
                         }
                         Err(error) => {
-                            abi::wire::request(&[b"failed", format!("{error:#}").as_bytes()])
+                            abi::wire::field(framed, b"failed");
+                            abi::wire::field(framed, format!("{error:#}").as_bytes());
                         }
-                    })
-                    .collect();
-                let fields: Vec<&[u8]> = framed.iter().map(Vec::as_slice).collect();
-                Ok(abi::wire::request(&fields))
+                    });
+                }
+                Ok(reply)
             })
         }),
     }
@@ -209,7 +215,7 @@ where
     Found: Future<Output = Result<Option<String>>>,
 {
     let mut request = read(at, request, rotating)?;
-    if let Some(secret) = at.deps.google_secret(&request.host)
+    if let Some(secret) = at.deps.oauth_secret(&request.host)
         && !request
             .headers
             .iter()
@@ -265,12 +271,13 @@ where
         rest.windows(SECRET.len())
             .position(|w| w == SECRET.as_bytes())
     };
-    if opens(text).is_none() {
+    let mut next = opens(text);
+    if next.is_none() {
         return Ok(Substituted::Untouched);
     }
     let mut substituted = Vec::with_capacity(text.len());
     let mut rest = text;
-    while let Some(start) = opens(rest) {
+    while let Some(start) = next {
         let after = &rest[start + SECRET.len()..];
         let Some(end) = after.iter().position(|&byte| byte == b'}') else {
             bail!("{SECRET} is opened and never closed");
@@ -309,6 +316,7 @@ where
         substituted.extend_from_slice(&rest[..start]);
         substituted.extend_from_slice(found.as_bytes());
         rest = &after[end + 1..];
+        next = opens(rest);
     }
     substituted.extend_from_slice(rest);
     Ok(Substituted::Done(substituted))
@@ -400,12 +408,18 @@ fn read(at: &Callsite, request: &[u8], rotating: bool) -> Result<Request> {
     })
 }
 
-fn write(response: &Response) -> Vec<u8> {
+fn write(reply: &mut Vec<u8>, response: &Response) {
     let status = response.status.to_string();
-    let mut fields: Vec<&[u8]> = vec![status.as_bytes(), &response.body];
+    reply.reserve(
+        8 * (1 + response.headers.len())
+            + status.len()
+            + response.body.len()
+            + headers(&response.headers),
+    );
+    abi::wire::field(reply, status.as_bytes());
+    abi::wire::field(reply, &response.body);
     for (name, value) in &response.headers {
-        fields.push(name.as_bytes());
-        fields.push(value.as_bytes());
+        abi::wire::field(reply, name.as_bytes());
+        abi::wire::field(reply, value.as_bytes());
     }
-    abi::wire::request(&fields)
 }

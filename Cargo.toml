@@ -34,6 +34,7 @@ berm-lang = { path = "berm/lang", version = "0.2.3" }
 
 # html
 html = { package = "crab-html", path = "crates/html", version = "0.2.3" }
+robots = { package = "crab-robots", path = "crates/robots", version = "0.2.3" }
 sitemap = { package = "crab-sitemap", path = "crates/sitemap", version = "0.2.3" }
 
 # fixtures
@@ -47,7 +48,7 @@ auth = { package = "crabkit-auth", path = "services/kits/auth", version = "0.2.3
 cloudflare-analytics = { package = "crabkit-cloudflare-analytics", path = "services/kits/cloudflare-analytics", version = "0.2.3" }
 crawl = { package = "crabkit-crawl", path = "services/kits/crawl", version = "0.2.3" }
 github = { package = "crabkit-github", path = "services/kits/github", version = "0.2.3" }
-webpage = { package = "crabkit-webpage", path = "services/kits/webpage", version = "0.2.3" }
+webpage = { package = "crabkit-webpage", path = "services/kits/webpage", version = "0.2.3", default-features = false }
 lake = { package = "crabkit-lake", path = "services/kits/lake", version = "0.2.3" }
 neon = { package = "crabkit-neon", path = "services/kits/neon", version = "0.2.3" }
 search-console = { package = "crabkit-search-console", path = "services/kits/search-console", version = "0.2.3" }
@@ -69,20 +70,20 @@ cpu-time = "1"
 croner = "4"
 dlmalloc = { version = "0.2", features = ["global"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+getrandom = "0.4"
 heck = "0.5"
 hex = { version = "0.4", default-features = false }
 htmd = "0.5.6"
 humantime = "2"
 humantime-serde = "1"
+itoa = "1"
 oas3 = { version = "0.22", default-features = false }
-openapiv3 = "2.2"
 object = { version = "0.40", features = ["wasm"] }
 parking_lot = "0.12"
 lru = "0.18"
 proc-macro2 = "1"
 quote = "1"
 reqwest = { version = "0.13", default-features = false }
-ring = "0.17"
 rmcp = { version = "2.2", default-features = false, features = [
     "server",
     "transport-streamable-http-server",

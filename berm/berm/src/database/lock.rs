@@ -118,11 +118,12 @@ impl Held {
         if let Some(writing) = self.writing.take() {
             writing.commit().await?;
         }
-        for database in std::mem::take(&mut self.marked) {
+        while let Some(database) = self.marked.last() {
             database::on(&database.jobs, |conn| {
                 Ok(conn.execute_batch(&format!("RELEASE {SAVEPOINT}"))?)
             })
             .await?;
+            self.marked.pop();
         }
         Ok(())
     }

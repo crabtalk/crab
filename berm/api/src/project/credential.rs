@@ -1,4 +1,4 @@
-use crate::{Credential, CredentialSecret};
+use crate::{Credential, CredentialSecret, OAuth};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -12,6 +12,7 @@ pub struct Declaration {
     pub optional: Option<bool>,
     pub secrets: Option<Vec<CredentialSecret>>,
     pub google: Option<Vec<String>>,
+    pub oauth: Option<OAuth>,
 }
 impl Declaration {
     pub fn hosts_only(&self) -> bool {
@@ -22,17 +23,21 @@ impl Declaration {
             && self.optional.is_none()
             && self.secrets.is_none()
             && self.google.is_none()
+            && self.oauth.is_none()
     }
 
-    /// Refused when it declares Google scopes beside `secrets`, a `guide`
-    /// or values to `copy`.
-    pub fn check_google(&self) -> Result<(), String> {
-        match self.google.is_some()
+    /// Refused when it declares both `oauth` and `google`, or declares either
+    /// beside `secrets`, a `guide` or values to `copy`.
+    pub fn check_oauth(&self) -> Result<(), String> {
+        if self.oauth.is_some() && self.google.is_some() {
+            return Err("an OAuth credential sets either `oauth` or `google`, not both".into());
+        }
+        if (self.oauth.is_some() || self.google.is_some())
             && (self.secrets.is_some() || self.guide.is_some() || self.copy.is_some())
         {
-            true => Err("a Google credential takes no `secrets`, `guide` or `copy`".into()),
-            false => Ok(()),
+            return Err("an OAuth credential takes no `secrets`, `guide` or `copy`".into());
         }
+        Ok(())
     }
 
     /// The credential `id` declares.
@@ -43,9 +48,12 @@ impl Declaration {
             value.hosts.unwrap_or_default(),
             value.optional.unwrap_or_default(),
         );
-        match value.google {
-            Some(scopes) => Credential::google(id, title, hosts, optional, scopes),
-            None => Credential {
+        if let Some(oauth) = value.oauth {
+            Credential::oauth(id, title, hosts, optional, oauth.provider, oauth.scopes)
+        } else if let Some(scopes) = value.google {
+            Credential::google(id, title, hosts, optional, scopes)
+        } else {
+            Credential {
                 title,
                 guide: value.guide.unwrap_or_default(),
                 copy: value.copy.unwrap_or_default(),
@@ -53,7 +61,8 @@ impl Declaration {
                 optional,
                 secrets: value.secrets.unwrap_or_default(),
                 google: Vec::new(),
-            },
+                oauth: None,
+            }
         }
     }
 }

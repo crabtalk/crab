@@ -39,6 +39,9 @@ pub(crate) fn add_records(
     now: u64,
     records: &[(&str, impl Serialize)],
 ) -> Result<(u64, usize), CallError> {
+    if records.is_empty() {
+        return Ok((0, 0));
+    }
     let mut seen = BTreeSet::new();
     let mut rows: Vec<(&str, String)> = Vec::with_capacity(records.len());
     for (id, values) in records.iter().rev() {
@@ -67,6 +70,9 @@ pub(crate) fn add_items(
     feed: &str,
     items: &[(&str, u64, impl Serialize)],
 ) -> Result<(u64, usize), CallError> {
+    if items.is_empty() {
+        return Ok((0, 0));
+    }
     let rows = items
         .iter()
         .map(|(id, posted, item)| Ok((*id, *posted, json::to(item)?)))

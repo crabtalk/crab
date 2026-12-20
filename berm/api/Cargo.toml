@@ -10,27 +10,27 @@ keywords = ["berm", "wasm", "manifest", "mcp", "api"]
 categories = ["wasm", "api-bindings"]
 
 [dependencies]
-jsonschema.workspace = true
+jsonschema = { workspace = true, optional = true }
 http.workspace = true
 croner.workspace = true
 chrono.workspace = true
 berm-abi.workspace = true
 anyhow.workspace = true
-bytesize.workspace = true
+bytesize = { workspace = true, optional = true }
 hex = { workspace = true, features = ["std"] }
-object.workspace = true
-wasmparser.workspace = true
-wasm-encoder.workspace = true
+object = { workspace = true, optional = true }
+wasmparser = { workspace = true, optional = true }
+wasm-encoder = { workspace = true, optional = true }
 regex.workspace = true
 semver.workspace = true
 rusqlite = { workspace = true, optional = true }
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true, features = ["std"] }
-serde_ignored.workspace = true
-serde_norway.workspace = true
+serde_ignored = { workspace = true, optional = true }
+serde_norway = { workspace = true, optional = true }
 serde_urlencoded.workspace = true
 sha2.workspace = true
-toml.workspace = true
+toml = { workspace = true, optional = true }
 url.workspace = true
 utoipa = { workspace = true, optional = true }
 
@@ -39,6 +39,21 @@ wat.workspace = true
 tempfile.workspace = true
 
 [features]
+default = ["image", "jsonschema", "toml", "yaml"]
+# Reading and checking a manifest, from an image's sections or its JSON.
+image = [
+    "dep:object",
+    "dep:serde_ignored",
+    "dep:wasmparser",
+    "dep:wasm-encoder",
+    "jsonschema",
+]
+# Checking tool parameters and manifests against JSON Schema.
+jsonschema = ["dep:jsonschema"]
+# Reading a project's `crab.toml`.
+toml = ["dep:bytesize", "dep:serde_ignored", "dep:toml"]
+# Reading skills, whose frontmatter is YAML.
+yaml = ["dep:serde_norway"]
 # `ToSchema` on the host's types a daemon documents in its OpenAPI.
 utoipa = ["dep:utoipa"]
 # `ToSql`/`FromSql` on the usage enums of `host`.

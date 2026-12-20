@@ -10,7 +10,7 @@ use crate::{
     },
     services::service::DeployRequest,
 };
-use berm_api::{Credential, Deployed, Manifest};
+use berm_api::{Credential, Deployed, Manifest, OAuth, OAuthProvider};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -263,19 +263,46 @@ pub struct AskedCredential {
     #[serde(default)]
     pub hosts: Vec<String>,
     pub secrets: Vec<AskedSecret>,
-    /// The Google OAuth scopes it asks for. A credential with any is set by
-    /// connecting a Google account, never by entering its secret.
+    /// Legacy Google OAuth scopes from requests created before `oauth`. Kept
+    /// for compatibility; prefer `oauth`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub google: Vec<String>,
+    /// OAuth provider and scopes it asks for. A credential with one is set by
+    /// connecting an account, never by entering its secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<OAuth>,
     /// Set through this request. The request completes once every one is.
     #[serde(default)]
     pub saved: bool,
 }
 
 impl AskedCredential {
+    /// The OAuth provider and scopes this credential asks for, reading both
+    /// `oauth` and legacy `google`.
+    pub fn oauth_spec(&self) -> Option<(OAuthProvider, &[String])> {
+        if let Some(oauth) = &self.oauth {
+            Some((oauth.provider, oauth.scopes.as_slice()))
+        } else if !self.google.is_empty() {
+            Some((OAuthProvider::Google, self.google.as_slice()))
+        } else {
+            None
+        }
+    }
+
     /// `credential`, declared as `id`, with the values `copy` gives its copy
     /// keys; a key `copy` gives no value is left out.
     pub fn new(id: String, credential: Credential, copy: &BTreeMap<String, String>) -> Self {
+        let oauth = credential.oauth_spec().map(|(provider, scopes)| OAuth {
+            provider,
+            scopes: scopes.to_vec(),
+        });
+        let google = match &oauth {
+            Some(OAuth {
+                provider: OAuthProvider::Google,
+                scopes,
+            }) => scopes.clone(),
+            _ => Vec::new(),
+        };
         Self {
             id,
             secret_id: None,
@@ -303,7 +330,8 @@ impl AskedCredential {
                     set: false,
                 })
                 .collect(),
-            google: credential.google,
+            google,
+            oauth,
             saved: false,
         }
     }

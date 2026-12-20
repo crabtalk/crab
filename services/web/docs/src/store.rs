@@ -96,19 +96,37 @@ pub fn save(url: &str, title: &str, markdown: &str, now: u64) -> Result<usize, C
          ON CONFLICT (url) DO UPDATE SET title = excluded.title, markdown = excluded.markdown, read = excluded.read",
         &(url, title, markdown, now),
     )?;
-    for (position, section) in Section::split(title, markdown).iter().enumerate() {
+    let split = Section::split(title, markdown);
+    let sections: Vec<(&str, &str, &str)> = split
+        .iter()
+        .map(|section| {
+            (
+                section.anchor.as_str(),
+                section.heading.as_str(),
+                section.body.as_str(),
+            )
+        })
+        .collect();
+    if !sections.is_empty() {
         exec(
-            "INSERT INTO docs_sections (url, position, anchor, heading, body) VALUES (?, ?, ?, ?, ?)",
-            &(
-                url,
-                position,
-                &section.anchor,
-                &section.heading,
-                &section.body,
-            ),
+            "INSERT INTO docs_sections (url, position, anchor, heading, body)
+             SELECT ?1, key, value ->> 0, value ->> 1, value ->> 2 FROM json_each(?2) ORDER BY key",
+            &(url, &sections),
         )?;
     }
     Ok(markdown.len())
+}
+
+/// Drop the pages the site's sitemaps no longer list, and their sections.
+pub fn prune() -> Result<(), CallError> {
+    exec(
+        "DELETE FROM docs_sections WHERE url NOT IN (SELECT url FROM crawl_urls)",
+        &[(); 0],
+    )?;
+    exec(
+        "DELETE FROM docs_pages WHERE url NOT IN (SELECT url FROM crawl_urls)",
+        &[(); 0],
+    )
 }
 
 /// The sections that match any word of `query` but its stopwords, best first:
@@ -155,45 +173,43 @@ pub fn grep(text: &str) -> Result<Vec<Line>, CallError> {
           ORDER BY url, position LIMIT 200",
         &(&needle,),
     )?;
-    Ok(sections
-        .into_iter()
-        .flat_map(|(url, heading, anchor, body)| {
-            body.lines()
-                .filter(|line| line.to_lowercase().contains(&needle))
-                .map(|line| Line {
-                    url: url.clone(),
-                    heading: heading.clone(),
-                    anchor: anchor.clone(),
-                    line: line.trim().to_owned(),
-                })
-                .collect::<Vec<_>>()
-        })
-        .take(LINES)
-        .collect())
+    let mut lines = Vec::new();
+    for (url, heading, anchor, body) in sections {
+        for line in body
+            .lines()
+            .filter(|line| line.to_lowercase().contains(&needle))
+        {
+            if lines.len() == LINES {
+                return Ok(lines);
+            }
+            lines.push(Line {
+                url: url.clone(),
+                heading: heading.clone(),
+                anchor: anchor.clone(),
+                line: line.trim().to_owned(),
+            });
+        }
+    }
+    Ok(lines)
 }
 
 /// The page at `url`, or its section under `anchor`.
 pub fn read(url: &str, anchor: Option<&str>) -> Result<Option<Document>, CallError> {
-    let Some((title, markdown)) = rows::<(String, String)>(
-        "SELECT title, markdown FROM docs_pages WHERE url = ? AND url IN (SELECT url FROM crawl_urls)",
-        &(url,),
-    )?
-    .pop() else {
-        return Ok(None);
-    };
-    let markdown = match anchor {
-        None => markdown,
-        Some(anchor) => match rows::<(String,)>(
-            "SELECT body FROM docs_sections WHERE url = ? AND anchor = ?",
+    let mut found = match anchor {
+        None => rows::<(String, String)>(
+            "SELECT title, markdown FROM docs_pages
+              WHERE url = ? AND url IN (SELECT url FROM crawl_urls)",
+            &(url,),
+        )?,
+        Some(anchor) => rows::<(String, String)>(
+            "SELECT p.title, s.body FROM docs_pages p
+                    JOIN docs_sections s ON s.url = p.url AND s.anchor = ?2
+              WHERE p.url = ?1 AND p.url IN (SELECT url FROM crawl_urls)
+              ORDER BY s.position",
             &(url, anchor),
-        )?
-        .pop()
-        {
-            Some((body,)) => body,
-            None => return Ok(None),
-        },
+        )?,
     };
-    Ok(Some(Document {
+    Ok(found.pop().map(|(title, markdown)| Document {
         url: url.to_owned(),
         title,
         markdown,

@@ -273,11 +273,8 @@ impl Report {
         }
         let mut signals = BTreeMap::<&str, BTreeSet<&str>>::new();
         if let Some(rules) = rules.as_ref().filter(|_| !unreachable) {
-            for (group, agents) in rules.restrictive_groups() {
-                for (signal, value) in [
-                    ("search", group.content_signals.search),
-                    ("ai-input", group.content_signals.ai_input),
-                ] {
+            for (asked, agents) in rules.restrictive_groups() {
+                for (signal, value) in [("search", asked.search), ("ai-input", asked.ai_input)] {
                     if value == Some(false) {
                         signals.entry(signal).or_default().extend(agents.iter());
                     }

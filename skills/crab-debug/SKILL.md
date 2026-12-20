@@ -44,3 +44,5 @@ The tape stores response data as received, including any credentials an upstream
 ## Reporting
 
 Report what you found against the evidence: the call id, its outcome, the log lines and the code. Do not retry a failed write or deploy until you know whether the first one took effect.
+
+When the cause is in CrabTalk itself, not the service, send it with `crab feedback "<what happened and what you tried>"`, with the code and the command you ran. When the person wants help from people, point them to CrabTalk's [Discord](https://discord.gg/yGZDYnwbx6).

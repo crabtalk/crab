@@ -1,7 +1,7 @@
 //! `#[derive(Schema)]`: a type's JSON Schema, and the serde impls that read
 //! and write it as that schema says.
 
-use berm_abi::ABI_SECTION;
+use crate::record::Pieces;
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{
@@ -181,6 +181,12 @@ pub fn event(mut item: syn::ItemStruct) -> syn::Result<TokenStream> {
     );
     let tail = format!("{deprecated}}}}}");
 
+    let mut record = Pieces::default();
+    record.text(&head);
+    record.shape(quote!(<#ident as ::berm_lang::Schema>::SHAPE));
+    record.text(&tail);
+    let record = record.emit();
+
     Ok(quote! {
         #[derive(::berm_lang::Schema)]
         #item
@@ -189,19 +195,7 @@ pub fn event(mut item: syn::ItemStruct) -> syn::Result<TokenStream> {
             const NAME: &'static str = #name;
         }
 
-        // One record of the manifest; the linker joins every record in the
-        // section.
-        const _: () = {
-            const PIECES: &[::berm_lang::schema::Piece] = &[
-                ::berm_lang::schema::Piece::Text(#head),
-                ::berm_lang::schema::Piece::Shape(&<#ident as ::berm_lang::Schema>::SHAPE),
-                ::berm_lang::schema::Piece::Text(#tail),
-            ];
-            #[used]
-            #[cfg_attr(target_arch = "wasm32", unsafe(link_section = #ABI_SECTION))]
-            static RECORD: [u8; ::berm_lang::schema::len(PIECES)] =
-                ::berm_lang::schema::render(PIECES);
-        };
+        #record
     })
 }
 

@@ -8,10 +8,11 @@ use axum::{http::StatusCode, response::Response};
 use berm::database;
 use rusqlite::{Connection, params};
 use tempfile::NamedTempFile;
+use tokio::task;
 
 impl<E: Env> Host<E> {
     pub async fn export_caller(&self, id: &str) -> Result<Response, Denied> {
-        crate::api::serve::sqlite_file(self.caller_storage.export(id).await?, id)
+        crate::api::serve::sqlite_file(self.caller_storage.export(id).await?, id).await
     }
 
     pub async fn delete_caller(&self, id: &str) -> Result<(), Denied> {
@@ -19,13 +20,7 @@ impl<E: Env> Host<E> {
     }
 
     pub async fn export(&self, service: &str) -> Result<NamedTempFile, Denied> {
-        let lock = self
-            .deploying
-            .lock()
-            .entry(service.to_owned())
-            .or_default()
-            .clone();
-        let _held = lock.lock().await;
+        let _held = self.deploying.hold(service).await;
         let (scope, name) = host::split(service);
         if service::row(&self.store, scope, name).await?.is_none() {
             return Err(deny(
@@ -34,10 +29,15 @@ impl<E: Env> Host<E> {
             )
             .explained(Denied::DATA_UNAVAILABLE));
         }
-        let file = NamedTempFile::new()
-            .map_err(|error| deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        let database = self.databases.path(service);
+        let (file, exists) = task::spawn_blocking(move || {
+            NamedTempFile::new().map(|file| (file, database.exists()))
+        })
+        .await
+        .map_err(anyhow::Error::from)?
+        .map_err(|error| deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
         let path = file.path().to_owned();
-        let result = if self.databases.path(service).exists() {
+        let result = if exists {
             self.databases
                 .get(service)
                 .map_err(|error| deny(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?

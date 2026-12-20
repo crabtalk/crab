@@ -219,6 +219,41 @@ async fn a_read_during_a_flush_counts_each_call_once() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_failed_flush_keeps_what_it_took_for_the_next() -> Result<()> {
+    let mut host = fixture().await?;
+    note(&host, "one").await?;
+    host.flush().await?;
+    note(&host, "two").await?;
+    let before = counted(&host).await?;
+
+    let store = host.host.store.clone();
+    store
+        .run(|conn| {
+            conn.execute_batch(
+                "CREATE TEMP TRIGGER failing BEFORE INSERT ON main.service_calls
+                 BEGIN SELECT RAISE(ABORT, 'failing'); END",
+            )
+        })
+        .await?;
+    assert!(host.flush().await.is_err());
+    assert_eq!(counted(&host).await?, before);
+
+    note(&host, "three").await?;
+    let before = counted(&host).await?;
+    assert!(host.flush().await.is_err());
+    store
+        .run(|conn| conn.execute_batch("DROP TRIGGER temp.failing"))
+        .await?;
+    host.flush().await?;
+    assert_eq!(counted(&host).await?, before);
+    host.reopen().await?;
+    assert_eq!(counted(&host).await?, before);
+    assert_eq!(before.3, 3);
+    assert_eq!(before.4, [1, 2, 3]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn database_samples_reach_live_recent_and_history_after_restart() -> Result<()> {
     let mut host = TestHost::open(NOW).await?;
     host.deploy(FIXTURE, &fixture::image("berm-keeper")?)

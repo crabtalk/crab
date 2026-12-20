@@ -24,7 +24,9 @@ pub struct Identity {
 }
 
 impl Identity {
-    pub fn resolve(&self, client: &Client) -> Result<Option<Caller>> {
+    /// Who a call to `client` is from; on the local host, the signed-in
+    /// account of `contexts` is the caller's.
+    pub fn resolve(&self, client: &Client, contexts: &Contexts) -> Result<Option<Caller>> {
         if client.owner.is_some() {
             ensure!(
                 !self.anonymous
@@ -38,7 +40,6 @@ impl Identity {
         let account = if self.caller.is_some() {
             None
         } else {
-            let contexts = Contexts::load()?;
             let signed_in = contexts
                 .current
                 .as_ref()

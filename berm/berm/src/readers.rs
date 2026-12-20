@@ -6,7 +6,10 @@ use rusqlite::{Connection, OpenFlags};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -19,6 +22,9 @@ pub struct Readers {
     cache: Arc<Cache>,
     /// Run on each connection once, when it is opened.
     setup: fn(&Connection) -> Result<()>,
+    /// Set under the cache's lock by [`Readers::close`]: no connection goes
+    /// back into the cache after it.
+    closed: AtomicBool,
 }
 
 pub(crate) struct Cache {
@@ -39,14 +45,6 @@ impl Cache {
         let at = idle.iter().rposition(|(stored, _)| stored == path)?;
         idle.remove(at).map(|(_, conn)| conn)
     }
-
-    fn keep(&self, path: PathBuf, conn: Connection) {
-        let mut idle = self.idle.lock();
-        if idle.len() == self.capacity {
-            idle.pop_front();
-        }
-        idle.push_back((path, conn));
-    }
 }
 
 impl Readers {
@@ -59,14 +57,30 @@ impl Readers {
         setup: fn(&Connection) -> Result<()>,
         cache: Arc<Cache>,
     ) -> Self {
-        Self { path, setup, cache }
+        Self {
+            path,
+            setup,
+            cache,
+            closed: AtomicBool::new(false),
+        }
     }
 
     pub(crate) fn close(&self) {
-        self.cache
-            .idle
-            .lock()
-            .retain(|(path, _)| path != &self.path);
+        let mut idle = self.cache.idle.lock();
+        self.closed.store(true, Ordering::Relaxed);
+        idle.retain(|(path, _)| path != &self.path);
+    }
+
+    /// Put `conn` back into the cache, unless these readers are closed.
+    fn keep(&self, conn: Connection) {
+        let mut idle = self.cache.idle.lock();
+        if self.closed.load(Ordering::Relaxed) {
+            return;
+        }
+        if idle.len() == self.cache.capacity {
+            idle.pop_front();
+        }
+        idle.push_back((self.path.clone(), conn));
     }
 
     /// Run `work` against one connection, off the async workers.
@@ -82,7 +96,7 @@ impl Readers {
                 None => readers.open()?,
             };
             let read = work(&conn);
-            readers.cache.keep(readers.path.clone(), conn);
+            readers.keep(conn);
             read
         })
         .await?

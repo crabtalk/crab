@@ -54,19 +54,6 @@ pub struct List<T> {
     pub data: Vec<T>,
 }
 
-#[derive(Deserialize)]
-#[serde(crate = "berm_lang::serde")]
-struct Failure {
-    error: Message,
-}
-
-#[derive(Deserialize)]
-#[serde(crate = "berm_lang::serde")]
-struct Message {
-    #[serde(default)]
-    message: String,
-}
-
 impl Price {
     /// The active price whose lookup key is `lookup_key`.
     pub fn find(lookup_key: &str) -> Result<Self> {
@@ -141,24 +128,13 @@ fn send<T: DeserializeOwned>(method: &str, path: &str, fields: &[(&str, &str)]) 
         "GET" => (format!("{API}{path}"), String::new()),
         _ => (format!("{API}{path}"), form),
     };
-    let response = http::fetch(
-        method,
-        &url,
-        &[
+    http::Client {
+        name: "Stripe",
+        headers: &[
             ("Authorization", AUTHORIZATION),
             ("Stripe-Version", VERSION),
             ("Content-Type", "application/x-www-form-urlencoded"),
         ],
-        body.as_bytes(),
-    )?;
-    if !response.is_success() {
-        let message = response
-            .json::<Failure>()
-            .map(|failure| failure.error.message)
-            .unwrap_or_default();
-        return Err(format!("Stripe answered {}: {message}", response.status).into());
     }
-    response
-        .json()
-        .map_err(|_| String::from("Stripe answered what this service cannot read").into())
+    .json(method, &url, body.as_bytes())
 }

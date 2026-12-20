@@ -4,12 +4,12 @@
 use crate::{
     Crawler,
     fetch::{self, Get},
-    robots::Robots,
 };
 use alloc::{collections::VecDeque, format, string::String, vec::Vec};
 use core::mem;
+use robots::Robots;
 use sitemap::Sitemap;
-use url::Url;
+use url::{Position, Url};
 
 /// Sitemap files read per site.
 const SITEMAPS: usize = 12;
@@ -29,7 +29,7 @@ pub type Listed = (String, &'static str, Option<String>);
 pub struct Site {
     /// Its robots.txt, cut at [`ROBOTS`] bytes; `None` when it answered 4xx.
     pub robots: Option<String>,
-    /// What the crawler reads out of its robots.txt.
+    /// Its robots.txt, parsed.
     pub rules: Robots,
     /// Each URL its sitemaps listed; the first sitemap's failure when one
     /// timed out or answered 5xx and none answered that names no sitemaps or
@@ -129,7 +129,7 @@ pub fn read_all<C: Crawler>(
         reading.robots = reading
             .text
             .as_deref()
-            .map(|text| Robots::parse(text, C::AGENT))
+            .map(Robots::from)
             .unwrap_or_default();
         reading.queue = reading.robots.sitemaps.iter().cloned().collect();
         if reading.queue.is_empty() {
@@ -250,6 +250,7 @@ fn next(reading: &mut Reading<'_>) -> Option<Url> {
 /// Keep each of `listed` on `reading`'s site that its robots.txt allows and
 /// that is of a kind `C` names.
 fn keep<C: Crawler>(reading: &mut Reading<'_>, listed: Vec<(String, Option<String>)>) {
+    let applied = reading.robots.applied(C::AGENT);
     for (loc, lastmod) in listed {
         let Ok(url) = Url::parse(&loc) else {
             continue;
@@ -260,7 +261,7 @@ fn keep<C: Crawler>(reading: &mut Reading<'_>, listed: Vec<(String, Option<Strin
         {
             continue;
         }
-        if !reading.robots.allows(&url) {
+        if !applied.allows(&url[Position::BeforePath..Position::AfterQuery]) {
             continue;
         }
         if let Some(kind) = C::kind(reading.domain, &url) {

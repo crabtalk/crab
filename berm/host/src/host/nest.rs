@@ -117,7 +117,7 @@ pub(crate) fn calls<E: Env>(
                     Some(host.routes.peer(deployed)?)
                 };
                 let from = at.service.to_string();
-                let (service, tool) = (deployed.to_owned(), tool.to_owned());
+                let (service, tool, args) = (deployed.to_owned(), tool.to_owned(), args.to_vec());
                 let link = Link {
                     account: caller::authenticated_account(),
                     scheduled: SCHEDULED.try_with(|scheduled| *scheduled).unwrap_or(false),

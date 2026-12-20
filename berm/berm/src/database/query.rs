@@ -21,7 +21,23 @@ const RESERVED: &str = "_berm_";
 
 thread_local! {
     /// Whether the statement this thread prepares or runs is the service's.
-    pub(crate) static GUEST: Cell<bool> = const { Cell::new(false) };
+    static GUEST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// [`GUEST`] set on this thread until dropped.
+pub(crate) struct Guest;
+
+impl Guest {
+    pub(crate) fn enter() -> Self {
+        GUEST.set(true);
+        Self
+    }
+}
+
+impl Drop for Guest {
+    fn drop(&mut self) {
+        GUEST.set(false);
+    }
 }
 
 /// While [`GUEST`] is set, refuse transaction control, `ATTACH`, `DETACH`, a
@@ -88,9 +104,9 @@ pub struct Answer {
 }
 
 pub(crate) fn readonly(conn: &Connection, sql: &str) -> Result<bool> {
-    GUEST.set(true);
+    let guest = Guest::enter();
     let result = conn.prepare_cached(sql).map(|stmt| stmt.readonly());
-    GUEST.set(false);
+    drop(guest);
     Ok(result?)
 }
 
@@ -102,7 +118,7 @@ pub(crate) fn run(conn: &Connection, statement: &Statement, read_only: bool) -> 
     let deadline = statement.deadline;
     anyhow::ensure!(Instant::now() < deadline, watchdog::Expired);
     conn.progress_handler(1000, Some(move || Instant::now() >= deadline))?;
-    GUEST.set(true);
+    let guest = Guest::enter();
     let ran = (|| {
         let mut prepared = conn
             .prepare_cached(&statement.sql)
@@ -157,7 +173,7 @@ pub(crate) fn run(conn: &Connection, statement: &Statement, read_only: bool) -> 
             cpu: cpu::now().saturating_sub(start) / 1_000,
         })
     })();
-    GUEST.set(false);
+    drop(guest);
     conn.progress_handler(0, None::<fn() -> bool>)?;
     anyhow::ensure!(Instant::now() < deadline, watchdog::Expired);
     ran

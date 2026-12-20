@@ -19,13 +19,27 @@ impl Section {
             heading: title.to_owned(),
             body: String::new(),
         };
-        let mut fenced = false;
+        // The character and length of the open code fence.
+        let mut fence: Option<(u8, usize)> = None;
         for line in markdown.lines() {
             let trimmed = line.trim_start();
-            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-                fenced = !fenced;
+            let marker = trimmed
+                .bytes()
+                .next()
+                .filter(|&byte| byte == b'`' || byte == b'~');
+            let run = marker.map_or(0, |marker| {
+                trimmed.bytes().take_while(|&byte| byte == marker).count()
+            });
+            match (fence, marker) {
+                (None, Some(marker)) if run >= 3 => fence = Some((marker, run)),
+                (Some((open, length)), Some(marker))
+                    if marker == open && run >= length && trimmed[run..].trim().is_empty() =>
+                {
+                    fence = None;
+                }
+                _ => {}
             }
-            if let Some(heading) = (!fenced).then(|| heading(line)).flatten() {
+            if let Some(heading) = fence.is_none().then(|| heading(line)).flatten() {
                 if !current.body.trim().is_empty() {
                     sections.push(current);
                 }
@@ -46,13 +60,18 @@ impl Section {
     }
 }
 
-/// The text of `line` when it is an ATX heading of level one to three.
+/// The text of `line` when it is an ATX heading of level one to three,
+/// without a closing run of `#`s that follows a space.
 fn heading(line: &str) -> Option<&str> {
     let level = line.bytes().take_while(|&byte| byte == b'#').count();
-    let text = line[level..].strip_prefix(' ')?;
-    (1..=3)
-        .contains(&level)
-        .then(|| text.trim().trim_end_matches('#').trim())
+    let text = line[level..].strip_prefix(' ')?.trim();
+    let open = text.trim_end_matches('#');
+    let text = if open.is_empty() || open.ends_with([' ', '\t']) {
+        open.trim_end()
+    } else {
+        text
+    };
+    (1..=3).contains(&level).then_some(text)
 }
 
 /// `heading` as plain text, and the fragment of the link it is wrapped in,

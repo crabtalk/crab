@@ -157,6 +157,7 @@ impl Storage {
                 let database = self.databases.get_with_limit(&path, Some(current.bytes))?;
                 bytes = bytes.max(database.usage(called_at).await?.used);
                 database.limit(bytes).await?;
+                self.applied(&path, &database, |applied| applied.limit = Some(bytes));
             }
 
             // Fleet releases bytes after the next report confirms the cap applied here.

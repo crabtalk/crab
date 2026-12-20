@@ -1,0 +1,5 @@
+error: a reply cannot be pairs
+ --> tests/ui/syscall_reply_pairs.rs:4:34
+  |
+4 |         fn list(prefix: &str) -> &[(&str, &str)];
+  |                                  ^

@@ -21,8 +21,10 @@
 
 # Test scope
 
-- Cargo `workspace.default-members` defines the default CI test and Clippy scope. Keep generator coverage in `crab-openapi` and handwritten service behavior in the owning service tests.
+- CI runs `cargo nextest run` and `cargo clippy` over every member of the root `[workspace]`. Keep generator coverage in `crab-openapi` and handwritten service behavior in the owning service tests.
 - Validate generated provider adapters explicitly when changing or publishing them; do not add per-provider Wasm export or schema snapshots to the default CI suite.
+- A test never caps wall-clock time: compare against a run measured beside it, or drive time by hand. CI's shared runners stretch wall time unevenly.
+- After changing a public signature, run `cargo nextest run --no-run` so every test target that calls it compiles.
 
 # Runtime compatibility
 

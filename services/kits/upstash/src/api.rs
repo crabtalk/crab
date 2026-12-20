@@ -11,7 +11,6 @@ use berm_lang::{
     serde::Serialize,
     serde_json::{self, Value},
 };
-use url::Url;
 
 /// A database's HTTPS REST endpoint. Credentials remain in the host.
 pub struct Redis {
@@ -20,22 +19,23 @@ pub struct Redis {
 impl Redis {
     /// Accept an Upstash database origin, without credentials, path or query.
     pub fn new(endpoint: &str) -> Result<Self> {
-        let url = Url::parse(endpoint).map_err(|_| "Invalid Upstash REST URL")?;
-        if url.scheme() != "https"
-            || !url.host_str().is_some_and(|h| h.ends_with(".upstash.io"))
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.port().is_some()
-            || url.path() != "/"
-            || url.query().is_some()
-            || url.fragment().is_some()
-        {
-            return Err(
-                "Use the HTTPS database origin from Upstash, without a path or credentials".into(),
-            );
-        }
+        let endpoint = endpoint.trim().to_ascii_lowercase();
+        let host = endpoint
+            .strip_prefix("https://")
+            .map(|rest| rest.strip_suffix('/').unwrap_or(rest))
+            .filter(|host| {
+                host.strip_suffix(".upstash.io").is_some_and(|name| {
+                    name.split('.').all(|label| {
+                        !label.is_empty()
+                            && label
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                    })
+                })
+            })
+            .ok_or("Use the HTTPS database origin from Upstash, without a path or credentials")?;
         Ok(Self {
-            endpoint: url.as_str().trim_end_matches('/').into(),
+            endpoint: format!("https://{host}"),
         })
     }
     fn request(&self, path: &str, body: &impl Serialize) -> Result<Value> {

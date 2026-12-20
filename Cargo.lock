@@ -265,11 +265,10 @@ dependencies = [
  "berm-rusqlite",
  "cpu-time",
  "futures-util",
+ "getrandom 0.4.3",
  "hex",
  "lru",
  "parking_lot",
- "ring",
- "serde",
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
@@ -436,7 +435,6 @@ dependencies = [
  "berm-host",
  "berm-rusqlite",
  "chrono",
- "croner",
  "futures-util",
  "humantime-serde",
  "parking_lot",
@@ -483,6 +481,7 @@ dependencies = [
  "berm-api",
  "berm-codegen",
  "dlmalloc",
+ "itoa",
  "serde",
  "serde_json",
  "trybuild",
@@ -971,6 +970,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
+ "crab-robots",
  "crab-sitemap",
  "crabkit-webpage",
  "http-link",
@@ -998,14 +998,13 @@ dependencies = [
  "clap",
  "crabtalk-sdk",
  "futures-util",
+ "getrandom 0.4.3",
  "hex",
- "humantime",
  "parking_lot",
  "pulldown-cmark",
  "ratatui",
  "regex",
  "reqwest",
- "ring",
  "rmcp",
  "self_update",
  "serde",
@@ -1079,6 +1078,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
+ "berm-rusqlite",
  "crabkit-crawl",
  "crabkit-webpage",
  "serde_json",
@@ -1113,7 +1113,6 @@ dependencies = [
  "berm-lang",
  "heck",
  "oas3",
- "openapiv3",
  "proc-macro2",
  "quote",
  "serde_json",
@@ -1122,6 +1121,10 @@ dependencies = [
  "url",
  "wasmparser 0.255.0",
 ]
+
+[[package]]
+name = "crab-robots"
+version = "0.2.3"
 
 [[package]]
 name = "crab-sitemap"
@@ -1162,6 +1165,7 @@ dependencies = [
  "crabkit-search-console",
  "crabkit-stripe",
  "crabkit-supabase",
+ "crabkit-upstash",
  "crabkit-webpage",
 ]
 
@@ -1189,6 +1193,7 @@ version = "0.2.3"
 dependencies = [
  "berm-lang",
  "crab-html",
+ "crab-robots",
  "crab-sitemap",
  "url",
 ]
@@ -1198,7 +1203,6 @@ name = "crabkit-github"
 version = "0.2.3"
 dependencies = [
  "berm-lang",
- "url",
 ]
 
 [[package]]
@@ -1243,7 +1247,6 @@ name = "crabkit-upstash"
 version = "0.2.3"
 dependencies = [
  "berm-lang",
- "url",
 ]
 
 [[package]]
@@ -3370,17 +3373,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "openapiv3"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c8d427828b22ae1fff2833a03d8486c2c881367f1c336349f307f321e7f4d05"
-dependencies = [
- "indexmap",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "openssl-probe"

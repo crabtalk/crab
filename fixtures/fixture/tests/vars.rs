@@ -102,10 +102,18 @@ async fn a_remix_deploy_replaces_its_vars_whole() -> Result<()> {
     let undeclared = BTreeMap::from([("missing".to_owned(), "x".to_owned())]);
     let refused = host
         .host
-        .deploy("acct/fixture", redeploy(undeclared), None)
+        .deploy("acct/fixture", redeploy(undeclared.clone()), None)
         .await
         .err()
         .expect("a deploy naming an undeclared var is refused");
     assert_eq!(refused.status.as_u16(), 400);
+    let refused = host
+        .host
+        .check("acct/fixture", redeploy(undeclared), false)
+        .await
+        .err()
+        .expect("a check refuses the var its deploy refuses");
+    assert_eq!(refused.status.as_u16(), 400);
+    assert_eq!(refused.explain.as_deref(), Some("E0011"));
     Ok(())
 }

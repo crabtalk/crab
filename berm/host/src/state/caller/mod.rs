@@ -10,7 +10,11 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use axum::http::StatusCode;
-use berm::{Caller, Callsite, bound::watchdog::Expired, database::Databases};
+use berm::{
+    Caller, Callsite,
+    bound::watchdog::Expired,
+    database::{Database, Databases},
+};
 use berm_api::{
     Database as Migrations, Sequence,
     host::User,
@@ -21,13 +25,15 @@ use parking_lot::Mutex;
 use std::{
     collections::HashMap,
     fs,
+    hash::Hash,
     path::PathBuf,
+    ptr,
     sync::{Arc, Weak},
 };
 use tempfile::NamedTempFile;
 use tokio::{
     sync::{Mutex as AsyncMutex, RwLock},
-    time,
+    task, time,
 };
 
 pub(crate) mod call;
@@ -40,6 +46,8 @@ tokio::task_local! {
 
 const CALLERS: &str = "callers";
 const RETAINED: &str = "retained";
+/// The fewest entries a [`Swept`] map sweeps at.
+const SWEPT: usize = 64;
 
 pub(crate) fn authenticated_account() -> Option<String> {
     ACCOUNT.try_with(Clone::clone).ok().flatten()
@@ -70,14 +78,55 @@ pub(crate) fn account(at: &Callsite) -> Option<String> {
 type Invocation = (u64, u32);
 type Allowance = dyn Fn(GrantRequest) -> BoxFuture<'static, Result<Option<Grant>>> + Send + Sync;
 
+/// Entries that lapse on their own, swept out each time the map doubles.
+struct Swept<K, V> {
+    map: HashMap<K, V>,
+    /// The size the next sweep runs at.
+    at: usize,
+}
+
+impl<K, V> Default for Swept<K, V> {
+    fn default() -> Self {
+        Self {
+            map: HashMap::new(),
+            at: SWEPT,
+        }
+    }
+}
+
+impl<K: Eq + Hash, V> Swept<K, V> {
+    /// The map, first swept of the entries `lapsed` names once it reached
+    /// the size the last sweep set.
+    fn swept(&mut self, lapsed: impl Fn(&V) -> bool) -> &mut HashMap<K, V> {
+        if self.map.len() >= self.at {
+            self.map.retain(|_, value| !lapsed(value));
+            self.at = (self.map.len() * 2).max(SWEPT);
+        }
+        &mut self.map
+    }
+}
+
+/// What one open instance of a caller database was last brought to here.
+#[derive(Default)]
+pub(super) struct Applied {
+    database: Weak<Database>,
+    pub(super) limit: Option<u64>,
+    pub(super) migrations: Option<Vec<Sequence>>,
+}
+
 pub(crate) struct Storage {
     databases: Arc<Databases>,
     logs: Arc<logs::Pending>,
     now: berm::Now,
     allowance: Box<Allowance>,
-    services: Mutex<HashMap<String, Weak<RwLock<()>>>>,
-    files: Mutex<HashMap<Key, Weak<AsyncMutex<()>>>>,
+    services: Mutex<Swept<String, Weak<RwLock<()>>>>,
+    files: Mutex<Swept<Key, Weak<AsyncMutex<()>>>>,
     calls: Mutex<HashMap<Invocation, Arc<AsyncMutex<Call>>>>,
+    /// By database name, read and set under the file's lock or the service's
+    /// write lock.
+    applied: Mutex<Swept<String, Applied>>,
+    /// Where each storage id's caller files are, once looked up or moved.
+    locations: Mutex<HashMap<String, &'static str>>,
     store: Store,
 }
 
@@ -100,14 +149,18 @@ impl Storage {
             services: Mutex::default(),
             files: Mutex::default(),
             calls: Mutex::default(),
+            applied: Mutex::default(),
+            locations: Mutex::default(),
             store,
         }
     }
 
     fn service(&self, id: &str) -> Arc<RwLock<()>> {
         let mut services = self.services.lock();
-        services.retain(|_, lock| lock.strong_count() > 0);
-        let entry = services.entry(id.to_owned()).or_default();
+        let entry = services
+            .swept(|lock| lock.strong_count() == 0)
+            .entry(id.to_owned())
+            .or_default();
         let lock = entry.upgrade().unwrap_or_default();
         *entry = Arc::downgrade(&lock);
         lock
@@ -115,11 +168,34 @@ impl Storage {
 
     fn file(&self, key: &Key) -> Arc<AsyncMutex<()>> {
         let mut files = self.files.lock();
-        files.retain(|_, lock| lock.strong_count() > 0);
-        let entry = files.entry(key.clone()).or_default();
+        let entry = files
+            .swept(|lock| lock.strong_count() == 0)
+            .entry(key.clone())
+            .or_default();
         let lock = entry.upgrade().unwrap_or_default();
         *entry = Arc::downgrade(&lock);
         lock
+    }
+
+    /// `read` of what `database`, open as `name`, was last brought to here.
+    pub(super) fn applied<T>(
+        &self,
+        name: &str,
+        database: &Arc<Database>,
+        read: impl FnOnce(&mut Applied) -> T,
+    ) -> T {
+        let mut applied = self.applied.lock();
+        let entry = applied
+            .swept(|applied| applied.database.strong_count() == 0)
+            .entry(name.to_owned())
+            .or_default();
+        if !ptr::eq(entry.database.as_ptr(), Arc::as_ptr(database)) {
+            *entry = Applied {
+                database: Arc::downgrade(database),
+                ..Applied::default()
+            };
+        }
+        read(entry)
     }
 
     pub(crate) async fn enter(
@@ -146,10 +222,15 @@ impl Storage {
         let service = time::timeout_at(deadline, self.service(id).read_owned())
             .await
             .map_err(|_| Expired)?;
-        anyhow::ensure!(
-            self.location(id) == CALLERS,
-            "service caller storage was retired"
-        );
+        let cached = self.locations.lock().get(id).copied();
+        let location = match cached {
+            Some(location) => location,
+            None => {
+                let (storage, id) = (self.clone(), id.to_owned());
+                task::spawn_blocking(move || storage.location(&id)).await?
+            }
+        };
+        anyhow::ensure!(location == CALLERS, "service caller storage was retired");
         let file = match &key {
             Some(key) => Some(
                 time::timeout_at(deadline, self.file(key).lock_owned())
@@ -169,10 +250,8 @@ impl Storage {
         );
         {
             let mut call = session.call.lock().await;
-            if call
-                .name
-                .as_ref()
-                .is_some_and(|name| self.databases.path(name).exists())
+            if let Some(path) = call.name.as_ref().map(|name| self.databases.path(name))
+                && task::spawn_blocking(move || path.exists()).await?
             {
                 call.open(self, at, false).await?;
             }
@@ -185,11 +264,17 @@ impl Storage {
     }
 
     fn location(&self, storage_id: &str) -> &'static str {
-        if self.directory(RETAINED, storage_id).exists() {
+        if let Some(location) = self.locations.lock().get(storage_id).copied() {
+            return location;
+        }
+        let location = if self.directory(RETAINED, storage_id).exists() {
             RETAINED
         } else {
             CALLERS
-        }
+        };
+        let mut locations = self.locations.lock();
+        let kept: &'static str = locations.entry(storage_id.to_owned()).or_insert(location);
+        kept
     }
 
     fn located(&self, key: &Key) -> String {
@@ -206,8 +291,7 @@ impl Storage {
             })
             .await?;
         let storage = self.clone();
-        tokio::task::spawn_blocking(move || {
-            let mut locations = HashMap::new();
+        task::spawn_blocking(move || {
             files
                 .iter()
                 .map(|(name, id)| {
@@ -217,9 +301,7 @@ impl Storage {
                         .split_once('/')
                         .filter(|_| root == CALLERS)
                         .context("invalid caller filename")?;
-                    let location = locations
-                        .entry(storage_id)
-                        .or_insert_with(|| storage.location(storage_id));
+                    let location = storage.location(storage_id);
                     Ok((format!("{location}/{relative}"), id.clone()))
                 })
                 .collect()
@@ -240,7 +322,7 @@ impl Storage {
         validate(id)?;
         let _service = self.service(id).write_owned().await;
         let (dir, id) = (self.directory(CALLERS, id), id.to_owned());
-        let names: Vec<String> = tokio::task::spawn_blocking(move || -> Result<Vec<String>> {
+        let names: Vec<String> = task::spawn_blocking(move || -> Result<Vec<String>> {
             let Ok(entries) = fs::read_dir(&dir) else {
                 return Ok(Vec::new());
             };
@@ -266,6 +348,7 @@ impl Storage {
                     true => database.migrate(sequences.clone()).await,
                 };
                 drop(database);
+                self.applied.lock().map.remove(name);
                 let _ = self.databases.close(name);
                 migrated
                     .context("a caller's storage cannot take this image's caller migrations")?;
@@ -282,13 +365,19 @@ impl Storage {
             .context("caller storage is in use")?;
         let from = self.directory(CALLERS, id);
         let to = self.directory(RETAINED, id);
-        self.databases.close_under(&format!("{CALLERS}/{id}"))?;
-        if from.exists() {
-            fs::create_dir_all(to.parent().expect("retained directory"))?;
-            fs::rename(from, to)?;
-        } else if !to.exists() {
-            fs::create_dir_all(to)?;
-        }
+        let (databases, under) = (self.databases.clone(), format!("{CALLERS}/{id}"));
+        task::spawn_blocking(move || -> Result<()> {
+            databases.close_under(&under)?;
+            if from.exists() {
+                fs::create_dir_all(to.parent().expect("retained directory"))?;
+                fs::rename(from, to)?;
+            } else if !to.exists() {
+                fs::create_dir_all(to)?;
+            }
+            Ok(())
+        })
+        .await??;
+        self.locations.lock().insert(id.to_owned(), RETAINED);
         Ok(())
     }
 
@@ -303,10 +392,18 @@ impl Storage {
         let Some((grant, _, _)) = self.file_state(&caller_name).await? else {
             return Err(missing());
         };
-        if grant.id != id || !self.databases.path(&name).exists() {
+        if grant.id != id {
             return Err(missing());
         }
-        let file = NamedTempFile::new().map_err(anyhow::Error::from)?;
+        let database = self.databases.path(&name);
+        let Some(file) =
+            task::spawn_blocking(move || database.exists().then(NamedTempFile::new).transpose())
+                .await
+                .map_err(anyhow::Error::from)?
+                .map_err(anyhow::Error::from)?
+        else {
+            return Err(missing());
+        };
         self.databases
             .get_with_limit(&name, Some(grant.bytes))?
             .export(file.path().to_owned())

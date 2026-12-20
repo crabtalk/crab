@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use object::{Object, ObjectSection};
-use wasm_encoder::{Module, RawSection};
+use wasm_encoder::{CustomSection, Module, RawSection};
 use wasmparser::{Parser, Payload};
 
 /// A wasm module's bytes.
@@ -11,14 +11,25 @@ pub struct Image<'a>(pub &'a [u8]);
 impl<'a> Image<'a> {
     /// The payload of its custom section `name`, `None` when it has none.
     pub fn section(&self, name: &str) -> Result<Option<&'a [u8]>> {
+        let [section] = self.sections([name])?;
+        Ok(section)
+    }
+
+    /// The payloads of its custom sections `names`, each `None` when it has
+    /// none, read in one parse.
+    pub fn sections<const N: usize>(&self, names: [&str; N]) -> Result<[Option<&'a [u8]>; N]> {
         let file = object::File::parse(self.0).context("service is not a readable image")?;
-        let Some(section) = file.section_by_name(name) else {
-            return Ok(None);
-        };
-        let data = section
-            .data()
-            .with_context(|| format!("service's {name} section is unreadable"))?;
-        Ok(Some(data))
+        let mut sections = [None; N];
+        for (section, name) in sections.iter_mut().zip(names) {
+            let Some(found) = file.section_by_name(name) else {
+                continue;
+            };
+            let data = found
+                .data()
+                .with_context(|| format!("service's {name} section is unreadable"))?;
+            *section = Some(data);
+        }
+        Ok(sections)
     }
 
     /// The host calls it imports, by name, sorted.
@@ -55,7 +66,11 @@ impl<'a> Image<'a> {
                 });
             }
         }
-        Image(&module.finish()).with_section(name, data)
+        module.section(&CustomSection {
+            name: name.into(),
+            data: data.into(),
+        });
+        Ok(module.finish())
     }
 
     /// Its bytes with `payload` appended as the custom section `name`.

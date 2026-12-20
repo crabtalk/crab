@@ -121,6 +121,7 @@ pub struct Selection {
 
 impl Selection {
     pub fn read(dir: &Path, named: &[String], building: bool) -> Result<Self> {
+        let mut here = None;
         if named.is_empty() && dir.join(FILE).is_file() {
             let service = Service::read(dir)?;
             if !building && service.project.image.is_some() {
@@ -132,6 +133,7 @@ impl Selection {
             if service.package.is_none() {
                 bail!("a source build needs Cargo.toml in {}", dir.display());
             }
+            here = dir.canonicalize().ok().map(|at| (at, service));
         }
         let workspace = Workspace::read(dir, named)?;
         let project = workspace
@@ -143,7 +145,15 @@ impl Selection {
         let services = workspace
             .services
             .iter()
-            .map(|dir| Service::read(dir))
+            .map(|dir| {
+                match here.take_if(|(at, _)| dir.canonicalize().is_ok_and(|dir| dir == *at)) {
+                    Some((_, service)) => Ok(Service {
+                        dir: dir.clone(),
+                        ..service
+                    }),
+                    None => Service::read(dir),
+                }
+            })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             project: Some(project),

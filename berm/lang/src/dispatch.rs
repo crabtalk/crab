@@ -6,12 +6,27 @@ use alloc::{format, vec, vec::Vec};
 /// Read this invocation's arguments, run `tool` on them and hand the host what
 /// it answered or why it failed.
 pub fn run(tool: impl FnOnce(&[u8]) -> Result<Vec<u8>, Error>) {
+    if let Some(arguments) = arguments() {
+        answer(tool(&arguments));
+    }
+}
+
+/// This invocation's arguments, or `None` once the host is told they were cut.
+#[inline(never)]
+fn arguments() -> Option<Vec<u8>> {
     let mut arguments = vec![0; host::args_len()];
     let length = host::read_args(&mut arguments);
     if length != arguments.len() {
-        return host::fail(b"the host handed arguments of a different length");
+        host::fail(b"the host handed arguments of a different length");
+        return None;
     }
-    match tool(&arguments) {
+    Some(arguments)
+}
+
+/// Hand the host what a tool answered or why it failed.
+#[inline(never)]
+fn answer(outcome: Result<Vec<u8>, Error>) {
+    match outcome {
         Ok(reply) => host::done(&reply),
         Err(error) => host::fail(error.message.as_bytes()),
     }

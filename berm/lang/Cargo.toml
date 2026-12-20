@@ -19,6 +19,7 @@ std = ["serde/std", "serde_json/std"]
 [dependencies]
 berm-abi.workspace = true
 berm-codegen.workspace = true
+itoa.workspace = true
 serde = { workspace = true, features = ["alloc"] }
 serde_json = { workspace = true, features = ["alloc"] }
 

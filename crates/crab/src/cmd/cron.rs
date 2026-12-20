@@ -9,8 +9,8 @@ use crabtalk_sdk::client::Client;
 /// When `name`'s tools run next: its cron tools, then the wakes its code
 /// armed, soonest first.
 pub fn ls(client: &Client, name: &str, json: bool) -> Result<()> {
-    let crons = runtime::wait(client.crons(name))?;
-    let wakes = runtime::wait(client.wakes(name))?;
+    let (crons, wakes) =
+        runtime::wait(async { tokio::try_join!(client.crons(name), client.wakes(name)) })?;
     if json {
         return terminal::json(&serde_json::json!({
             "crons": crons.crons,

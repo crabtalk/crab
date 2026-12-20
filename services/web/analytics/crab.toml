@@ -14,15 +14,10 @@ secrets = [
 ]
 
 [credentials.cloudflare]
-title = "Cloudflare API token"
+title = "Cloudflare"
 optional = true
-guide = """
-The service reads the visits Cloudflare served for your sites, including those the tracking snippet misses. Without this token, `cloudflare_traffic` is refused.
-
-At https://dash.cloudflare.com/profile/api-tokens, create a token with Zone Read and Analytics Read for the zones of your sites.
-"""
 hosts = ["api.cloudflare.com"]
-secrets = [{ name = "CLOUDFLARE_TOKEN", label = "API token" }]
+oauth = { provider = "cloudflare", scopes = ["zone:read", "analytics:read"] }
 
 [storage]
 size = "64MiB"

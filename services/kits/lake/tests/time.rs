@@ -69,6 +69,7 @@ fn parse_reads_either_spelling() {
     assert_eq!(time::parse("2026-10-11T06:55:00Z"), Some(MORNING));
     assert_eq!(time::parse("Fri, 09 Oct 2026 23:27:00 +0000"), Some(NIGHT));
     assert_eq!(time::parse("yesterday"), None);
+    assert_eq!(time::parse(" 2026-10-11T06:55:00Z"), Some(MORNING));
 }
 
 #[test]
@@ -95,6 +96,8 @@ fn a_clock_or_offset_out_of_range_is_none() {
     );
     assert_eq!(time::rfc3339("2026-10-11T06:55:00+24:00"), None);
     assert_eq!(time::rfc822("Fri, 09 Oct 2026 23:27:00 +0099"), None);
+    assert_eq!(time::rfc3339("2026-10-11T06:55:00+-1:00"), None);
+    assert_eq!(time::rfc3339("2026-10-11T06:55:00+01:+5"), None);
     assert_eq!(
         time::rfc822("Fri, 09 Oct 2026 23:27:00 +00999999999999999999"),
         None
