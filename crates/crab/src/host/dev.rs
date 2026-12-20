@@ -1,6 +1,6 @@
 //! The local host's own routes, at `/dev`: what is running, and stopping it.
 
-use crate::host::Node;
+use crate::host::{Node, workbench};
 use axum::{
     Json, Router,
     extract::State,
@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio::sync::watch::Sender;
 
 /// The running host, as `GET /dev` answers it.
@@ -23,27 +23,43 @@ pub struct Status {
 pub struct Dev {
     pub node: Arc<Node>,
     pub status: Status,
+    /// Optional `service -> local ui/ directory` overrides for live-disk reload
+    /// in the `/__ui` workbench.
+    pub ui_dirs: BTreeMap<String, PathBuf>,
     /// Set once the host is asked to stop, so the server can drain.
     stop: Sender<bool>,
 }
 
 impl Dev {
     pub fn new(node: Arc<Node>, status: Status) -> Arc<Self> {
+        Self::with_ui_dirs(node, status, BTreeMap::new())
+    }
+
+    pub fn with_ui_dirs(
+        node: Arc<Node>,
+        status: Status,
+        ui_dirs: BTreeMap<String, PathBuf>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             node,
             status,
+            ui_dirs,
             stop: Sender::new(false),
         })
     }
 
-    /// The host's routes, with the dev routes beside them.
+    /// The host's routes, with the dev and `/__ui` workbench routes beside them.
     pub fn router(self: Arc<Self>) -> Router {
-        self.node.clone().router().merge(
-            Router::new()
-                .route("/dev", get(status))
-                .route("/dev/stop", post(stop))
-                .with_state(self),
-        )
+        self.node
+            .clone()
+            .router()
+            .merge(workbench::router(self.clone()))
+            .merge(
+                Router::new()
+                    .route("/dev", get(status))
+                    .route("/dev/stop", post(stop))
+                    .with_state(self),
+            )
     }
 
     /// Resolves once the host is asked to stop.

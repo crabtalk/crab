@@ -51,6 +51,11 @@ pub const KITS_SECTION: &str = ".berm.kits";
 /// back to back, in the order the service record's `skills` lists them.
 pub const SKILLS_SECTION: &str = ".berm.skills";
 
+/// The section the build appends for the service's MCP App UIs: every HTML
+/// file's bytes back to back, in the order the service record's `ui` lists
+/// them.
+pub const UI_SECTION: &str = ".berm.ui";
+
 /// Set on a staged length when the bytes are an error message. A length never
 /// reaches this bit on its own.
 pub const ERROR: u64 = 1 << 63;

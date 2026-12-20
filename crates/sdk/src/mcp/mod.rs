@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub mod skill;
+pub mod ui;
 
 pub const STATUS: &str = "status";
 pub const SEARCH: &str = "search";

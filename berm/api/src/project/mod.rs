@@ -2,7 +2,7 @@
 
 use crate::{
     DEFAULT_BUFFER, Deps, Http, Kit, host, logo::Logo, project::credential::Declaration,
-    reference::Reference,
+    reference::Reference, ui,
 };
 use anyhow::{Context, Result, bail};
 use bytesize::ByteSize;
@@ -54,6 +54,10 @@ pub struct Project {
     pub vars: BTreeMap<String, String>,
     #[serde(default)]
     pub storage: Storage,
+    /// Optional metadata, tool links and CSP allowlists for bundled UI views,
+    /// keyed by view name (backed by `{name}.html`).
+    #[serde(default)]
+    pub ui: BTreeMap<String, ui::Meta>,
 }
 
 /// `[storage]` of `crab.toml`.
@@ -128,11 +132,19 @@ pub struct Image {
     /// absent.
     #[serde(default)]
     pub skills: Option<PathBuf>,
+    /// The directory of its MCP App UIs, relative to `crab.toml`; [`UI`] when
+    /// absent.
+    #[serde(default)]
+    pub ui: Option<PathBuf>,
 }
 
 /// The directory of a service's skills, beside its `crab.toml`, unless
 /// `[image] skills` names another.
 pub const SKILLS: &str = "skills";
+
+/// The directory of a service's MCP App UIs, beside its `crab.toml`, unless
+/// `[image] ui` names another.
+pub const UI: &str = "ui";
 
 impl Project {
     fn deployed() -> bool {
@@ -222,6 +234,21 @@ impl Project {
         for schedule in project.schedules.values() {
             crate::schedule::parse(schedule)?;
         }
+        for (ui_name, meta) in &project.ui {
+            ui::check_name(ui_name).with_context(|| format!("{}: ui.{ui_name}", path.display()))?;
+            meta.csp
+                .check()
+                .with_context(|| format!("{}: ui.{ui_name}", path.display()))?;
+            let mut seen = std::collections::BTreeSet::new();
+            for tool in &meta.tools {
+                if tool.is_empty() || !seen.insert(tool.as_str()) {
+                    bail!(
+                        "{}: ui.{ui_name} lists tool {tool:?} empty or twice",
+                        path.display()
+                    );
+                }
+            }
+        }
         deps.check_secret_declarations()?;
         Ok(project)
     }
@@ -240,6 +267,22 @@ impl Project {
             Some(path) => Some(dir.join(path)),
             None => Some(dir.join(SKILLS)).filter(|path| path.is_dir()),
         }
+    }
+
+    /// The directory of the MCP App UIs of the service whose `crab.toml` is in
+    /// `dir`: the one `[image] ui` names, else `ui/dist` when that is a
+    /// directory, else `ui` when that is a directory. `None` means it carries
+    /// none.
+    pub fn ui(&self, dir: &Path) -> Option<PathBuf> {
+        if let Some(path) = self.image.as_ref().and_then(|image| image.ui.as_ref()) {
+            return Some(dir.join(path));
+        }
+        let dist = dir.join(UI).join("dist");
+        if dist.is_dir() {
+            return Some(dist);
+        }
+        let plain = dir.join(UI);
+        plain.is_dir().then_some(plain)
     }
 
     /// Validate a service's `crab.toml`, in `dir`.
@@ -324,6 +367,7 @@ impl Project {
             ("schedules", !self.schedules.is_empty()),
             ("buffer", self.buffer.is_some()),
             ("vars", !self.vars.is_empty()),
+            ("ui", !self.ui.is_empty()),
             ("storage.size", self.storage.size.is_some()),
             ("storage.seed", self.storage.seed.is_some()),
             (

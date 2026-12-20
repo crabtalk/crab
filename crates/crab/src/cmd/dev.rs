@@ -62,6 +62,10 @@ pub struct Daemon {
     /// How many seconds a call may run before it is stopped.
     #[arg(long, default_value_t = berm::Config::default().deadline.as_secs())]
     pub max_call_seconds: u64,
+    /// Serve a service's UI HTML files live from disk in the `/__ui` workbench
+    /// (`SERVICE=DIR`, repeatable).
+    #[arg(long = "ui-dir", value_name = "SERVICE=DIR")]
+    pub ui_dirs: Vec<String>,
 }
 
 impl Daemon {
@@ -87,7 +91,24 @@ impl Daemon {
         if let Some(root) = &self.root {
             args.extend(["--root".into(), root.into()]);
         }
+        for ui_dir in &self.ui_dirs {
+            args.extend(["--ui-dir".into(), ui_dir.into()]);
+        }
         args
+    }
+
+    fn parsed_ui_dirs(&self) -> Result<std::collections::BTreeMap<String, PathBuf>> {
+        let mut dirs = std::collections::BTreeMap::new();
+        for entry in &self.ui_dirs {
+            let Some((service, dir)) = entry.split_once('=') else {
+                bail!("--ui-dir expects SERVICE=DIR, got {entry:?}");
+            };
+            if service.is_empty() || dir.is_empty() {
+                bail!("--ui-dir expects SERVICE=DIR, got {entry:?}");
+            }
+            dirs.insert(service.to_owned(), PathBuf::from(dir));
+        }
+        Ok(dirs)
     }
 }
 
@@ -119,15 +140,19 @@ pub fn run(daemon: &Daemon) -> Result<()> {
             .await
             .with_context(|| format!("failed to bind {addr}"))?;
         keep(&format!("http://{addr}"))?;
-        let dev = Dev::new(
+        let ui_dirs = daemon.parsed_ui_dirs()?;
+        let dev = Dev::with_ui_dirs(
             node,
             Status {
                 pid: process::id(),
                 root,
                 since: clock::now(),
             },
+            ui_dirs,
         );
-        tracing::info!("listening on http://{addr}, mcp at http://{addr}/mcp");
+        tracing::info!(
+            "listening on http://{addr}, mcp at http://{addr}/mcp, ui workbench at http://{addr}/__ui"
+        );
         axum::serve(listener, dev.clone().router())
             .with_graceful_shutdown(async move {
                 tokio::select! {

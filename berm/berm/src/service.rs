@@ -40,6 +40,8 @@ pub struct Service {
     image: Arc<Source>,
     /// Where its image's [`abi::SKILLS_SECTION`] data starts.
     skills: usize,
+    /// Where its image's [`abi::UI_SECTION`] data starts.
+    ui: usize,
     reserve: Arc<Pool>,
     /// Image length plus compiled image range recorded at deployment.
     pub bytes: u64,
@@ -106,14 +108,20 @@ impl Service {
         let table = syscall::table(syscalls)?;
         let restoring = !matches!(load, Load::Deploy);
         let mut exported = Vec::new();
-        // Where the last skills section's data starts, and the first's length.
+        // Where the last skills/ui sections' data start, and the first's length.
         let (mut skills, mut skilled) = (0, None);
+        let (mut ui, mut ui_bytes) = (0, None);
         for payload in Parser::new(0).parse_all(image) {
             let exports = match payload? {
                 Payload::ExportSection(exports) => exports,
                 Payload::CustomSection(section) if section.name() == abi::SKILLS_SECTION => {
                     skills = section.data_offset();
                     skilled.get_or_insert(section.data().len());
+                    continue;
+                }
+                Payload::CustomSection(section) if section.name() == abi::UI_SECTION => {
+                    ui = section.data_offset();
+                    ui_bytes.get_or_insert(section.data().len());
                     continue;
                 }
                 _ => continue,
@@ -128,11 +136,11 @@ impl Service {
                 }
             }
         }
-        let skilled = skilled.unwrap_or_default();
+        let assets = skilled.unwrap_or_default() + ui_bytes.unwrap_or_default();
         let (compiled, bytes) = match load {
             Load::Restore(bytes) => (None, bytes),
             load => {
-                let (compiled, bytes) = Image::compile(engine, image, table.clone(), skilled)
+                let (compiled, bytes) = Image::compile(engine, image, table.clone(), assets)
                     .context("failed to compile service")?;
                 (matches!(load, Load::Deploy).then_some(compiled), bytes)
             }
@@ -220,7 +228,7 @@ impl Service {
         let source = Source::new(
             engine,
             image,
-            skilled,
+            assets,
             table,
             pool.clone(),
             running.clone(),
@@ -235,6 +243,7 @@ impl Service {
             text_skills: Default::default(),
             image: source,
             skills,
+            ui,
             reserve: engine.reserve.clone(),
             bytes,
             deps: Arc::new(manifest.deps.clone()),
@@ -263,6 +272,16 @@ impl Service {
             return Ok(None);
         };
         let at = (self.skills + range.start) as u64;
+        self.image.read(at, range.len()).map(Some)
+    }
+
+    /// The bytes of its bundled UI view `name`, read from its staged image;
+    /// `None` when it carries no such view.
+    pub fn ui_file(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        let Some(range) = berm_api::ui::range(&self.manifest.ui, name) else {
+            return Ok(None);
+        };
+        let at = (self.ui + range.start) as u64;
         self.image.read(at, range.len()).map(Some)
     }
 
@@ -344,6 +363,7 @@ impl Service {
             readme,
             logo,
             skills,
+            ui,
             tools,
         } = &self.manifest;
         let mut idl = berm_api::Service {
@@ -355,6 +375,7 @@ impl Service {
             readme: readme.clone(),
             logo: logo.clone(),
             skills: skills.clone(),
+            ui: ui.clone(),
             digest: self.digest.clone(),
             tools: tools
                 .iter()

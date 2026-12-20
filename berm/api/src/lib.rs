@@ -39,6 +39,7 @@ pub mod skill;
 mod sql;
 pub mod storage;
 pub mod text;
+pub mod ui;
 pub mod webhook;
 
 /// The default argument and result buffer size in bytes.
@@ -82,6 +83,10 @@ pub struct Service {
     /// serve.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skills: Vec<skill::Skill>,
+    /// The static HTML MCP App UIs it carries; each file's bytes are its
+    /// host's to serve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ui: Vec<ui::Entry>,
     /// sha256 of the image.
     pub digest: String,
     /// Its public tools.

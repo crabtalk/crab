@@ -15,11 +15,12 @@ use crate::{
     toolchain::Toolchain,
 };
 use anyhow::{Context, Result, bail};
-use berm_abi::{KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION};
+use berm_abi::{KITS_SECTION, SERVICE_SECTION, SKILLS_SECTION, UI_SECTION};
 use berm_api::{
     Database, Image, Kit, Manifest, Migration, ServiceRecord,
     project::{self, Project},
     skill::Skills,
+    ui,
 };
 use std::{
     fs,
@@ -98,6 +99,15 @@ impl Builder {
             .map(|dir| Skills::read(&dir))
             .transpose()?
             .unwrap_or_default();
+        let ui = match project.ui(service.manifest_path.dir()) {
+            Some(dir) => ui::Bundle::read(&dir, &project.ui)?,
+            None => {
+                if !project.ui.is_empty() {
+                    bail!("[ui] is declared in crab.toml, but no ui directory exists");
+                }
+                ui::Bundle::default()
+            }
+        };
         let mut record = ServiceRecord {
             public: project.image.as_ref().is_some_and(|image| image.public),
             remix: project.image.as_ref().is_some_and(|image| image.remix),
@@ -117,6 +127,7 @@ impl Builder {
             },
             logo: project.image.as_ref().and_then(|image| image.logo.clone()),
             skills: skills.index,
+            ui: ui.index,
             buffer: project.buffer(),
             deps: project.deps(),
             database: project
@@ -172,6 +183,10 @@ impl Builder {
             true => bytes,
             false => Image(&bytes).with_section(SKILLS_SECTION, &skills.content)?,
         };
+        let bytes = match ui.content.is_empty() {
+            true => bytes,
+            false => Image(&bytes).with_section(UI_SECTION, &ui.content)?,
+        };
         let kits = serde_json::to_vec(&kits)?;
         let declared_record = serde_json::to_vec(&record)?;
         let bare = Image(&bytes).with_section(SERVICE_SECTION, &declared_record)?;
@@ -196,6 +211,25 @@ impl Builder {
         for tool in declared.tools.iter().filter(|tool| tool.cron) {
             if !record.crons.contains_key(&tool.name) {
                 bail!("cron tool {} needs a schedule in [schedules]", tool.name);
+            }
+        }
+        for entry in &mut record.ui {
+            if entry.tools.is_empty() {
+                if declared.tools.iter().any(|tool| {
+                    tool.name == entry.name
+                        && tool.public
+                        && !tool.socket
+                        && !tool.cron
+                        && tool.webhook.is_none()
+                }) {
+                    entry.tools.push(entry.name.clone());
+                } else {
+                    bail!(
+                        "ui/{}.html is not linked to any tool; name it after a public tool or set `[ui.{}] tools = [...]`",
+                        entry.name,
+                        entry.name
+                    );
+                }
             }
         }
         let finished = serde_json::to_vec(&record)?;

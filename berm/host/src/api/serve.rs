@@ -54,6 +54,7 @@ pub fn router<E: Env>(host: Host<E>) -> Router {
         .route("/", get(listing::<E>))
         .route("/idl", get(idl::<E>))
         .route("/skills/{skill}/{*path}", get(skill_file::<E>))
+        .route("/ui/{view}", get(ui_file::<E>))
         .route(host::EXPORT, get(export::<E>))
         .route("/runtime", get(runtime::<E>))
         .route("/terms", get(terms::<E>))
@@ -109,6 +110,21 @@ async fn skill_file<E: Env>(
 struct SkillFile {
     skill: String,
     path: String,
+}
+
+/// One HTML view of the service's MCP App UIs, as its image holds it.
+async fn ui_file<E: Env>(
+    State(host): State<Host<E>>,
+    Extension(Named(service)): Extension<Named>,
+    Path(UiView { view }): Path<UiView>,
+) -> Result<Vec<u8>, Denied> {
+    host.ui_file(&service, &view)
+}
+
+/// The UI view a path names, among the daemon's own path parameters.
+#[derive(Deserialize)]
+struct UiView {
+    view: String,
 }
 
 /// How the service runs, for its owners.

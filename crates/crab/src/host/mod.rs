@@ -21,6 +21,7 @@ mod mcp;
 mod secret_resources;
 pub mod secrets;
 mod service;
+mod workbench;
 
 /// Write the host's log lines to stderr, `info` and up of `crab` and `berm` unless
 /// `RUST_LOG` says otherwise.

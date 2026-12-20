@@ -78,6 +78,7 @@ pub fn directory(dir: &Path, packages: &[String], json: bool) -> Result<()> {
                 readme: manifest.readme.clone(),
                 logo: manifest.logo.clone(),
                 skills: manifest.skills.clone(),
+                ui: manifest.ui.clone(),
                 digest: digest::prefixed(&digest::hex(&bytes)),
                 tools: manifest.tools.clone(),
                 vars: manifest.deps.vars.clone(),
@@ -127,6 +128,17 @@ pub fn show(
     }
     for skill in &service.skills {
         println!("  skill {}: {}", skill.name, skill.description());
+    }
+    for view in &service.ui {
+        let linked = view.tools.join(", ");
+        match &view.title {
+            Some(title) if !linked.is_empty() => {
+                println!("  ui      {}: {title} (tools: {linked})", view.name)
+            }
+            Some(title) => println!("  ui      {}: {title}", view.name),
+            None if !linked.is_empty() => println!("  ui      {} (tools: {linked})", view.name),
+            None => println!("  ui      {}", view.name),
+        }
     }
     match vars {
         Some(vars) => {

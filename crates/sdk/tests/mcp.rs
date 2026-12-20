@@ -64,3 +64,38 @@ fn crab_uris_name_a_readme_or_a_skill_file_by_the_hosts_address_shape() {
         assert_eq!(Resource::parse(uri, segments), expected, "{uri}");
     }
 }
+
+#[test]
+fn ui_uris_embed_short_digest_and_round_trip() {
+    use berm_api::ui::Csp;
+    use crabtalk_sdk::mcp::ui;
+
+    let uri = ui::uri(
+        "feedback",
+        "sha256:0123456789abcdef0123456789abcdef",
+        "inbox",
+    );
+    assert_eq!(uri, "ui://feedback/0123456789ab/inbox");
+    assert_eq!(
+        ui::parse(&uri),
+        Some(("feedback", "0123456789ab", "inbox"))
+    );
+    assert_eq!(ui::parse("ui://feedback/not-hex/inbox"), None);
+    assert_eq!(ui::parse("ui://feedback/0123456789ab/inbox.html"), None);
+    assert_eq!(ui::parse("ui://feedback/0123456789ab/views/inbox"), None);
+
+    let tool_meta = ui::tool_meta(&uri);
+    assert_eq!(
+        serde_json::Value::Object(tool_meta),
+        json!({ "ui": { "resourceUri": uri } })
+    );
+    let csp = Csp {
+        connect_domains: vec!["https://api.example.com".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::Value::Object(ui::resource_meta(&csp).unwrap()),
+        json!({ "ui": { "csp": { "connectDomains": ["https://api.example.com"] } } })
+    );
+    assert!(ui::resource_meta(&Csp::default()).is_none());
+}
