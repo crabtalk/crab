@@ -51,11 +51,21 @@ name = "alice/example"
 public = true
 remix = true
 logo = "https://example.com/logo.svg"
+
+[listing]
+tagline = "Search your notes"
+category = "Productivity"
+privacy = "https://example.com/privacy"
+terms = "https://example.com/terms"
+support = "https://example.com/support"
+declines = ["delete every note", "what's the weather"]
 ```
 
 `logo` is optional and must be an absolute HTTPS URL. Builds and deployments reject invalid values without fetching the image. The URL belongs to the service image and is retained by deployments; linked libraries do not contribute a logo.
 
 A service carries the [Agent Skills](https://agentskills.io/specification) in `skills/` beside its `crab.toml`, or in the directory `[image] skills` names. Each subdirectory is one skill: a `SKILL.md` whose YAML frontmatter has `name`, equal to the directory's name, and `description`, plus any other files. Entries whose names start with `.` are left out. The build embeds every file in the image and refuses a skill of more than 512 files or 16 MiB. Linked libraries do not contribute skills. `crab inspect` lists a service's skills; the local node's MCP names each in `inspect` and serves its files at `crab://NAME/skills/SKILL/PATH`.
+
+With `[listing]`, `crab build` also writes the service's plugin bundle to `target/berm/bundle/NAME/` and names what each marketplace still needs. The bundle holds Agent Plugins' `plugin.json` and `mcp.json`, with ChatGPT's listing and review cases under `extensions["com.openai"]`; Claude Code's `.claude-plugin/plugin.json` and `.mcp.json`, which Grok Build also reads; Antigravity's `.antigravity-plugin/plugin.json` and `mcp_config.json`; the logo fetched from `[image] logo` into `assets/`; the README; and `skills/`. Each points at the service's MCP server, `https://OWNER.crabtalk.app/NAME`. The description and homepage come from `Cargo.toml`. Public tools' `prompt`s become suggested prompts and positive review cases, and `declines` become negative review cases. `tagline` holds at most 30 characters, each URL is HTTPS, and `[listing]` needs `[image] name`.
 
 Tools declare access, price, catalog and `budget(...)` on `#[tool]`. A tool without `access` is internal; `"public"` takes every signed-in caller, services included, and `"anonymous"` also takes calls with no sign-in. Who else a tool admits is its own check on `berm_lang::caller()`. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
 

@@ -14,6 +14,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+use url::Url;
 
 pub mod credential;
 
@@ -57,6 +58,34 @@ pub struct Project {
     pub storage: Storage,
     #[serde(default)]
     pub ui: Ui,
+    /// What plugin marketplaces list; `crab build` writes the service's plugin
+    /// bundle only when it is present.
+    #[serde(default)]
+    pub listing: Option<Listing>,
+}
+
+/// `[listing]` of `crab.toml`: what a plugin marketplace lists beside the
+/// package's name, description and homepage and the image's logo and skills.
+/// Each URL is HTTPS.
+#[derive(Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Listing {
+    /// A one-line description, at most [`Listing::TAGLINE`] characters.
+    pub tagline: Option<String>,
+    /// The marketplace category, such as `"Productivity"`.
+    pub category: Option<String>,
+    pub privacy: Option<Url>,
+    pub terms: Option<Url>,
+    pub support: Option<Url>,
+    /// Requests the service should decline: a marketplace's negative review
+    /// cases.
+    pub declines: Vec<String>,
+}
+
+impl Listing {
+    /// The most characters [`Listing::tagline`] holds, ChatGPT's short
+    /// description limit.
+    pub const TAGLINE: usize = 30;
 }
 
 /// `[ui]` of `crab.toml`: the web project its MCP App pages are built in.
@@ -218,6 +247,31 @@ impl Project {
             && !image.public
         {
             bail!("{}: image.remix needs image.public", path.display());
+        }
+        if let Some(listing) = &project.listing {
+            if project.image.is_none() {
+                bail!("{}: [listing] needs [image] name", path.display());
+            }
+            for (key, url) in [
+                ("privacy", &listing.privacy),
+                ("terms", &listing.terms),
+                ("support", &listing.support),
+            ] {
+                if url.as_ref().is_some_and(|url| url.scheme() != "https") {
+                    bail!("{}: listing.{key} must be an HTTPS URL", path.display());
+                }
+            }
+            if listing
+                .tagline
+                .as_ref()
+                .is_some_and(|tagline| tagline.chars().count() > Listing::TAGLINE)
+            {
+                bail!(
+                    "{}: listing.tagline is past {} characters",
+                    path.display(),
+                    Listing::TAGLINE
+                );
+            }
         }
         let deps = project.deps();
         let secrets = &deps.secrets;

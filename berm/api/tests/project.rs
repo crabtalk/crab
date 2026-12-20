@@ -109,6 +109,35 @@ fn image_publication_and_logos_use_one_table() {
             .contains("image")
     );
 }
+#[test]
+fn a_listing_needs_an_image_https_urls_and_a_short_tagline() {
+    const IMAGE: &str = "[image]\nname = \"fixtures/app\"\n";
+    let listing = read(&format!(
+        "{IMAGE}[listing]\ntagline = \"Notes your agent keeps\"\nprivacy = \"https://example.com/privacy\"\ndeclines = [\"delete every note\"]"
+    ))
+    .unwrap()
+    .listing
+    .unwrap();
+    assert_eq!(
+        listing.privacy.unwrap().as_str(),
+        "https://example.com/privacy"
+    );
+    assert_eq!(listing.declines, ["delete every note"]);
+    assert!(read(IMAGE).unwrap().listing.is_none());
+    assert!(read("[listing]\ncategory = \"Productivity\"").is_err());
+    for key in ["privacy", "terms", "support"] {
+        assert!(read(&format!("{IMAGE}[listing]\n{key} = \"http://example.com\"")).is_err());
+    }
+    assert!(
+        read(&format!(
+            "{IMAGE}[listing]\ntagline = \"{}\"",
+            "x".repeat(31)
+        ))
+        .is_err()
+    );
+    assert!(read(&format!("{IMAGE}[listing]\nlogo = \"logo.png\"")).is_err());
+}
+
 fn private_image() -> Project {
     read("[image]\nname = \"fixtures/app\"").unwrap()
 }

@@ -78,7 +78,8 @@ enum Command {
         #[command(subcommand)]
         action: Option<cmd::storage::Action>,
     },
-    /// Build the service in a directory and print the path of its image.
+    /// Build the service in a directory and print the path of its image;
+    /// with `[listing]` in its crab.toml, also write its plugin bundle.
     Build {
         #[arg(default_value = ".")]
         dir: PathBuf,

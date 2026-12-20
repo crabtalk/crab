@@ -34,6 +34,10 @@ Sign in with `crab auth login --device`. The command prints a link and code, the
 - When redeploying a remix on Cloud, the host keeps a compatible existing storage reservation. A source redeploy sends the reservation from its build. See `crab-build` for storage sizing and tool budgets.
 - `crab stop <service>` and `crab start <service>` stop and serve a service, keeping its data; `crab rm <service>` deletes it and its data permanently; a new service under the same name starts empty, and callers keep their own caller storage. It asks first, and refuses without a terminal unless given `--yes`: pass `--yes` only when the person asked to delete it. A Cloud CLI session opens an owner approval request. An API key with `services:write` deletes it directly. Stop only when the person asks.
 
+## Marketplaces
+
+To list a service in ChatGPT, Claude, Grok or Antigravity, add `[listing]` to its `crab.toml` (`tagline`, `category`, `privacy`, `terms`, `support`, `declines`) and run `crab build`. It writes `target/berm/bundle/NAME/` and prints, for each marketplace, `ready` or what it still needs. Fill those in rather than editing the bundle, which each build replaces. The person uploads the bundle; screenshots, a demo video and reviewer credentials are entered in each marketplace's own form.
+
 ## Secrets
 
 Keep secret values out of chat and tool output. Read provisioning status by name.

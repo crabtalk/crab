@@ -31,7 +31,7 @@ serde_norway = { workspace = true, optional = true }
 serde_urlencoded.workspace = true
 sha2.workspace = true
 toml = { workspace = true, optional = true }
-url.workspace = true
+url = { workspace = true, features = ["serde"] }
 utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]

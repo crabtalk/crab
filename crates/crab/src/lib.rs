@@ -1,5 +1,6 @@
 //! `crab` — the local node, and the command-line client for it and Cloud.
 
+pub mod bundle;
 pub mod caller;
 pub mod cmd;
 pub mod context;
