@@ -263,7 +263,7 @@ pub fn check() -> Result<()> {
 /// Watch a page
 ///
 /// Check a public page every six hours from now on, and report the sections
-/// that change through `changes`. A fragment, such as `/docs/guides/plans#limits`, watches
+/// that change through `changes`. A fragment, such as `/docs/platform/plans#limits`, watches
 /// only the section under that heading. A caller watches up to 20 pages; a page
 /// is read within minutes of the first caller watching it, and checked until 30
 /// days after the caller last calls `watch` or `changes`.

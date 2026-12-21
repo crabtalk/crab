@@ -1,6 +1,6 @@
 # crab
 
-The [local node](https://crabtalk.ai/docs/guides/local), and the command-line client for it and CrabTalk Cloud.
+The [local node](https://crabtalk.ai/docs/platform/local), and the command-line client for it and CrabTalk Cloud.
 
 ```sh
 crab node start -d
@@ -179,7 +179,7 @@ steps:
 
 Service code calls a running deployment with `berm_lang::call("owner/service", tool, args)` without a `calls` declaration. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect owner/service --idl` writes `idls/service.json`, retaining its owner for generated calls.
 
-Before deployment, measure the built WebAssembly tool on the local node with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 300,000,000 µs CPU (5 min), 1,000,000 rows read, 1,000,000 written and 128 MiB memory; a tool that declares no CPU budget gets 100 ms. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
+Before deployment, measure the built WebAssembly tool on the local node with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 300,000,000 µs CPU (5 min), 1,000,000 rows read, 1,000,000 written and 128 MiB memory; a tool that declares no CPU budget gets 100 ms. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/platform/budgets#size-a-budget-before-deployment).
 
 `status({})` reads the current credential and access on Cloud without `keys:read`; on the local MCP endpoint it reports the unverified caller, or no caller.
 
@@ -197,7 +197,7 @@ crab budget bench services/web/aeo audit --cases cases.jsonl --runs 10
 
 `bench DIRECTORY TOOL` builds and runs JSON Lines workloads on a temporary local node. Cases supply argument objects and HTTP responses, including headers, body files and optional response delays. Each case starts with a fresh migrated database; repetitions share its state. `--live-http` sends real requests instead of fixtures. The command uploads nothing.
 
-The report measures the tool's own CPU, rows and peak memory and suggests a budget with 1.5× headroom. Checks use runtime default ceilings. Incomplete runs and unexpected failures prevent a suggestion; an over-ceiling suggestion is reported without clipping. Exit `2` means the workload or budget did not pass. The whole-chain cost estimate uses rates from the signed-in Cloud context. With `--offline`, without a Cloud login, or when the rates request fails, the report gives measurements only. `--json` gives structured measurements with null costs when rates are unavailable. [Case format and limits](https://crabtalk.ai/docs/guides/bench).
+The report measures the tool's own CPU, rows and peak memory and suggests a budget with 1.5× headroom. Checks use runtime default ceilings. Incomplete runs and unexpected failures prevent a suggestion; an over-ceiling suggestion is reported without clipping. Exit `2` means the workload or budget did not pass. The whole-chain cost estimate uses rates from the signed-in Cloud context. With `--offline`, without a Cloud login, or when the rates request fails, the report gives measurements only. `--json` gives structured measurements with null costs when rates are unavailable. [Case format and limits](https://crabtalk.ai/docs/platform/bench).
 
 ## Publication and images
 

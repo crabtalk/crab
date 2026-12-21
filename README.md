@@ -65,7 +65,7 @@ crab deploy
 ## Learn more
 
 - [Documentation](https://crabtalk.ai/docs): guides for writing, running and deploying services.
-- [Self-hosting](https://crabtalk.ai/docs/guides/self-hosting): run services with crab on your own machines.
+- [Self-hosting](https://crabtalk.ai/docs/platform/self-hosting): run services with crab on your own machines.
 - [llms.txt](https://crabtalk.ai/llms.txt): CrabTalk for agents, with every docs page in Markdown.
 
 ## Development

@@ -10,7 +10,7 @@ Create a project with `project_create`, save Markdown with `article_write`, then
 crab call {{service}} read '{"project":"runbooks","entry":"1#setup"}'
 ```
 
-This reads the section of article 1 whose heading has the anchor `setup`, with its line numbers and the comments on it. Agents call the same tools through [MCP](https://crabtalk.ai/docs/guides/mcp).
+This reads the section of article 1 whose heading has the anchor `setup`, with its line numbers and the comments on it. Agents call the same tools through [MCP](https://crabtalk.ai/docs/platform/mcp).
 
 ## References
 

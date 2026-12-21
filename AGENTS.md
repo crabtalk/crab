@@ -9,7 +9,7 @@
 # Catalog classification
 
 - When adding or changing a deployable service, check that every tool with `access` has an appropriate `catalog` job. Internal cron and webhook handlers remain unclassified.
-- Verify platform prefixes and category assignments in `crates/sdk/catalog.toml`. Update the category and example-service tables in `../crabtalk/www/site/content/docs/guides/catalog.mdx` alongside registry or job changes.
+- Verify platform prefixes and category assignments in `crates/sdk/catalog.toml`. Update the category and example-service tables in `../crabtalk/www/site/content/docs/platform/catalog.mdx` alongside registry or job changes.
 - Run `cargo nextest run -p crabtalk-sdk --test catalog` after changing catalog metadata.
 
 # Service OpenAPI sources
