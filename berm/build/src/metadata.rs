@@ -65,7 +65,13 @@ impl Metadata {
             .with_context(|| format!("no Cargo.toml in {}", dir.display()))?;
         self.packages
             .iter()
-            .find(|package| *package.manifest_path == *manifest)
+            // Cargo reports `D:\a` where Windows canonicalizes to `\\?\D:\a`.
+            .find(|package| {
+                package
+                    .manifest_path
+                    .canonicalize()
+                    .is_ok_and(|path| path == manifest)
+            })
             .with_context(|| format!("{} is not a package", manifest.display()))
     }
 }

@@ -18,6 +18,9 @@
       "analytics connects a Cloudflare account in place of a pasted token",
       "docs skips Markdown copies of pages its sitemap also lists, and deletes a page dropped from the sitemap when the crawl finishes",
       "crab explain ends with CrabTalk's Discord invite"
+    ],
+    "fixed": [
+      "crab build and crab deploy build a service on Windows, where they refused every one as not a package"
     ]
   },
   {
