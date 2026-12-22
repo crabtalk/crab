@@ -36,7 +36,7 @@ Sign in with `crab auth login --device`. The command prints a link and code, the
 
 ## Marketplaces
 
-To list a service in ChatGPT, Claude, Grok or Antigravity, add `[listing]` to its `crab.toml` (`tagline`, `category`, `privacy`, `terms`, `support`, `declines`) and run `crab build`. It writes `target/berm/bundle/NAME/` and prints, for each marketplace, `ready` or what it still needs. Fill those in rather than editing the bundle, which each build replaces. The person uploads the bundle; screenshots, a demo video and reviewer credentials are entered in each marketplace's own form.
+To list a service in ChatGPT, Claude, Grok or Antigravity, add `[listing]` to its `crab.toml` (`tagline`, `category`, `privacy`, `terms`, `support`, `declines`) and run `crab build`. It writes `target/berm/bundle/NAME/` and prints, for each marketplace, `ready` or what it still needs. The license comes from `Cargo.toml`, and Claude needs one, with a README of at least 40 words. Fill gaps in rather than editing the bundle, which each build replaces. The person uploads the bundle; screenshots, a demo video and reviewer credentials are entered in each marketplace's own form.
 
 ## Secrets
 

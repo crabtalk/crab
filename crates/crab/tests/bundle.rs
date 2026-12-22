@@ -1,5 +1,5 @@
 use berm_api::{Manifest, project::Listing, reference::Reference, skill::Skills};
-use crab_agent::bundle::Bundle;
+use crab_agent::bundle::{Bundle, License};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -9,6 +9,7 @@ fn manifest(tools: Value) -> Manifest {
         "version": "0.1.0",
         "description": "Notes your agent keeps",
         "homepage": "https://example.com",
+        "readme": "word ".repeat(40),
         "tools": tools,
     }))
     .unwrap()
@@ -51,6 +52,7 @@ fn every_format_points_at_the_service_mcp_server_and_carries_the_listing() {
         reference: &reference,
         manifest: &manifest,
         listing: &listing,
+        license: Some(License::Spdx("MIT".into())),
         skills: Skills::default(),
         logo: Some((b"<svg/>".to_vec(), "svg")),
     };
@@ -99,6 +101,7 @@ fn every_format_points_at_the_service_mcp_server_and_carries_the_listing() {
         read(&out, ".claude-plugin/plugin.json")["icon"],
         "./assets/logo.svg"
     );
+    assert_eq!(read(&out, ".claude-plugin/plugin.json")["license"], "MIT");
     assert_eq!(
         read(&out, ".antigravity-plugin/plugin.json")["logo"],
         "assets/logo.svg"
@@ -128,6 +131,7 @@ fn auth_follows_which_tools_take_anonymous_calls_and_gaps_are_named() {
             reference: &reference,
             manifest: &manifest,
             listing: &listing,
+            license: None,
             skills: Skills::default(),
             logo: None,
         };
@@ -147,4 +151,36 @@ fn auth_follows_which_tools_take_anonymous_calls_and_gaps_are_named() {
         assert!(chatgpt.iter().any(|gap| gap.contains("logo")));
         assert!(chatgpt.iter().any(|gap| gap.contains("listing.privacy")));
     }
+}
+
+#[test]
+fn claude_needs_a_license_and_a_readme_its_directory_takes() {
+    let reference: Reference = "acme/notes".parse().unwrap();
+    let listing = Listing::default();
+    let gaps = |license, readme: &str| {
+        let mut manifest = manifest(json!([]));
+        manifest.readme = readme.into();
+        let bundle = Bundle {
+            reference: &reference,
+            manifest: &manifest,
+            listing: &listing,
+            license,
+            skills: Skills::default(),
+            logo: None,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        bundle.write(dir.path()).unwrap();
+        let missing = bundle.missing();
+        let claude = &missing
+            .iter()
+            .find(|(name, _)| *name == "Claude")
+            .unwrap()
+            .1;
+        (claude.len(), fs::read(dir.path().join("LICENSE")).ok())
+    };
+    let enough = "word ".repeat(40);
+    let (complete, file) = gaps(Some(License::File(b"MIT".to_vec())), &enough);
+    assert_eq!(file.as_deref(), Some(b"MIT".as_slice()));
+    assert_eq!(gaps(None, &enough).0, complete + 1);
+    assert_eq!(gaps(None, "# Notes").0, complete + 2);
 }

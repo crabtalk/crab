@@ -35,10 +35,22 @@ const PROMPTS: usize = 3;
 /// ChatGPT's longest display name.
 const DISPLAY_NAME: usize = 30;
 
+/// The fewest words Claude's plugin directory takes in a README.
+const README: usize = 40;
+
+/// The terms a package's `Cargo.toml` puts it under.
+pub enum License {
+    /// `license`, an SPDX expression.
+    Spdx(String),
+    /// What `license-file` holds.
+    File(Vec<u8>),
+}
+
 pub struct Bundle<'a> {
     pub reference: &'a Reference,
     pub manifest: &'a Manifest,
     pub listing: &'a Listing,
+    pub license: Option<License>,
     pub skills: Skills,
     /// The logo's bytes and file extension.
     pub logo: Option<(Vec<u8>, &'static str)>,
@@ -51,6 +63,7 @@ impl<'a> Bundle<'a> {
         reference: &'a Reference,
         manifest: &'a Manifest,
         listing: &'a Listing,
+        license: Option<License>,
         bytes: &[u8],
     ) -> Result<Self> {
         let logo = manifest.logo.as_ref().and_then(|url| {
@@ -62,6 +75,7 @@ impl<'a> Bundle<'a> {
             reference,
             manifest,
             listing,
+            license,
             skills: Skills::from_image(manifest, bytes)?,
             logo,
         })
@@ -95,6 +109,10 @@ impl<'a> Bundle<'a> {
         let terms = self.listing.terms.as_ref().map(|url| url.as_str());
         let support = self.listing.support.as_ref().map(|url| url.as_str());
         let prompts = self.prompts();
+        let license = match &self.license {
+            Some(License::Spdx(expression)) => Some(expression),
+            _ => None,
+        };
 
         let positive: Vec<Value> = self
             .tools()
@@ -179,6 +197,7 @@ impl<'a> Bundle<'a> {
                     "repository": repository,
                     "author": author,
                     "icon": local,
+                    "license": license,
                     "documentationUrl": homepage,
                     "supportUrl": support,
                     "privacyPolicyUrl": privacy,
@@ -222,6 +241,9 @@ impl<'a> Bundle<'a> {
             let path = dir.join(path);
             fs::create_dir_all(path.parent().context("logo path has a parent")?)?;
             fs::write(path, bytes)?;
+        }
+        if let Some(License::File(text)) = &self.license {
+            fs::write(dir.join("LICENSE"), text)?;
         }
         if !self.manifest.readme.is_empty() {
             fs::write(dir.join("README.md"), &self.manifest.readme)?;
@@ -298,9 +320,19 @@ impl<'a> Bundle<'a> {
                 )
             }),
         ];
+        let words = self
+            .manifest
+            .readme
+            .split_whitespace()
+            .filter(|word| word.contains(char::is_alphanumeric))
+            .count();
         let claude = [
             logo.clone(),
             homepage,
+            self.license
+                .is_none()
+                .then(|| "a license (Cargo.toml)".to_owned()),
+            (words < README).then(|| format!("a README of at least {README} words")),
             privacy,
             terms,
             support,
