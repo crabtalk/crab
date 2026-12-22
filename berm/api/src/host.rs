@@ -20,6 +20,10 @@ pub const SQLITE: &str = "application/vnd.sqlite3";
 pub const METER: &str = "berm-meter";
 pub const LAUNCHED: &str = "berm-launched";
 
+/// Header on the answer of an event tool's call: the data it read on this
+/// host, as JSON [`Watch`]es.
+pub const READS: &str = "berm-reads";
+
 /// Explanation for a runtime secret binding or account refusal.
 pub const SECRET_ACCESS: &str = "E0089";
 /// Explanation for a refused outbound HTTP destination.
@@ -616,6 +620,16 @@ pub struct Wakes {
     pub wakes: Vec<Wake>,
     /// Its scope is held: none runs until it is let go.
     pub held: bool,
+}
+
+/// A service's data an event subscription reads.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Watch {
+    /// The service, as its host names it.
+    pub service: String,
+    /// The account whose caller storage it is; `None` is the service's own data.
+    #[serde(default)]
+    pub whose: Option<String>,
 }
 
 /// A wake armed with `berm.call.after`.

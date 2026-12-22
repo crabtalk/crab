@@ -34,7 +34,7 @@ use berm::{
 };
 use berm_api::{
     Logged, Manifest, Output, digest,
-    host::{DATABASE_SIZE, Deploy, Page},
+    host::{DATABASE_SIZE, Deploy, Page, Watch},
 };
 use parking_lot::Mutex;
 use std::{
@@ -603,6 +603,12 @@ impl TestHost {
             .into_iter()
             .map(|(wake, due)| (Wake::from(&wake), due as u64))
             .collect())
+    }
+
+    /// Tell the daemon of the watched data saved since it was last told, and
+    /// answer it.
+    pub async fn saved(&self) -> Result<Vec<Watch>> {
+        self.host.tell_saved().await
     }
 
     /// Fire every wake due as the clock stands, one at a time, and answer each

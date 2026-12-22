@@ -17,7 +17,7 @@ use crate::{
     socket::{self, Sockets},
     state::{
         self, caller, commit::Commits, hold::Holds, pool::Pools, routes::Routes, service, sql,
-        stop::Stops, store::Store,
+        stop::Stops, store::Store, watch::Watches,
     },
     wake,
 };
@@ -204,7 +204,12 @@ impl<E: Env> Host<E> {
             now.clone(),
             peers.clone(),
         ));
-        let commits = Commits::new(store.clone(), databases.clone(), caller_storage.clone());
+        let commits = Commits::new(
+            store.clone(),
+            databases.clone(),
+            caller_storage.clone(),
+            Watches::open(store.clone()).await?,
+        );
         let metered = Pending::new(now.clone(), Table::Meters.last(&store).await?);
         let chains = (config.instances / (config.depth + 1)).max(1);
         let pools = Arc::new(Pools::new(config.held));
@@ -266,7 +271,7 @@ impl<E: Env> Host<E> {
         })))
     }
 
-    /// Fire due wakes and write counted uses. [`Host::reconcile`] restores
+    /// Fire due wakes, tell of saves to watched data and write counted uses. [`Host::reconcile`] restores
     /// the deployments first.
     pub fn boot(&self) {
         let flushing = self.clone();
@@ -294,6 +299,8 @@ impl<E: Env> Host<E> {
         });
         let waking = self.clone();
         tokio::spawn(async move { waking.wakes().await });
+        let telling = self.clone();
+        tokio::spawn(async move { telling.tell_saves().await });
     }
 
     /// Load every service as `services` names it. Rows without a recorded code

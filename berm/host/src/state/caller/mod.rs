@@ -75,6 +75,15 @@ pub(crate) fn account(at: &Callsite) -> Option<String> {
     }
 }
 
+/// The account whose data the caller storage `at` reaches is watched as:
+/// `None` for an end user's, and when no account stands behind the call.
+pub(crate) fn watched(at: &Callsite) -> Option<String> {
+    match at.user {
+        Some(_) => None,
+        None => account(at).filter(|account| !account.is_empty()),
+    }
+}
+
 type Invocation = (u64, u32);
 type Allowance = dyn Fn(GrantRequest) -> BoxFuture<'static, Result<Option<Grant>>> + Send + Sync;
 

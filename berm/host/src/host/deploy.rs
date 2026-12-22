@@ -252,6 +252,9 @@ impl<E: Env> Host<E> {
         }
         if installed.is_ok() {
             self.waking.notify_one();
+            if let Err(e) = self.commits.watches.deployed(service).await {
+                tracing::error!(service, error = %e, "counting the deploy for its watched data failed");
+            }
             if let Err(e) = self.sample(service).await {
                 tracing::warn!(service, "sampling usage failed: {e:#}");
             }

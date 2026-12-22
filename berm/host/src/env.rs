@@ -8,7 +8,7 @@ use berm::{
     syscall::http::{Request, Response},
 };
 use berm_api::{
-    host::{Link, Reply, Used},
+    host::{Link, Reply, Used, Watch},
     storage::{Grant, GrantRequest, Report},
 };
 use std::future::Future;
@@ -87,6 +87,12 @@ pub trait Peers: Send + Sync + 'static {
 
     fn caller_usage(&self, _reports: &[Report]) -> impl Future<Output = Result<Vec<Grant>>> + Send {
         async { Ok(Vec::new()) }
+    }
+
+    /// Tell what holds the event subscriptions that `watches`' data was saved.
+    /// The host tells it again after an `Err`.
+    fn saved(&self, _watches: &[Watch]) -> impl Future<Output = Result<()>> + Send {
+        async { Ok(()) }
     }
 
     /// Hand `peer` the uses counted here of services it runs.
