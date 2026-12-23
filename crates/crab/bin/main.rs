@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 use berm_host::Denied;
-use clap::{Args as Arguments, Parser, Subcommand};
+use clap::{Args as Arguments, CommandFactory, FromArgMatches, Parser, Subcommand};
 use crab_agent::{cmd, context::Contexts};
 use crabtalk_sdk::{
     account::{billing::PortalFlow, key::Scope, request::Purchase},
@@ -616,8 +616,21 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Leave the global `--context` out of `command`'s help and its subcommands',
+/// where it still works: `crab --help` lists it.
+fn hide_context(command: &mut clap::Command) {
+    *command = std::mem::take(command).mut_args(|arg| {
+        let hide = arg.is_hide_set() || (arg.is_global_set() && arg.get_id() == "context");
+        arg.hide(hide)
+    });
+    command.get_subcommands_mut().for_each(hide_context);
+}
+
 fn run() -> Result<ExitCode> {
-    let args = Args::parse();
+    let mut command = Args::command();
+    command.build();
+    command.get_subcommands_mut().for_each(hide_context);
+    let args = Args::from_arg_matches(&command.get_matches()).unwrap_or_else(|error| error.exit());
     let json = args.json || !std::io::stdout().is_terminal();
     let yes = args.yes;
     let loaded = OnceCell::new();

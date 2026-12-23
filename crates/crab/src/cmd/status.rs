@@ -26,10 +26,7 @@ struct Status {
 
 /// Status of the context `named` in `contexts`, or of the one in use.
 pub fn run(client: &Client, contexts: &Contexts, named: Option<&str>, json: bool) -> Result<()> {
-    let context = named
-        .or(contexts.current.as_deref())
-        .unwrap_or(context::TOKEN)
-        .to_owned();
+    let context = contexts.chosen(named).unwrap_or(context::TOKEN).to_owned();
     let (serving, credential) = runtime::wait(async {
         tokio::join!(client.health(), async {
             match client.owner {
