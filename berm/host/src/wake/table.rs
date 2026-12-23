@@ -64,6 +64,10 @@ pub(crate) async fn claim(store: &Store, now: i64, lease: i64, limit: i64) -> Re
                   WHERE rowid IN (SELECT rowid FROM service_wakes
                                    WHERE due <= ?1
                                      AND scope NOT IN (SELECT scope FROM held_scopes)
+                                     AND scope || '/' || name NOT IN
+                                         (SELECT scope FROM held_scopes)
+                                     AND scope || '/' || service NOT IN
+                                         (SELECT scope FROM held_scopes)
                                      AND (scope, name) NOT IN
                                          (SELECT scope, name FROM services WHERE stopped = 1)
                                      AND (scope, service) NOT IN
@@ -325,6 +329,8 @@ pub(crate) async fn next(store: &Store) -> Result<Option<i64>> {
             conn.prepare_cached(
                 "SELECT MIN(due) FROM service_wakes
                   WHERE scope NOT IN (SELECT scope FROM held_scopes)
+                    AND scope || '/' || name NOT IN (SELECT scope FROM held_scopes)
+                    AND scope || '/' || service NOT IN (SELECT scope FROM held_scopes)
                     AND (scope, name) NOT IN
                         (SELECT scope, name FROM services WHERE stopped = 1)
                     AND (scope, service) NOT IN

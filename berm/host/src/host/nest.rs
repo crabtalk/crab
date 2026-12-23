@@ -40,9 +40,7 @@ pub(crate) fn calls<E: Env>(
             Arc::new(move |at: &Callsite, target: &str, _: &str| {
                 let key = resolve(at, target)?;
                 let alive = host::alive(&host)?;
-                if host::split(&key).0 == host::split(&at.service).0
-                    && alive.holds.holds(host::split(&key).0)
-                {
+                if host::split(&key).0 == host::split(&at.service).0 && alive.holds.holds(&key) {
                     bail!("{target} is held");
                 }
                 if host::split(&key).0 == host::split(&at.service).0 && alive.stops.stopped(&key) {

@@ -1,8 +1,10 @@
-//! The scopes this host holds, as its daemon last set them: a held scope's
-//! services fire no wakes and take no calls from services.
+//! The scopes and services this host holds, as its daemon last set them: a held
+//! service, or one in a held scope, fires no wakes and takes no calls from
+//! services.
 
 use crate::state::store::Store;
 use anyhow::Result;
+use berm_api::host;
 use parking_lot::RwLock;
 use rusqlite::params;
 use std::collections::BTreeSet;
@@ -13,7 +15,7 @@ pub(crate) struct Holds {
 }
 
 impl Holds {
-    /// The scopes `store` holds from the last time they were set.
+    /// The scopes and services `store` holds from the last time they were set.
     pub(crate) async fn open(store: Store) -> Result<Self> {
         let held = store
             .read(|conn| {
@@ -28,17 +30,18 @@ impl Holds {
         })
     }
 
-    /// Whether `scope` is held.
-    pub(crate) fn holds(&self, scope: &str) -> bool {
-        self.held.read().contains(scope)
+    /// Whether `service` is held, alone or with its scope.
+    pub(crate) fn holds(&self, service: &str) -> bool {
+        let held = self.held.read();
+        held.contains(service) || held.contains(host::split(service).0)
     }
 
-    /// Every held scope.
+    /// Every held scope and service.
     pub(crate) fn list(&self) -> Vec<String> {
         self.held.read().iter().cloned().collect()
     }
 
-    /// Hold `scopes` in place of what was held.
+    /// Hold `scopes`, each a scope or a service, in place of what was held.
     pub(crate) async fn replace(&self, scopes: BTreeSet<String>) -> Result<()> {
         let rows: Vec<String> = scopes.iter().cloned().collect();
         self.store

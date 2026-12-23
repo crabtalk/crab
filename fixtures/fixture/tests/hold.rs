@@ -28,6 +28,29 @@ async fn a_held_wake_stays_and_fires_once_released() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_held_service_leaves_the_rest_of_its_scope_running() -> Result<()> {
+    let host = common::deployed(&["acct/fixture", "acct/inner"]).await?;
+    host.call("acct/fixture", "tick", br#"{"delay":0}"#).await?;
+
+    host.host.hold(vec!["acct/inner".into()]).await?;
+    let nested = host
+        .call("acct/fixture", "nest", br#"{"query":"hi"}"#)
+        .await?;
+    let Output::Failed(failure) = nested.result else {
+        panic!("a call into a held service is refused");
+    };
+    assert!(failure.contains("held"), "{failure}");
+    assert_eq!(host.fire().await?.len(), 1);
+
+    host.call("acct/fixture", "tick", br#"{"delay":0}"#).await?;
+    host.host.hold(vec!["acct/fixture".into()]).await?;
+    assert_eq!(host.fire().await?.len(), 0);
+    host.host.hold(Vec::new()).await?;
+    assert!(!host.fire().await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_held_scope_takes_no_calls_from_services_or_peers() -> Result<()> {
     let host = common::deployed(&["acct/fixture", "acct/inner"]).await?;
     host.host.hold(vec!["acct".into()]).await?;

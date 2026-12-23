@@ -260,7 +260,7 @@ impl<E: Env> Host<E> {
         let (scope, name) = host::split(service);
         Ok(wire::Crons {
             crons: table::crons(&self.store, scope, name, self.unsaved(service)).await?,
-            held: self.holds.holds(scope),
+            held: self.holds.holds(service),
         })
     }
 
@@ -270,7 +270,7 @@ impl<E: Env> Host<E> {
         let (scope, name) = host::split(service);
         Ok(wire::Wakes {
             wakes: table::armed(&self.store, scope, name, self.unsaved(service)).await?,
-            held: self.holds.holds(scope),
+            held: self.holds.holds(service),
         })
     }
 
@@ -481,7 +481,7 @@ impl<E: Env> Host<E> {
                 );
                 Err(deny(StatusCode::FORBIDDEN, message))
             };
-            if self.holds.holds(host::split(service).0) {
+            if self.holds.holds(service) {
                 return refused(format!("{service} is held"));
             }
             if self.stops.stopped(service) {
@@ -606,7 +606,7 @@ impl<E: Env> Host<E> {
         event: Bytes,
     ) -> Result<(), Denied> {
         let paused = match () {
-            _ if self.holds.holds(host::split(service).0) => Some("held"),
+            _ if self.holds.holds(service) => Some("held"),
             _ if self.stops.stopped(service) => Some("stopped"),
             _ => None,
         };
@@ -772,17 +772,17 @@ impl<E: Env> Host<E> {
         }
     }
 
-    /// Hold `scopes` in place of the scopes held. A held scope's services fire
-    /// no wakes and take no calls from services or peers; what they stored and
-    /// what was due stays, and runs once the scope is released. Calls from
-    /// outside are the daemon's to refuse.
+    /// Hold `scopes`, each a scope or one service as `scope/name`, in place of
+    /// what was held. A held service fires no wakes and takes no calls from
+    /// services or peers; what it stored and what was due stays, and runs once
+    /// released. Calls from outside are the daemon's to refuse.
     pub async fn hold(&self, scopes: Vec<String>) -> Result<(), Denied> {
         self.holds.replace(scopes.into_iter().collect()).await?;
         self.waking.notify_one();
         Ok(())
     }
 
-    /// The scopes held.
+    /// The scopes and services held.
     pub fn held(&self) -> Vec<String> {
         self.holds.list()
     }
