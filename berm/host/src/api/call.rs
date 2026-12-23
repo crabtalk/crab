@@ -21,7 +21,7 @@ use berm_api::{
     },
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     ops::Range,
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
@@ -749,6 +749,20 @@ impl<E: Env> Host<E> {
     /// whose images would hold more is refused.
     pub fn limit(&self, limits: HashMap<String, u64>) {
         self.pools.replace(limits);
+    }
+
+    /// Hold `scopes` together to `percent` of the memory this host's
+    /// invocations may reserve, beside each one's own limit, in place of the
+    /// scopes held so before. Their retained code counts too, and idle code is
+    /// dropped first. A call past it is refused with `503`, and the rest of the
+    /// host's memory stays for the other scopes.
+    pub fn share(&self, scopes: HashSet<String>, percent: u8) {
+        // A limit of `0` is none, as on a host that sets none.
+        let bytes = match self.reserve.now().limit {
+            0 => 0,
+            reserved => (reserved / 100 * u64::from(percent)).max(1),
+        };
+        self.pools.share(scopes, bytes);
     }
 
     /// The memory `scope`'s services hold now, each and together, and its

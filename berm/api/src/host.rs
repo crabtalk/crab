@@ -33,15 +33,26 @@ pub const HTTP_DESTINATION: &str = "E0091";
 #[derive(Clone, Copy, Debug)]
 pub enum Busy {
     Memory,
+    /// The memory the caller's group of scopes shares is taken.
+    Shared,
     Calls,
 }
 
 impl Busy {
     pub const EXPLANATION: &str = "E0098";
+    pub const SHARED: &str = "E0127";
+
+    pub fn explain(self) -> &'static str {
+        match self {
+            Self::Shared => Self::SHARED,
+            Self::Memory | Self::Calls => Self::EXPLANATION,
+        }
+    }
 
     pub fn message(self) -> &'static str {
         match self {
             Self::Memory => "the host holds as much memory as it may; retry",
+            Self::Shared => "the memory these services share is taken; retry",
             Self::Calls => "every call slot is taken; retry",
         }
     }
@@ -52,7 +63,7 @@ impl From<Busy> for Failure {
         Self {
             status: 503,
             headers: BTreeMap::new(),
-            body: serde_json::json!({"error":busy.message(), "explain":Busy::EXPLANATION}),
+            body: serde_json::json!({"error":busy.message(), "explain":busy.explain()}),
         }
     }
 }

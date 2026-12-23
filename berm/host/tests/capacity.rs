@@ -73,3 +73,47 @@ async fn a_node_with_no_call_slot_returns_the_capacity_explanation() -> Result<(
     assert_eq!(first.await??.status(), StatusCode::OK);
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scopes_sharing_memory_leave_the_rest_of_the_host_to_others() -> Result<()> {
+    let image = fixture::image("berm-fixture")?;
+    let mut config = Config::default();
+    config.budget.memory = 64 << 20;
+    config.budget.cpu = 20_000_000;
+    config.reserved = 4 * config.budget.memory;
+    let host = TestHost::open_with(0, config).await?;
+    for service in ["free/fixture", "other/fixture", "paid/fixture"] {
+        host.deploy(service, &image).await?;
+    }
+    let call = |service: &str, tool: &str, args: &'static str| {
+        let caller: Caller = serde_json::from_value(json!({"id":"alice"})).unwrap();
+        router(host.host.clone())
+            .layer(Extension(Named(service.into())))
+            .layer(Extension(caller))
+            .oneshot(
+                Request::post(format!("/tools/{tool}"))
+                    .body(Body::from(args))
+                    .unwrap(),
+            )
+    };
+    // Room for one call of the two scopes together, not two.
+    host.host.share(["free".into(), "other".into()].into(), 45);
+    let busy = tokio::spawn(call("free/fixture", "spin", r#"{"rounds":400000000}"#));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while host.host.memory("free").running == 0 {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await?;
+    let refused = call("other/fixture", "peek", "{}").await?;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body: Value = serde_json::from_slice(&to_bytes(refused.into_body(), 1024).await?)?;
+    assert_eq!(body["explain"], Busy::SHARED);
+    let paid = call("paid/fixture", "peek", "{}").await?;
+    assert_eq!(paid.status(), StatusCode::OK);
+
+    assert_eq!(busy.await??.status(), StatusCode::OK);
+    let resumed = call("other/fixture", "peek", "{}").await?;
+    assert_eq!(resumed.status(), StatusCode::OK);
+    Ok(())
+}

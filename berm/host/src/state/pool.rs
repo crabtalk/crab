@@ -3,7 +3,10 @@
 
 use berm::Pool;
 use parking_lot::{Mutex, RwLock};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 pub(crate) struct Pools {
     /// The limit of a scope none was set for, in bytes; `None` is no limit.
@@ -11,6 +14,14 @@ pub(crate) struct Pools {
     set: RwLock<HashMap<String, u64>>,
     /// Each scope's pool, made the first time it is asked for and kept.
     pools: Mutex<HashMap<String, Arc<Pool>>>,
+    sharing: Mutex<Sharing>,
+}
+
+/// The scopes held together to one limit, beside their own.
+#[derive(Default)]
+struct Sharing {
+    scopes: HashSet<String>,
+    pool: Arc<Pool>,
 }
 
 impl Pools {
@@ -19,6 +30,7 @@ impl Pools {
             default,
             set: RwLock::default(),
             pools: Mutex::default(),
+            sharing: Mutex::default(),
         }
     }
 
@@ -30,6 +42,21 @@ impl Pools {
         }
     }
 
+    /// Hold `scopes` together to `bytes`, beside each one's own limit, in
+    /// place of the scopes held so before.
+    pub(crate) fn share(&self, scopes: HashSet<String>, bytes: u64) {
+        let pools = self.pools.lock();
+        let mut sharing = self.sharing.lock();
+        let members: Vec<_> = pools
+            .iter()
+            .filter(|(scope, _)| scopes.contains(*scope))
+            .map(|(_, pool)| pool.clone())
+            .collect();
+        sharing.scopes = scopes;
+        sharing.pool.limit(bytes);
+        sharing.pool.share(&members);
+    }
+
     /// `scope`'s pool.
     pub(crate) fn pool(&self, scope: &str) -> Arc<Pool> {
         let mut pools = self.pools.lock();
@@ -39,6 +66,10 @@ impl Pools {
         let pool = Arc::new(Pool::default());
         pool.limit(self.limit(scope));
         pools.insert(scope.to_owned(), pool.clone());
+        let sharing = self.sharing.lock();
+        if sharing.scopes.contains(scope) {
+            sharing.pool.join(&pool);
+        }
         pool
     }
 

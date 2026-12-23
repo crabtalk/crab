@@ -280,8 +280,12 @@ impl<E: Env> Host<E> {
                 );
             }
         }
-        if self.pools.pool(scope).full() {
+        let pool = self.pools.pool(scope);
+        if pool.full() {
             return Err(Denied::memory());
+        }
+        if pool.shared().is_some_and(|share| share.full()) {
+            return Err(Failure::from(Busy::Shared).into());
         }
         if self.reserve.full() {
             return Err(Failure::from(Busy::Memory).into());

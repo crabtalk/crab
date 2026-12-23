@@ -6,9 +6,9 @@ use berm_api::{
     Meter,
     host::{Busy, Failure, Memory},
 };
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     error, fmt,
     sync::{
         Arc, Weak,
@@ -73,6 +73,10 @@ pub struct Pool {
     pub(crate) codes: Mutex<Vec<Weak<Code>>>,
     /// Woken whenever an invocation gives memory back.
     freed: Notify,
+    /// The pool it shares with others, held to a limit of its own.
+    share: RwLock<Option<Arc<Pool>>>,
+    /// The pools sharing it, whose loaded code counts toward its limit.
+    members: RwLock<Vec<Weak<Pool>>>,
 }
 
 /// Retained code and running guests exceed a scope's memory allowance.
@@ -100,11 +104,57 @@ impl Pool {
         self.limit.store(bytes, Ordering::Relaxed);
     }
 
+    /// Have `members`, in place of its earlier ones, share it: their loaded
+    /// code and their invocations' budgets draw from it too. Invocations
+    /// running keep the pool they started in.
+    pub fn share(self: &Arc<Self>, members: &[Arc<Pool>]) {
+        let mut sharing = self.members.write();
+        let kept: HashSet<_> = members.iter().map(Arc::as_ptr).collect();
+        for member in sharing.iter().filter_map(Weak::upgrade) {
+            if !kept.contains(&Arc::as_ptr(&member)) {
+                *member.share.write() = None;
+            }
+        }
+        for member in members {
+            *member.share.write() = Some(self.clone());
+        }
+        *sharing = members.iter().map(Arc::downgrade).collect();
+    }
+
+    /// Have `member` share it beside those that do.
+    pub fn join(self: &Arc<Self>, member: &Arc<Pool>) {
+        self.members.write().push(Arc::downgrade(member));
+        *member.share.write() = Some(self.clone());
+    }
+
+    /// The pool it shares, if any.
+    pub fn shared(&self) -> Option<Arc<Pool>> {
+        self.share.read().clone()
+    }
+
+    fn members(&self) -> Vec<Arc<Pool>> {
+        self.members
+            .read()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
+    }
+
+    /// Accounted bytes of code it and the pools sharing it retain.
+    fn loaded(&self) -> u64 {
+        self.loaded.load(Ordering::Relaxed)
+            + self
+                .members()
+                .iter()
+                .map(|member| member.loaded.load(Ordering::Relaxed))
+                .sum::<u64>()
+    }
+
     /// What it holds now, and its limit.
     pub fn now(&self) -> Memory {
         Memory {
             limit: self.limit.load(Ordering::Relaxed),
-            loaded: self.loaded.load(Ordering::Relaxed),
+            loaded: self.loaded(),
             running: self.running.load(Ordering::Relaxed),
             services: BTreeMap::new(),
         }
@@ -167,6 +217,9 @@ impl Pool {
         for code in codes {
             code.reclaim(self);
         }
+        for member in self.members() {
+            member.reclaim();
+        }
     }
 
     /// Give `bytes` of an invocation's back, waking those waiting for room.
@@ -178,7 +231,7 @@ impl Pool {
     /// Take `bytes` more for an invocation, refused past its limit.
     pub(crate) fn grow(&self, bytes: u64) -> Result<()> {
         let running = self.running.fetch_add(bytes, Ordering::Relaxed) + bytes;
-        let mut held = running + self.loaded.load(Ordering::Relaxed);
+        let mut held = running + self.loaded();
         let limit = self.limit.load(Ordering::Relaxed);
         if limit != 0 && held > limit {
             self.reclaim();
@@ -202,7 +255,7 @@ pub(crate) struct Held {
     running: Arc<Running>,
     pool: Arc<Pool>,
     memory: u64,
-    reserve: Arc<Pool>,
+    reserve: Reserve,
     /// Bytes of linear memory it may grow to, reserved from `reserve`.
     budget: u64,
     /// When `budget` was last set.
@@ -214,6 +267,37 @@ pub(crate) struct Held {
     waiting: Option<u64>,
 }
 
+/// What an invocation's budget is reserved from: the engine's memory, and the
+/// pool its scope shares when it started.
+#[derive(Debug)]
+struct Reserve {
+    engine: Arc<Pool>,
+    share: Option<Arc<Pool>>,
+}
+
+impl Reserve {
+    /// Take `bytes` of both, or of neither.
+    fn grow(&self, bytes: u64) -> Result<(), Busy> {
+        if let Some(share) = &self.share {
+            share.grow(bytes).map_err(|_| Busy::Shared)?;
+        }
+        self.engine.grow(bytes).map_err(|_| {
+            if let Some(share) = &self.share {
+                share.release(bytes);
+            }
+            Busy::Memory
+        })
+    }
+
+    /// The engine's last: [`Held::resume`] waits on it for room in both.
+    fn release(&self, bytes: u64) {
+        if let Some(share) = &self.share {
+            share.release(bytes);
+        }
+        self.engine.release(bytes);
+    }
+}
+
 impl Held {
     /// Refused when `reserve` cannot spare `budget` bytes.
     pub(crate) fn new(
@@ -222,8 +306,11 @@ impl Held {
         reserve: Arc<Pool>,
         budget: u64,
     ) -> Result<Self> {
-        reserve.grow(budget).map_err(|_| {
-            let busy = Busy::Memory;
+        let reserve = Reserve {
+            engine: reserve,
+            share: pool.shared(),
+        };
+        reserve.grow(budget).map_err(|busy| {
             anyhow::Error::new(Refused(busy.message().to_owned())).context(Failure::from(busy))
         })?;
         running.calls.fetch_add(1, Ordering::Relaxed);
@@ -276,17 +363,16 @@ impl Held {
         let more = budget - self.budget;
         if more > 0 {
             loop {
-                let freed = self.reserve.freed.notified();
+                let freed = self.reserve.engine.freed.notified();
                 tokio::pin!(freed);
                 freed.as_mut().enable();
-                if self.reserve.grow(more).is_ok() {
+                let Err(busy) = self.reserve.grow(more) else {
                     break;
-                }
+                };
                 if tokio::time::timeout_at(deadline.into(), freed)
                     .await
                     .is_err()
                 {
-                    let busy = Busy::Memory;
                     return Err(anyhow::Error::new(Refused(busy.message().to_owned()))
                         .context(Failure::from(busy)));
                 }
