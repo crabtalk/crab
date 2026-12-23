@@ -208,6 +208,13 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
             0 => println!("  no limit on memory held"),
             memory => println!("  {} of memory held at once", display::bytes(memory)),
         }
+        if let Some(most) = &plan.ceiling {
+            println!(
+                "  a tool may use {} ms of CPU and {} of memory a call",
+                most.cpu / 1000,
+                display::bytes(most.memory)
+            );
+        }
         if let Some(terms) = &plan.verification {
             println!(
                 "  deploys after GitHub verification: an account {} days old or more, with {} stars or more on its own public repositories",

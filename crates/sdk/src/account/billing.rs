@@ -1,6 +1,7 @@
 //! Billing, plan-catalog, and invoice wire types.
 
 use crate::{account::org::Kind, system::meta::Rates};
+use berm_api::Budget;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -35,6 +36,10 @@ pub struct PublicPlan {
     /// Bytes of memory the account's services may hold at once, their images
     /// and their calls running; `0` is no limit.
     pub memory: u64,
+    /// The largest budget a tool may declare on the plan; the deployment's
+    /// own ceiling when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ceiling: Option<Budget>,
 }
 
 /// Minimum GitHub account age in days and stars across its own public repositories.
