@@ -24,7 +24,7 @@ impl Node {
         if deploy.seed.is_some() {
             return Err(deny(
                 StatusCode::BAD_REQUEST,
-                "a seed starts a service on Cloud; the local host's own database is where one is made",
+                "a seed starts a service on Cloud; the local node's own database is where one is made",
             ));
         }
         if !deploy.reference.starts_with(digest::PREFIX) {

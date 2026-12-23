@@ -9,6 +9,7 @@ use crate::{
         caller::{self, Storage, call::Session},
         service,
         store::Store,
+        watch::{self, Watches},
     },
 };
 use anyhow::Result;
@@ -16,6 +17,7 @@ use berm::{
     Callsite, Changes, Enter, Scope, Service, Write,
     database::{Databases, Held},
 };
+use berm_api::host::Watch;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Where commits go.
@@ -24,14 +26,21 @@ pub(crate) struct Commits {
     pub(crate) store: Store,
     databases: Arc<Databases>,
     storage: Arc<Storage>,
+    pub(crate) watches: Watches,
 }
 
 impl Commits {
-    pub(crate) fn new(store: Store, databases: Arc<Databases>, storage: Arc<Storage>) -> Self {
+    pub(crate) fn new(
+        store: Store,
+        databases: Arc<Databases>,
+        storage: Arc<Storage>,
+        watches: Watches,
+    ) -> Self {
         Self {
             store,
             databases,
             storage,
+            watches,
         }
     }
 
@@ -42,6 +51,10 @@ impl Commits {
         if changes.writes.is_empty() && took.is_none() {
             return Ok(());
         }
+        let saved = self.watches.of(changes.writes.iter().map(|write| Watch {
+            service: write.service.to_string(),
+            whose: None,
+        }));
         let mut shares: BTreeMap<String, Vec<Write>> = BTreeMap::new();
         shares.extend(took.map(|key| (key, Vec::new())));
         for write in changes.writes {
@@ -50,6 +63,7 @@ impl Commits {
                 .or_default()
                 .push(write);
         }
+        let watched = !saved.is_empty();
         self.store
             .run(move |conn| {
                 let tx = conn.transaction()?;
@@ -57,9 +71,14 @@ impl Commits {
                     let (scope, name) = host::split(key);
                     service::commit(&tx, scope, name, writes)?;
                 }
+                watch::count(&tx, &saved)?;
                 tx.commit()
             })
-            .await
+            .await?;
+        if watched {
+            self.watches.tell();
+        }
+        Ok(())
     }
 }
 
@@ -79,6 +98,7 @@ pub(crate) fn enter(commits: Commits, additional: Option<Enter>) -> Enter {
             .filter(|_| !caller::scheduled())
             .cloned();
         let id = service.storage_id.get().cloned();
+        let (name, whose) = (service.name.clone(), caller::watched(at));
         let at = at.clone();
         Box::pin(async move {
             let mut admitted = match admitted {
@@ -113,6 +133,8 @@ pub(crate) fn enter(commits: Commits, additional: Option<Enter>) -> Enter {
                 caller,
                 admitted,
                 first,
+                service: name,
+                whose,
             }) as Box<dyn Scope>)
         })
     })
@@ -126,4 +148,7 @@ pub(crate) struct Entered {
     pub(crate) admitted: Option<Box<dyn Scope>>,
     /// The chain's first call, whose changes the host commits.
     pub(crate) first: bool,
+    pub(crate) service: Arc<str>,
+    /// The account whose data its caller storage is watched as.
+    pub(crate) whose: Option<String>,
 }

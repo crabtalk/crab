@@ -6,6 +6,7 @@ use crate::{
     host,
     logo::Logo,
     skill::Skill,
+    ui,
 };
 use anyhow::{Result, bail};
 use berm_abi::{self as abi, ABI_VERSION, secrets::Id};
@@ -54,6 +55,9 @@ pub struct Manifest {
     /// name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skills: Vec<Skill>,
+    /// The static HTML MCP App UIs its [`berm_abi::UI_SECTION`] holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ui: Vec<ui::Entry>,
     /// By name.
     pub tools: Vec<ToolSpec>,
     #[serde(default)]
@@ -112,6 +116,8 @@ pub struct ServiceRecord {
     pub logo: Option<Logo>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skills: Vec<Skill>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ui: Vec<ui::Entry>,
     pub buffer: usize,
     #[serde(default, deserialize_with = "Deps::deserialize")]
     pub deps: Deps,

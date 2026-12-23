@@ -129,13 +129,13 @@ fn cloud_rejects_local_identity_flags() -> Result<()> {
                 .resolve(&cloud, &Contexts::default())
                 .unwrap_err()
                 .to_string(),
-            "caller identity flags are only available on the local host; Cloud uses your credential"
+            "caller identity flags are only available on the local node; Cloud uses your credential"
         );
     }
     Ok(())
 }
 
-/// A local host whose first answer is a `429` asking to wait `wait`
+/// A local node whose first answer is a `429` asking to wait `wait`
 /// seconds, and every later one a result; and how many requests it got.
 async fn throttled(wait: &'static str) -> Result<(Client, Arc<AtomicUsize>)> {
     let sent = Arc::new(AtomicUsize::new(0));

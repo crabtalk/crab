@@ -1,0 +1,96 @@
+:root {
+  color-scheme: light dark;
+
+  /* Fallbacks for the style variables a host may send. */
+  --color-text-primary: light-dark(#1f2937, #f3f4f6);
+  --color-text-secondary: light-dark(#6b7280, #9ca3af);
+  --color-text-danger: light-dark(#b91c1c, #f87171);
+  --color-background-primary: light-dark(#ffffff, #1a1a1a);
+  --color-background-inverse: light-dark(#1a1a1a, #ffffff);
+  --color-border-primary: light-dark(#d1d5db, #4b5563);
+  --color-ring-primary: light-dark(#3b82f6, #60a5fa);
+  --border-radius-md: 6px;
+  --border-width-regular: 1px;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-weight-bold: 700;
+  --font-text-md-size: 1rem;
+  --font-text-md-line-height: 1.5;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+
+  --color-accent: #2563eb;
+  --color-text-on-accent: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-text-md-size);
+  line-height: var(--font-text-md-line-height);
+  color: var(--color-text-primary);
+}
+
+main {
+  display: grid;
+  gap: var(--spacing-md);
+  max-width: 425px;
+  padding: var(--spacing-md);
+}
+
+p {
+  margin: 0;
+}
+
+.empty {
+  color: var(--color-text-secondary);
+}
+
+.error {
+  color: var(--color-text-danger);
+}
+
+.compose {
+  display: flex;
+  gap: var(--spacing-sm);
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--spacing-sm);
+  border: var(--border-width-regular) solid var(--color-border-primary);
+  border-radius: var(--border-radius-md);
+  font: inherit;
+  color: inherit;
+  background: var(--color-background-primary);
+}
+
+button {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: none;
+  border-radius: var(--border-radius-md);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-on-accent);
+  background-color: var(--color-accent);
+  cursor: pointer;
+
+  &:hover {
+    background-color: color-mix(in srgb, var(--color-accent) 85%, var(--color-background-inverse));
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: calc(var(--border-width-regular) * 2) solid var(--color-ring-primary);
+  outline-offset: var(--border-width-regular);
+}

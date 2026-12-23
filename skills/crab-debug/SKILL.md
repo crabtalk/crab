@@ -23,7 +23,7 @@ A refusal that names a code, as `Error: 402 [E0001]: …`, is explained by `crab
 | `crab usage <service>` | What it used each of the last 30 days, including sampled database allocation (\`—\` when no sample exists). With no service, Cloud account totals and plan usage. |
 | `crab usage <service> --month` | What it cost this UTC month, by resource; `--month YYYY-MM` for another. Cloud only. |
 
-Cloud reads require account ownership and the matching API-key permission. See [Calls and logs](https://crabtalk.ai/docs/guides/monitoring).
+Cloud reads require account ownership and the matching API-key permission. See [Calls and logs](https://crabtalk.ai/docs/platform/monitoring).
 
 ## Replay a failed call
 
@@ -34,7 +34,7 @@ A call that failed or trapped can retain its input and a tape of outside answers
 3. Fix the code, then from the service's crate run `crab call replay <service> <id> --build`: it builds the crate, prints the recorded and rebuilt image digests, and replays the same input and tape against the new image. A request that differs from the tape stops the replay, naming the syscall where the code took another path. Exit `0` means the call now succeeds.
 4. `crab call replay <service> <id> --on default` runs the recorded call on the other context's host against its live state. Check authorization for effects before using `--on`. `--build` and `--on` exclude each other.
 
-The tape stores response data as received, including any credentials an upstream returns: do not paste it anywhere. See [Replaying](https://crabtalk.ai/docs/guides/replay).
+The tape stores response data as received, including any credentials an upstream returns: do not paste it anywhere. See [Replaying](https://crabtalk.ai/docs/platform/replay).
 
 ## Budgets and cost
 

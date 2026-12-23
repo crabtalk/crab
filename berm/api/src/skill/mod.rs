@@ -2,9 +2,14 @@
 //! with YAML frontmatter naming it, as the Agent Skills specification and
 //! MCP's skills extension (SEP-2640) lay them out.
 
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::ops::Range;
+use std::{
+    fs,
+    ops::Range,
+    path::{Component, Path},
+};
 
 #[cfg(feature = "yaml")]
 mod read;
@@ -59,9 +64,48 @@ pub struct Skills {
 }
 
 impl Skills {
+    /// The skills `manifest` lists, their files' bytes from `image`'s
+    /// [`berm_abi::SKILLS_SECTION`].
+    #[cfg(feature = "image")]
+    pub fn from_image(manifest: &crate::Manifest, image: &[u8]) -> Result<Self> {
+        let content = crate::Image(image)
+            .section(berm_abi::SKILLS_SECTION)?
+            .unwrap_or_default();
+        Ok(Self {
+            index: manifest.skills.clone(),
+            content: content.to_vec(),
+        })
+    }
+
     /// The bytes of `skill`'s file `path`.
     pub fn file(&self, skill: &str, path: &str) -> Option<&[u8]> {
         self.content.get(range(&self.index, skill, path)?)
+    }
+
+    /// Write each skill's files at `dir/{skill}/{path}`.
+    pub fn write(&self, dir: &Path) -> Result<()> {
+        for entry in &self.index {
+            for file in &entry.files {
+                ensure!(
+                    Path::new(&entry.name)
+                        .join(&file.path)
+                        .components()
+                        .all(|part| matches!(part, Component::Normal(_))),
+                    "skill {} names a file outside it, {}",
+                    entry.name,
+                    file.path
+                );
+                let bytes = self
+                    .file(&entry.name, &file.path)
+                    .with_context(|| format!("no bytes for {}/{}", entry.name, file.path))?;
+                let path = dir.join(&entry.name).join(&file.path);
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(path, bytes)?;
+            }
+        }
+        Ok(())
     }
 }
 

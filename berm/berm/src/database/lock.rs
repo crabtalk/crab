@@ -5,6 +5,7 @@ use crate::{
     database::{self, Database},
 };
 use anyhow::{Result, bail};
+use rusqlite::Connection;
 use std::{
     collections::HashMap,
     sync::{Arc, atomic::Ordering},
@@ -78,15 +79,16 @@ impl Database {
             let _graph = self.graph.lock();
             self.holder.store(chain, Ordering::Release);
         }
-        let writing = Writing {
+        let mut writing = Writing {
             database: self.clone(),
             _held: held,
             open: true,
+            changes: 0,
         };
-        database::on(
-            &self.jobs,
-            |conn| Ok(conn.execute_batch("BEGIN IMMEDIATE")?),
-        )
+        writing.changes = database::on(&self.jobs, |conn| {
+            conn.execute_batch("BEGIN IMMEDIATE")?;
+            changes(conn)
+        })
         .await?;
         Ok(writing)
     }
@@ -111,6 +113,15 @@ impl Held {
     /// The service whose writer the invocation took, if it took one.
     pub fn took(&self) -> Option<&str> {
         self.writing.as_ref().map(|writing| &*writing.database.name)
+    }
+
+    /// Whether a row changed under the writer the invocation took, one it
+    /// rolled back included.
+    pub async fn wrote(&self) -> Result<bool> {
+        let Some(writing) = &self.writing else {
+            return Ok(false);
+        };
+        Ok(database::on(&writing.database.jobs, |conn| changes(conn)).await? != writing.changes)
     }
 
     /// Commit the writer the invocation took, and release every savepoint.
@@ -151,6 +162,13 @@ pub(crate) struct Writing {
     database: Arc<Database>,
     _held: OwnedMutexGuard<()>,
     open: bool,
+    /// [`changes`] as the transaction opened.
+    changes: i64,
+}
+
+/// The rows changed on `conn` since it opened.
+fn changes(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row("SELECT total_changes()", [], |row| row.get(0))?)
 }
 
 impl Writing {

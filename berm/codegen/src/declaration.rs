@@ -25,7 +25,7 @@ impl Declaration {
             return Err(meta.error("duplicate declaration"));
         }
         let value = match key.as_str() {
-            "access" | "catalog" => Value::from(meta.value()?.parse::<syn::LitStr>()?.value()),
+            "access" | "catalog" | "ui" => Value::from(meta.value()?.parse::<syn::LitStr>()?.value()),
             "price" => Value::from(
                 meta.value()?
                     .parse::<syn::LitInt>()?
@@ -73,7 +73,7 @@ impl Declaration {
                 Value::Object(fields)
             }
             _ => return Err(meta.error(
-                "unknown declaration; use access, price, budget, catalog, idempotency or prompt",
+                "unknown declaration; use access, price, budget, catalog, idempotency, prompt or ui",
             )),
         };
         self.insert(&key, value, &meta)

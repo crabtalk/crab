@@ -6,7 +6,7 @@ use crate::{
     env::Env,
     host::{self, Host, Inner},
     record::{calls, usage},
-    state::{caller as storage, service},
+    state::{caller as storage, service, watch},
 };
 use axum::{
     body::Bytes,
@@ -318,23 +318,27 @@ impl<E: Env> Host<E> {
         };
         let (source, who) = counted(caller.as_ref());
         let account = caller.as_ref().map(|caller| caller.account().to_owned());
-        let invoked = storage::ACCOUNT
+        let reads = watch::Reads::default();
+        let invoked = watch::READS
             .scope(
-                account,
-                self.invoke(
-                    &deployed,
-                    started.id,
-                    Some(berm::Caller::outside(caller.as_ref(), &service)),
-                    caller.as_ref().and_then(|caller| caller.key.as_deref()),
-                    caller
-                        .as_ref()
-                        .and_then(|caller| caller.user.as_ref())
-                        .map(host::user),
-                    client.clone(),
-                    &tool,
-                    args.into(),
-                    Taping::Record(recorder.clone()),
-                    run,
+                reads.clone(),
+                storage::ACCOUNT.scope(
+                    account,
+                    self.invoke(
+                        &deployed,
+                        started.id,
+                        Some(berm::Caller::outside(caller.as_ref(), &service)),
+                        caller.as_ref().and_then(|caller| caller.key.as_deref()),
+                        caller
+                            .as_ref()
+                            .and_then(|caller| caller.user.as_ref())
+                            .map(host::user),
+                        client.clone(),
+                        &tool,
+                        args.into(),
+                        Taping::Record(recorder.clone()),
+                        run,
+                    ),
                 ),
             )
             .await;
@@ -389,6 +393,18 @@ impl<E: Env> Host<E> {
             HeaderValue::from_str(&serde_json::to_string(&invoked.meter).expect("a meter is JSON"))
                 .expect("JSON of numbers is a header value"),
         );
+        if deployed
+            .manifest
+            .tools
+            .iter()
+            .any(|spec| spec.name == tool && spec.events.is_some())
+        {
+            let read = serde_json::to_vec(&*reads.lock()).expect("watches are JSON");
+            headers.insert(
+                HeaderName::from_static(wire::READS),
+                HeaderValue::from_bytes(&read).expect("JSON is a header value"),
+            );
+        }
         if invoked.denied {
             headers.insert(
                 HeaderName::from_static(wire::DENIED),

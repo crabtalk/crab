@@ -1,14 +1,14 @@
 //! `crab remix` — another account's service as your own: its code, your text
 //! and settings.
 
-use crate::{cmd::dev, deployment, runtime};
+use crate::{cmd::node, deployment, runtime};
 use anyhow::{Context, Result, bail, ensure};
 use berm_api::{
-    Image as ImageBytes, Manifest, digest,
+    Manifest, digest,
     project::SKILLS,
     reference::Reference,
     remix::{Text, ToolText},
-    skill::{self, Skills},
+    skill::Skills,
 };
 use bytesize::ByteSize;
 use clap::Args;
@@ -23,7 +23,7 @@ use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     fs,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 /// The file a remix's folder holds its settings in.
@@ -60,7 +60,7 @@ struct File {
 struct Head {
     /// The image it runs, as `owner/name:version`.
     base: String,
-    /// The remix, as `owner/name`, or `name` on the local host.
+    /// The remix, as `owner/name`, or `name` on the local node.
     name: String,
     #[serde(default)]
     public: bool,
@@ -115,7 +115,7 @@ impl Remix {
                 &format!("{}/{}", image.owner, image.name),
                 Some(&image.manifest.version),
             ))?;
-            write_skills(&dir.join(SKILLS), &image.manifest, &bytes)?;
+            Skills::from_image(&image.manifest, &bytes)?.write(&dir.join(SKILLS))?;
         }
         eprintln!("wrote {}", dir.display());
         let required: Vec<&str> = image
@@ -237,34 +237,6 @@ fn changed(
     Ok(changed)
 }
 
-/// The image's skills, each file at `dir/{skill}/{path}`.
-fn write_skills(dir: &Path, base: &Manifest, image: &[u8]) -> Result<()> {
-    let content = ImageBytes(image)
-        .section(berm::abi::SKILLS_SECTION)?
-        .unwrap_or_default();
-    for entry in &base.skills {
-        for file in &entry.files {
-            ensure!(
-                Path::new(&file.path)
-                    .components()
-                    .all(|part| matches!(part, Component::Normal(_))),
-                "skill {} names a file outside it, {}",
-                entry.name,
-                file.path
-            );
-            let range = skill::range(&base.skills, &entry.name, &file.path)
-                .and_then(|range| content.get(range))
-                .with_context(|| format!("the image lacks {}/{}", entry.name, file.path))?;
-            let path = dir.join(&entry.name).join(&file.path);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::write(path, range)?;
-        }
-    }
-    Ok(())
-}
-
 /// The skills in `dir` whose files differ from `base`'s skill of their name,
 /// or that `base` lacks, each its files' text by path.
 fn changed_skills(
@@ -311,9 +283,7 @@ fn store(
     version: &str,
     expected: &str,
 ) -> Result<String> {
-    if local.base == dev::url("") {
-        dev::up()?;
-    }
+    node::up(&local.base)?;
     match runtime::wait(local.published_image(address, Some(version))) {
         Ok(image) => {
             ensure!(
@@ -345,9 +315,7 @@ fn published(client: &Client, cloud: &Client, at: &Reference) -> Result<Image> {
             cloud.published_image(&address, selected.as_deref()),
         )?);
     }
-    if client.base == dev::url("") {
-        dev::up()?;
-    }
+    node::up(&client.base)?;
     match runtime::wait(client.published_image(&address, selected.as_deref())) {
         Ok(image) => Ok(image),
         Err(crabtalk_sdk::client::Error::Api { status: 404, .. }) => Ok(runtime::wait(
@@ -358,7 +326,7 @@ fn published(client: &Client, cloud: &Client, at: &Reference) -> Result<Image> {
 }
 
 /// What `client`'s context deploys `image` as: its digest, stored locally
-/// first, on the local host; its registry reference on Cloud.
+/// first, on the local node; its registry reference on Cloud.
 fn reference(client: &Client, cloud: &Client, image: &Image) -> Result<String> {
     let address = format!("{}/{}", image.owner, image.name);
     if client.owner.is_some() {

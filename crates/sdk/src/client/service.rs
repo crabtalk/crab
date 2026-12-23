@@ -1,4 +1,4 @@
-//! A host's services, at `/services/{owner}/{name}`: on a local host, under
+//! A host's services, at `/services/{owner}/{name}`: on a local node, under
 //! [`LOCAL`](crate::client::LOCAL).
 
 use crate::{
@@ -150,7 +150,7 @@ impl Client {
         self.ok(request).await.map(drop)
     }
 
-    /// Call `tool` of `service`, as `caller` on a local host, which takes it
+    /// Call `tool` of `service`, as `caller` on a local node, which takes it
     /// unverified.
     pub async fn call(
         &self,
@@ -161,7 +161,7 @@ impl Client {
     ) -> Result<(Output, Option<Meter>), Error> {
         if self.owner.is_none() && service.contains('/') {
             return Err(Error::Host(
-                "the local host has no accounts: call its services by name alone",
+                "the local node has no accounts: call its services by name alone",
             ));
         }
         let path = format!("{}/tools/{tool}", self.path_of(service));
@@ -382,7 +382,7 @@ impl Client {
         };
         if self.owner.is_some() {
             return Err(Error::Host(
-                "Cloud calls as the token; a caller is for the local host",
+                "Cloud calls as the token; a caller is for the local node",
             ));
         }
         let caller = serde_json::to_string(caller).map_err(|e| Error::Decode(e.to_string()))?;

@@ -65,7 +65,7 @@ pub fn directory(dir: &Path, packages: &[String], json: bool) -> Result<()> {
     );
     let mut manifests = Vec::new();
     for source in selection.services {
-        let image = berm_build::build(&source.dir, None).context("service build failed")?;
+        let image = project::build(&source.dir).context("service build failed")?;
         let bytes = fs::read(image).context("cannot read the built service image")?;
         let manifest = Manifest::try_from(bytes.as_slice()).context("invalid service image")?;
         if !json {
@@ -78,6 +78,7 @@ pub fn directory(dir: &Path, packages: &[String], json: bool) -> Result<()> {
                 readme: manifest.readme.clone(),
                 logo: manifest.logo.clone(),
                 skills: manifest.skills.clone(),
+                ui: manifest.ui.clone(),
                 digest: digest::prefixed(&digest::hex(&bytes)),
                 tools: manifest.tools.clone(),
                 vars: manifest.deps.vars.clone(),
@@ -127,6 +128,23 @@ pub fn show(
     }
     for skill in &service.skills {
         println!("  skill {}: {}", skill.name, skill.description());
+    }
+    for view in &service.ui {
+        let linked = service
+            .tools
+            .iter()
+            .filter(|tool| tool.ui.as_ref() == Some(&view.name))
+            .map(|tool| tool.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        match &view.title {
+            Some(title) if !linked.is_empty() => {
+                println!("  ui      {}: {title} (tools: {linked})", view.name)
+            }
+            Some(title) => println!("  ui      {}: {title}", view.name),
+            None if !linked.is_empty() => println!("  ui      {} (tools: {linked})", view.name),
+            None => println!("  ui      {}", view.name),
+        }
     }
     match vars {
         Some(vars) => {

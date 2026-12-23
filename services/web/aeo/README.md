@@ -28,7 +28,7 @@ crab call {{service}} report '{"site":"example.com"}'
 
 It answers the stored `report`, how many stored audits scored `below` it and how many there are (`of`), and `scores`, how many passed each of 0 to 9 checks; null for a domain never audited. It needs no sign-in.
 
-Agents call all three through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
+Agents call all three through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/platform/mcp).
 
 ## The nine checks
 

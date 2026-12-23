@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.2.4",
+    "date": "2026-12-23",
+    "summary": "A service can carry MCP App pages built from a web project, and crab build writes its plugin bundle for ChatGPT, Claude, Grok and Antigravity; the local host is now crab node, with its files in the standard directories, and a credential connects a Cloudflare account as well as a Google one.",
+    "new": [
+      "A tool opens an MCP App page with #[tool(ui = \"page\")]: [ui] build and watch in crab.toml build the web project in ui/, and the image carries its pages",
+      "crab new NAME --ui vanilla|svelte|react writes a service with a page and the web project that builds it",
+      "The local node serves a workbench that runs a service's tools and shows their pages",
+      "With [listing] in crab.toml, crab build writes a plugin bundle for ChatGPT, Claude, Grok and Antigravity to target/berm/bundle/NAME/, with the service's license, and names what each marketplace still needs, such as a license and a README of 40 words for Claude",
+      "A credential's oauth names a provider, Google or Cloudflare, and the scopes to ask for; google still works",
+      "A host can ask to be told when data an event subscription reads is saved",
+      "docs has a status tool: the docs URL, page and section counts, failed fetches, the last crawl and the pages indexed"
+    ],
+    "changed": [
+      "crab dev is now crab node start, stop and status, and the built-in context node replaces dev: it is in use when no other context is, and is never stored",
+      "The local node keeps its data in ~/.local/share/crab and reads settings from ~/.config/crab/node.toml, or the directories XDG_DATA_HOME and XDG_CONFIG_HOME name; it does not read ~/.crab/host, so deploy local services again",
+      "analytics connects a Cloudflare account in place of a pasted token",
+      "docs skips Markdown copies of pages its sitemap also lists, and deletes a page dropped from the sitemap when the crawl finishes",
+      "crab explain ends with CrabTalk's Discord invite"
+    ],
+    "fixed": [
+      "crab build and crab deploy build a service on Windows, where they refused every one as not a package"
+    ]
+  },
+  {
     "version": "0.2.3",
     "date": "2026-12-11",
     "summary": "A rollback deploys a kept image of any ABI version the host runs, and a restart restores every recorded service; aeo reads a domain's stored audit without reading the site and records each site's icon; a remix may run your own image under another name, in any account you deploy to.",

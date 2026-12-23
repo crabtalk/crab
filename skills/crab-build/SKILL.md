@@ -14,14 +14,14 @@ Browse agent services in `services/agents/` and website tools in `services/web/`
 ## A service
 
 - A service is a library crate in the product's repository, built as a `cdylib` (`[lib] crate-type = ["cdylib", "rlib"]`, no bin target), with a `crab.toml` beside its `Cargo.toml`. Its tools are functions marked `#[berm_lang::tool(...)]`; what it reaches for is declared in `crab.toml`.
-- `crab new` writes one with `echo` and durable `remember`/`recall` examples, a 64 MiB storage reservation, and no generated tool-specific test; add tests for the tools you keep.
+- `crab new` writes one with `echo` and durable `remember`/`recall` examples, a 64 MiB storage reservation, and no generated tool-specific test; add tests for the tools you keep. `--ui vanilla|svelte|react` adds an MCP App page; pages belong to `crab-ui`.
 - `crab build` builds its image and prints the path. A bare `cargo build` writes an image a host refuses. `crab build` installs missing Rust build tools through the official rustup installer and adds the `wasm32-unknown-unknown` target; no manual toolchain setup is required.
 - A service with standard-library dependencies enables `berm-lang = { workspace = true, features = ["std"] }` and omits `#![no_std]`. Default guest builds remain `no_std`.
 - Host calls are discovered from the final Wasm imports. Configure direct fetch destinations outside your credentials under `[http]` with `fetch = ["api.example.com"]`; missing or empty lists add no hosts. Library destinations merge into the service.
 - Skills for the service's callers go in `skills/` beside `crab.toml`, one directory per skill holding a `SKILL.md` with `name` (the directory's name) and `description` frontmatter; `[image] skills` names another directory. The build embeds them and refuses a skill of more than 512 files or 16 MiB.
 - A setting whoever deploys a copy chooses, such as the keywords a monitor watches, is a var: declared under `[vars]` in `crab.toml` with a `default` and a `description`, read with `berm_lang::var("name")`. A secret is never a var.
 - A client that holds a live connection, such as a chat room or live updates, connects to a socket tool, `#[tool(socket)]`. The host holds each WebSocket and calls the tool once per `Open`, `Message` and `Close` event, as the caller who opened it; the tool answers with `berm_lang::socket::send`, `send_all` and `close`, and keeps what it knows about a connection in storage under the connection's ID. See [WebSockets](https://crabtalk.ai/docs/development/sockets).
-- `http::Request::new(method, url, headers, body).rotating().send()` opts one request into hosted rotating egress. Declare the destination under `[http] fetch`. Local `crab dev` fetches directly and logs a warning.
+- `http::Request::new(method, url, headers, body).rotating().send()` opts one request into hosted rotating egress. Declare the destination under `[http] fetch`. A local node fetches directly and logs a warning.
 
 ## Tool declarations and titles
 
@@ -29,7 +29,7 @@ Declare metadata beside the function: `#[tool(query, access = "public", catalog 
 
 The first doc-comment line is the title: at most 60 characters, no final period. Name the action verb first, such as "Send email" or "Count daily site views". Omit the service name and filler such as "This tool" or "Allows you to". After a blank comment line, describe inputs, side effects and limits.
 
-Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/guides/catalog). Internal cron and webhook handlers stay unclassified and take no prompts. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
+Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/platform/catalog). Internal cron and webhook handlers stay unclassified and take no prompts. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
 
 ## Storage
 
@@ -57,8 +57,8 @@ Service code calls running deployments with `berm_lang::call("owner/service", to
 
 ## The local loop
 
-- `crab dev -d` starts the local host at `127.0.0.1:7777` in the background on the default address. `crab dev status` says whether it runs; `crab dev stop` stops it. Its output is `~/.crab/host/host.log`. It keeps the context `dev` on that address; use `crab --context dev auth status` to check the connection. The local loop needs no account or login.
-- `crab --context dev deploy [dir]` starts the host if needed, then builds and deploys the service in `dir` (default `.`) or workspace services with a `crab.toml` beneath it. Repeat `-p <name>` to select services anywhere in the workspace. Run it again after a change.
+- `crab node start -d` starts the local node at `127.0.0.1:7777` in the background. `crab node status` says whether it runs; `crab node stop` stops it. Its output is `~/.local/share/crab/node.log`. The built-in context `node` reaches it and is in use when no other context is; use `crab --context node auth status` to check the connection. The local loop needs no account or login.
+- `crab --context node deploy [dir]` starts the node if needed, then builds and deploys the service in `dir` (default `.`) or workspace services with a `crab.toml` beneath it. Repeat `-p <name>` to select services anywhere in the workspace. Run it again after a change.
 - Use `crab` for local caller identities and `crab-ship` for local secret provisioning and service lifecycle commands.
 - Run Rust tests with `cargo nextest run`. Tests belong in each crate's `tests/` directory.
 

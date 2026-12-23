@@ -2,7 +2,10 @@ use crate::{
     Denied, deny,
     env::Env,
     host::Inner,
-    state::caller::{Invocation, Storage, name},
+    state::{
+        caller::{Invocation, Storage, name},
+        watch,
+    },
 };
 use anyhow::{Context, Result};
 use axum::http::StatusCode;
@@ -73,6 +76,11 @@ impl Session {
             return Err(error.into());
         }
         Ok(())
+    }
+
+    /// Whether it wrote the caller's storage.
+    pub(crate) async fn wrote(&self) -> bool {
+        self.call.lock().await.wrote
     }
 
     pub(crate) async fn commit(mut self) -> Result<()> {
@@ -386,6 +394,7 @@ pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> Vec<Syscall> {
     let mut syscalls = syscall::store::caller(
         move |at: Callsite, key: String| {
             let host = getting.upgrade();
+            watch::read_own(&at);
             async move {
                 let host = host.context("host went away")?;
                 let call = host.caller_storage.call(&at)?;
@@ -423,6 +432,7 @@ pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> Vec<Syscall> {
         abi::CALLER_SQL,
         move |at: Callsite, statement: Statement| {
             let host = sql.upgrade();
+            watch::read_own(&at);
             async move {
                 let host = host.context("host went away")?;
                 let storage = &host.caller_storage;

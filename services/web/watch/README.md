@@ -16,7 +16,7 @@ The page is read within minutes, and every six hours from then on. Ask what chan
 crab call {{service}} changes '{}'
 ```
 
-`changes` answers up to ten changes, oldest first, each a page's URL, when the change was read, and its changed sections with their `heading`, `anchor`, `removed` and `added` lines. Once you have handled them, pass the `next` it answered as `after`, as in `{"after":42}`, to acknowledge them; changes not acknowledged are answered again, and `more` says whether others wait. `pages` lists the pages you watch with their status, `read` answers a page or section as it was last read, or as it was at `at` (Unix milliseconds), and `unwatch` stops one. Agents call these tools through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp); the service also serves a skill, `watch`, telling an agent how to report what changed.
+`changes` answers up to ten changes, oldest first, each a page's URL, when the change was read, and its changed sections with their `heading`, `anchor`, `removed` and `added` lines. Once you have handled them, pass the `next` it answered as `after`, as in `{"after":42}`, to acknowledge them; changes not acknowledged are answered again, and `more` says whether others wait. `pages` lists the pages you watch with their status, `read` answers a page or section as it was last read, or as it was at `at` (Unix milliseconds), and `unwatch` stops one. Agents call these tools through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/platform/mcp); the service also serves a skill, `watch`, telling an agent how to report what changed.
 
 ## What counts as a change
 

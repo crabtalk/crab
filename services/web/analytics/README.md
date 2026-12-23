@@ -2,6 +2,10 @@
 
 Analytics measures how people find and move through your websites, from the page they land on to a click such as Subscribe, ties your Stripe payments to the visits that led to them, and reads how your sites do in Google Search. One deployment measures any number of your sites. `crabtalk/analytics` is a demo that measures CrabTalk's own sites in the open: it is public, so anyone signed in can read its reports, revenue and search data included. Remix it to measure yours, with your own Stripe, Cloudflare and Google accounts.
 
+## Call
+
+Attribute a site's visitors, paying customers and revenue to the channels that first brought them:
+
 ```sh
 crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai"}'
 ```
@@ -69,7 +73,7 @@ The Stripe credential is a restricted key with Read on Checkout Sessions, Paymen
 - `channels` reports visitors, paying customers and revenue by currency. Set `by` to `channel` (the default), `source`, `medium`, `campaign` or `landing`. First touch uses the earliest hit; last touch the latest hit before the visitor's first payment in the window, or their latest hit if unpaid. Missing values and unmatched payments appear as `unattributed`.
 - `stats` compares totals with the preceding period of equal length, with UTC buckets by `interval`, `day` (the default) or `week` (starting Monday). Conversion is paying customers divided by visitors. Revenue and revenue per visitor are in minor units by currency. Bounce rate is the share of sessions that start in the period with exactly one page view.
 - `journey` takes a Stripe customer id or a visitor id in `customer`, and answers each visit's time, landing page, channel and pages, and the payments, in order, with the days from the first visit to the first payment. It keeps the earliest 25 visits, 25 pages a visit and 100 payments, flagging each list that was cut.
-- `cloudflare_traffic` answers what Cloudflare served for a site: successful HTML responses, their visits, daily counts, and up to ten paths and referrers, for up to 31 days. The site's zone is found with the Cloudflare credential, a token with Zone Read and Analytics Read, the first time it is asked. Sampled counts are marked.
+- `cloudflare_traffic` answers what Cloudflare served for a site: successful HTML responses, their visits, daily counts, and up to ten paths and referrers, for up to 31 days. The site's zone is found through the connected Cloudflare account, which grants Zone Read and Analytics Read, the first time it is asked. Sampled counts are marked.
 
 ## Search Console
 

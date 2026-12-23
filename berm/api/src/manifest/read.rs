@@ -6,10 +6,12 @@ use crate::{
     credential::Credential,
     events::Source,
     manifest::{EventSpec, Kit, Manifest, ServiceRecord, ToolRecord, UnspokenAbi},
+    ui,
 };
 use anyhow::{Context, Result, bail};
 use berm_abi::{
     ABI_SECTION, ABI_VERSION, KITS_SECTION, MIN_ABI_VERSION, SERVICE_SECTION, SKILLS_SECTION,
+    UI_SECTION,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{collections::BTreeSet, str::FromStr};
@@ -62,8 +64,13 @@ impl Manifest {
     /// `image`'s manifest, with every check a deploy makes when `deploying`.
     fn read(image: &[u8], deploying: bool) -> Result<Self> {
         let image = Image(image);
-        let [abi, service, kits, content] =
-            image.sections([ABI_SECTION, SERVICE_SECTION, KITS_SECTION, SKILLS_SECTION])?;
+        let [abi, service, kits, content, ui_content] = image.sections([
+            ABI_SECTION,
+            SERVICE_SECTION,
+            KITS_SECTION,
+            SKILLS_SECTION,
+            UI_SECTION,
+        ])?;
         let abi = abi.unwrap_or_default();
         let abi =
             str::from_utf8(abi).with_context(|| format!("service's {ABI_SECTION} is not UTF-8"))?;
@@ -129,6 +136,7 @@ impl Manifest {
             readme,
             logo,
             skills,
+            ui,
             buffer,
             mut deps,
             credential_hosts,
@@ -145,6 +153,11 @@ impl Manifest {
             .sum();
         if deploying && content != indexed {
             bail!("service's {SKILLS_SECTION} holds {content} bytes; its skills list {indexed}");
+        }
+        let ui_bytes = ui_content.map_or(0, <[u8]>::len) as u64;
+        let ui_indexed: u64 = ui.iter().map(|entry| entry.size).sum();
+        if deploying && ui_bytes != ui_indexed {
+            bail!("service's {UI_SECTION} holds {ui_bytes} bytes; its ui list {ui_indexed}");
         }
         for tool in tools
             .iter()
@@ -210,6 +223,7 @@ impl Manifest {
             readme,
             logo,
             skills,
+            ui,
             tools,
             crons,
             buffer,
@@ -244,6 +258,55 @@ impl Manifest {
             tool.validator()
                 .transpose()
                 .with_context(|| format!("tool {}'s parameters", tool.name))?;
+        }
+        anyhow::ensure!(
+            self.ui.len() <= ui::MAX_FILES,
+            "service carries {} ui views, more than {}",
+            self.ui.len(),
+            ui::MAX_FILES
+        );
+        let mut ui_names = BTreeSet::new();
+        let mut ui_total = 0u64;
+        for entry in &self.ui {
+            ui::check_name(&entry.name)?;
+            anyhow::ensure!(
+                ui_names.insert(entry.name.as_str()),
+                "service manifest lists ui {:?} twice",
+                entry.name
+            );
+            anyhow::ensure!(
+                entry.size <= ui::MAX_FILE_BYTES,
+                "ui/{}.html is {} bytes, past the {}-byte limit",
+                entry.name,
+                entry.size,
+                ui::MAX_FILE_BYTES
+            );
+            ui_total = ui_total.saturating_add(entry.size);
+            anyhow::ensure!(
+                ui_total <= ui::MAX_TOTAL_BYTES,
+                "ui files total {ui_total} bytes, past the {}-byte limit",
+                ui::MAX_TOTAL_BYTES
+            );
+            entry
+                .csp
+                .check()
+                .with_context(|| format!("ui.pages.{}", entry.name))?;
+            anyhow::ensure!(
+                self.tools
+                    .iter()
+                    .any(|tool| tool.ui.as_ref() == Some(&entry.name)),
+                "ui page {:?} is named by no tool's `ui`",
+                entry.name
+            );
+        }
+        for tool in &self.tools {
+            if let Some(page) = &tool.ui {
+                anyhow::ensure!(
+                    ui_names.contains(page.as_str()),
+                    "tool {} names ui {page:?}, a page the image does not carry",
+                    tool.name
+                );
+            }
         }
         self.deps.check_secret_declarations()?;
         for (id, credential) in &self.deps.credentials {

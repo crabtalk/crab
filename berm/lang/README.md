@@ -49,7 +49,7 @@ Off the guest's target this is an ordinary library, which is why the `cfg_attr` 
 
 With no cursor, return an empty page at the current head. With a cursor, return committed events strictly after it, in order. Every event carries a stable `id`, its own resume `cursor`, creation time `at` in epoch milliseconds, and typed `data`. The page cursor equals its last event's cursor; an empty page preserves or advances the checkpoint. Cursors must survive restarts. Report expired history as an error. Persist history in the same transaction as the application change. Diagnostic `emit` logs remain available after failed calls and cannot serve this contract.
 
-The host can read these sources through `Host::event_page`. MCP subscriptions and callback delivery are not implemented.
+The host can read these sources through `Host::event_page`. On Cloud, MCP clients subscribe to them, and a save to the data a source read is what has it read again.
 
 ## Standard-library dependencies
 
@@ -71,7 +71,7 @@ The resulting `.wasm` is the whole artifact: one file, every platform.
 
 ## Rotating egress
 
-Use `http::Request::new(method, url, headers, body).rotating().send()` to request rotating egress. The destination needs `[http] fetch` permission. Hosted availability depends on the deployment. Local `crab dev` fetches directly and logs a warning.
+Use `http::Request::new(method, url, headers, body).rotating().send()` to request rotating egress. The destination needs `[http] fetch` permission. Hosted availability depends on the deployment. A local node fetches directly and logs a warning.
 
 ## Runtime secret resources
 

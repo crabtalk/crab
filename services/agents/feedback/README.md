@@ -20,4 +20,4 @@ crab call {{service}} feedback '{"limit":20}'
 
 Messages are kept in the deployment's own database, up to its 64 MiB of storage.
 
-[MCP connection guide](https://crabtalk.ai/docs/guides/mcp)
+[MCP connection guide](https://crabtalk.ai/docs/platform/mcp)

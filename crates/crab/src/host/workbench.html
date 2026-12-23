@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>crab node — MCP App Workbench</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0c0e;
+      --panel: #121418;
+      --surface: #181b21;
+      --border: #262a33;
+      --text: #eceff4;
+      --muted: #8b93a6;
+      --accent: #ff6b35;
+      --ok: #34d399;
+      --err: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); }
+    body { display: grid; grid-template-rows: 46px 1fr; overflow: hidden; }
+    header {
+      display: flex; align-items: center; gap: 10px; padding: 0 14px;
+      border-bottom: 1px solid var(--border); background: var(--panel);
+    }
+    .brand { font-weight: 600; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+    select, button, input, textarea {
+      font: inherit; color: var(--text); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: #3d4454; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+    button.active { border-color: var(--accent); color: var(--accent); }
+    .spacer { flex: 1; }
+    main { display: grid; grid-template-columns: 340px 1fr 340px; min-height: 0; }
+    main.fullscreen { grid-template-columns: 1fr; }
+    main.fullscreen aside { display: none; }
+    aside {
+      border-right: 1px solid var(--border); background: var(--panel);
+      display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    aside.right { border-right: 0; border-left: 1px solid var(--border); }
+    .section { padding: 12px; border-bottom: 1px solid var(--border); }
+    .section h2 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row > * { min-width: 0; }
+    .row select, .row input { flex: 1; }
+    textarea {
+      width: 100%; min-height: 120px; resize: vertical;
+      font: 12px/1.45 var(--mono); background: var(--bg);
+    }
+    .stage {
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      padding: 20px; overflow: auto; background: #0e1014;
+    }
+    .stage.light { background: #e8ebf0; }
+    .frame-wrap {
+      width: 100%; max-width: 640px; background: #14171d; border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      display: flex; flex-direction: column;
+    }
+    .stage.light .frame-wrap { background: #fff; border-color: #d0d6e0; }
+    main.fullscreen .frame-wrap { max-width: 100%; height: 100%; }
+    .frame-bar {
+      display: flex; align-items: center; gap: 8px; padding: 7px 11px;
+      font: 11px var(--mono); color: var(--muted); border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    iframe { width: 100%; height: 520px; border: 0; background: transparent; display: block; }
+    main.fullscreen iframe { flex: 1; height: 100%; }
+    .log { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .entry {
+      border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px;
+      background: var(--bg); font: 11px/1.4 var(--mono);
+    }
+    .entry .meta { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 4px; }
+    .dir-in { color: #60a5fa; }
+    .dir-out { color: var(--ok); }
+    .dir-err { color: var(--err); }
+    .entry pre { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
+    .pill { font: 11px var(--mono); padding: 2px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+    .csp-list { font: 11px/1.5 var(--mono); color: var(--muted); word-break: break-all; }
+    .empty { color: var(--muted); padding: 36px 20px; text-align: center; max-width: 420px; }
+    .link-banner {
+      display: none; padding: 8px 12px; background: #261b14; border-bottom: 1px solid #6b3b1e;
+      font: 12px var(--mono); align-items: center; gap: 8px;
+    }
+    .link-banner.show { display: flex; }
+    .link-banner a { color: var(--accent); text-decoration: underline; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot"></span>crab node <span class="pill">SEP-1865 Workbench</span></div>
+    <select id="serviceSelect" title="Service"></select>
+    <select id="uiSelect" title="UI file"></select>
+    <span id="liveBadge" class="pill" style="display:none">live disk</span>
+    <div class="spacer"></div>
+    <button id="themeBtn" title="Toggle host theme">Theme: Dark</button>
+    <button id="modeBtn" title="Toggle inline / fullscreen">Mode: Inline</button>
+    <button id="reloadBtn" title="Reload UI iframe">Reload UI</button>
+  </header>
+
+  <main id="layout">
+    <aside>
+      <div class="section">
+        <h2>Tool Runner</h2>
+        <div class="row" style="margin-bottom:8px">
+          <select id="toolSelect"></select>
+          <button id="runBtn" class="primary">Run</button>
+        </div>
+        <textarea id="argsInput" spellcheck="false">{}</textarea>
+      </div>
+      <div class="section">
+        <h2>Dev Server Proxy (Optional)</h2>
+        <div class="row">
+          <input id="overrideUrl" placeholder="http://localhost:5173/inbox.html" />
+          <button id="applyUrlBtn">Use</button>
+        </div>
+      </div>
+      <div class="section" style="flex:1; overflow:auto; border-bottom:0">
+        <h2>Declared CSP &amp; URI</h2>
+        <div id="cspInfo" class="csp-list">Select a service with MCP App pages.</div>
+      </div>
+    </aside>
+
+    <section id="stage" class="stage">
+      <div id="emptyState" class="empty" style="display:none">
+        No services with MCP App pages are deployed on this local node yet.
+        Name a page on a public tool with <code>#[tool(ui = "&lt;name&gt;")]</code>, build <code>ui/dist/&lt;name&gt;.html</code>,
+        and run <code>crab deploy</code>.
+      </div>
+      <div id="frameWrap" class="frame-wrap" style="display:none">
+        <div class="frame-bar">
+          <span id="uriLabel">ui://</span>
+          <span class="spacer"></span>
+          <span id="statusLabel">idle</span>
+        </div>
+        <div id="linkBanner" class="link-banner">
+          <span>ui/open-link:</span>
+          <a id="linkTarget" target="_blank" rel="noopener noreferrer"></a>
+          <span class="spacer"></span>
+          <button id="dismissLink">Dismiss</button>
+        </div>
+        <iframe id="sandbox" sandbox="allow-scripts"></iframe>
+      </div>
+    </section>
+
+    <aside class="right">
+      <div class="section row">
+        <h2 style="margin:0; flex:1">SEP-1865 RPC Log</h2>
+        <button id="clearLogBtn">Clear</button>
+      </div>
+      <div id="rpcLog" class="log"></div>
+    </aside>
+  </main>
+
+  <script>
+    const CALLER = __CALLER__;
+    const state = {
+      services: [],
+      service: null,
+      uiName: null,
+      tool: null,
+      theme: 'dark',
+      displayMode: 'inline',
+      overrideUrl: '',
+      lastResult: null,
+      lastArgs: null,
+      nonce: 0,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function logRpc(direction, method, payload) {
+      const el = document.createElement('div');
+      el.className = 'entry';
+      const time = new Date().toLocaleTimeString();
+      const cls = direction === 'in' ? 'dir-in' : direction === 'err' ? 'dir-err' : 'dir-out';
+      const arrow = direction === 'in' ? 'iframe -> host' : direction === 'err' ? 'error' : 'host -> iframe';
+      el.innerHTML = `<div class="meta"><span class="${cls}">${arrow} · ${escapeHtml(method)}</span><span>${time}</span></div><pre>${escapeHtml(JSON.stringify(payload, null, 2))}</pre>`;
+      $('rpcLog').prepend(el);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    }
+
+    function hostContext() {
+      const wrap = $('frameWrap');
+      return {
+        theme: state.theme,
+        displayMode: state.displayMode,
+        availableDisplayModes: ['inline', 'fullscreen'],
+        containerDimensions: {
+          maxWidth: state.displayMode === 'fullscreen' ? window.innerWidth : 640,
+          maxHeight: Math.max(400, window.innerHeight - 120),
+          width: wrap ? wrap.clientWidth : 640,
+        },
+        locale: navigator.language || 'en-US',
+      };
+    }
+
+    function postToIframe(message) {
+      const frame = $('sandbox');
+      if (!frame || !frame.contentWindow) return;
+      frame.contentWindow.postMessage(message, '*');
+      logRpc('out', message.method || `reply #${message.id}`, message);
+    }
+
+    function skeletonFor(schema) {
+      if (!schema || typeof schema !== 'object' || !schema.properties) return {};
+      const out = {};
+      for (const [key, prop] of Object.entries(schema.properties)) {
+        if (prop.default !== undefined) out[key] = prop.default;
+        else if (prop.type === 'string') out[key] = '';
+        else if (prop.type === 'number' || prop.type === 'integer') out[key] = 0;
+        else if (prop.type === 'boolean') out[key] = false;
+        else if (prop.type === 'array') out[key] = [];
+        else if (prop.type === 'object') out[key] = {};
+      }
+      return out;
+    }
+
+    async function invokeLocalTool(serviceName, toolName, args) {
+      const svc = state.services.find((s) => s.name === serviceName);
+      const spec = svc?.tools.find((t) => t.name === toolName);
+      const url = `/services/local/${encodeURIComponent(serviceName)}/tools/${encodeURIComponent(toolName)}`;
+      let res;
+      if (spec && spec.query) {
+        res = await fetch(`${url}?args=${encodeURIComponent(JSON.stringify(args || {}))}`, {
+          method: 'GET',
+          headers: { [CALLER.header]: CALLER.value },
+        });
+      } else {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', [CALLER.header]: CALLER.value },
+          body: JSON.stringify(args || {}),
+        });
+      }
+      const text = await res.text();
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch {}
+      if (!res.ok) {
+        const message = parsed?.error || text || `HTTP ${res.status}`;
+        return { content: [{ type: 'text', text: message }], isError: true };
+      }
+      if (parsed && typeof parsed === 'object' && 'done' in parsed) {
+        const out = String(parsed.done);
+        let structured = undefined;
+        try {
+          const maybe = JSON.parse(out);
+          if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) structured = maybe;
+        } catch {}
+        return structured ? { content: [{ type: 'text', text: out }], structuredContent: structured, isError: false } : { content: [{ type: 'text', text: out }], isError: false };
+      }
+      if (parsed && typeof parsed === 'object' && 'failed' in parsed) {
+        return { content: [{ type: 'text', text: String(parsed.failed) }], isError: true };
+      }
+      return { content: [{ type: 'text', text }], isError: false };
+    }
+
+    function currentService() {
+      return state.services.find((s) => s.name === state.service) || null;
+    }
+
+    function currentUi() {
+      const svc = currentService();
+      return svc?.ui.find((u) => u.name === state.uiName) || null;
+    }
+
+    function mountIframe() {
+      const svc = currentService();
+      const ui = currentUi();
+      if (!svc || !ui) {
+        $('frameWrap').style.display = 'none';
+        $('emptyState').style.display = 'block';
+        return;
+      }
+      $('emptyState').style.display = 'none';
+      $('frameWrap').style.display = 'flex';
+      $('liveBadge').style.display = svc.liveDir ? 'inline-block' : 'none';
+      $('uriLabel').textContent = state.overrideUrl || ui.uri;
+      $('statusLabel').textContent = 'loading';
+      state.nonce += 1;
+      const src = state.overrideUrl
+        ? state.overrideUrl
+        : `/__ui/raw/${encodeURIComponent(svc.name)}/${encodeURIComponent(ui.name)}?v=${state.nonce}`;
+      $('sandbox').src = src;
+      renderCsp(ui);
+    }
+
+    function renderCsp(ui) {
+      const csp = ui.csp || {};
+      const lines = [
+        `URI: ${ui.uri}`,
+        `Tools: ${(ui.tools || []).join(', ') || '(none)'}`,
+        `Digest: ${ui.digest}`,
+        `Size: ${ui.size} bytes`,
+        `connectDomains: ${(csp.connect_domains || []).join(', ') || '(none)'}`,
+        `resourceDomains: ${(csp.resource_domains || []).join(', ') || '(none)'}`,
+        `frameDomains: ${(csp.frame_domains || []).join(', ') || '(none)'}`,
+        `baseUriDomains: ${(csp.base_uri_domains || []).join(', ') || '(none)'}`,
+      ];
+      $('cspInfo').textContent = lines.join('\n');
+    }
+
+    function syncSelectors() {
+      const svcSelect = $('serviceSelect');
+      svcSelect.innerHTML = '';
+      for (const svc of state.services) {
+        const opt = document.createElement('option');
+        opt.value = svc.name;
+        opt.textContent = `${svc.name} (${svc.ui.length} UI)`;
+        svcSelect.appendChild(opt);
+      }
+      if (!state.service || !state.services.some((s) => s.name === state.service)) {
+        state.service = state.services.find((s) => s.ui.length > 0)?.name || state.services[0]?.name || null;
+      }
+      if (state.service) svcSelect.value = state.service;
+
+      const svc = currentService();
+      const uiSelect = $('uiSelect');
+      uiSelect.innerHTML = '';
+      for (const ui of svc?.ui || []) {
+        const opt = document.createElement('option');
+        opt.value = ui.name;
+        opt.textContent = ui.title ? `${ui.name} — ${ui.title}` : ui.name;
+        uiSelect.appendChild(opt);
+      }
+      if (!state.uiName || !(svc?.ui || []).some((u) => u.name === state.uiName)) {
+        state.uiName = svc?.ui[0]?.name || null;
+      }
+      if (state.uiName) uiSelect.value = state.uiName;
+
+      const toolSelect = $('toolSelect');
+      toolSelect.innerHTML = '';
+      const tools = svc?.tools || [];
+      const linked = tools.filter((t) => t.ui === state.uiName);
+      const ordered = [...linked, ...tools.filter((t) => t.ui !== state.uiName)];
+      for (const tool of ordered) {
+        const opt = document.createElement('option');
+        opt.value = tool.name;
+        opt.textContent = tool.ui === state.uiName ? `${tool.name} (linked)` : tool.name;
+        toolSelect.appendChild(opt);
+      }
+      if (!state.tool || !tools.some((t) => t.name === state.tool)) {
+        state.tool = ordered[0]?.name || null;
+      }
+      if (state.tool) {
+        toolSelect.value = state.tool;
+        const spec = tools.find((t) => t.name === state.tool);
+        $('argsInput').value = JSON.stringify(skeletonFor(spec?.parameters), null, 2);
+      }
+      mountIframe();
+    }
+
+    async function loadServices() {
+      const res = await fetch('/__ui/api/services', { cache: 'no-store' });
+      state.services = await res.json();
+      const parts = location.pathname.replace(/^\/__ui\/?/, '').split('/').filter(Boolean);
+      if (parts[0]) state.service = decodeURIComponent(parts[0]);
+      if (parts[1]) state.uiName = decodeURIComponent(parts[1]);
+      syncSelectors();
+    }
+
+    window.addEventListener('message', async (event) => {
+      const frame = $('sandbox');
+      if (!frame || event.source !== frame.contentWindow) return;
+      const msg = event.data;
+      if (!msg || msg.jsonrpc !== '2.0') return;
+      logRpc('in', msg.method || `message`, msg);
+
+      const { id, method, params } = msg;
+      try {
+        if (method === 'ui/initialize') {
+          $('statusLabel').textContent = 'connected';
+          postToIframe({
+            jsonrpc: '2.0',
+            id,
+            result: {
+              protocolVersion: '2026-01-26',
+              hostInfo: { name: 'crab-node-workbench', version: '0.1.0' },
+              hostCapabilities: { openLinks: {}, serverTools: {}, updateModelContext: {} },
+              hostContext: hostContext(),
+            },
+          });
+          return;
+        }
+        if (method === 'ui/notifications/initialized') {
+          if (state.lastArgs !== null) {
+            postToIframe({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: state.lastArgs } });
+          }
+          if (state.lastResult !== null) {
+            postToIframe({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: state.lastResult });
+          }
+          return;
+        }
+        if (method === 'ui/notifications/size-changed') {
+          if (typeof params?.height === 'number' && state.displayMode !== 'fullscreen') {
+            frame.style.height = `${Math.max(160, Math.min(2000, params.height))}px`;
+          }
+          return;
+        }
+        if (method === 'ping') {
+          postToIframe({ jsonrpc: '2.0', id, result: {} });
+          return;
+        }
+        if (method === 'tools/call') {
+          const result = await invokeLocalTool(state.service, params?.name, params?.arguments || {});
+          postToIframe({ jsonrpc: '2.0', id, result });
+          return;
+        }
+        if (method === 'ui/open-link') {
+          const url = String(params?.url || '');
+          $('linkTarget').href = url;
+          $('linkTarget').textContent = url;
+          $('linkBanner').classList.add('show');
+          postToIframe({ jsonrpc: '2.0', id, result: {} });
+          return;
+        }
+        if (method === 'ui/request-display-mode') {
+          state.displayMode = params?.mode === 'fullscreen' ? 'fullscreen' : 'inline';
+          applyDisplayMode();
+          postToIframe({ jsonrpc: '2.0', id, result: { mode: state.displayMode } });
+          return;
+        }
+        if (method === 'ui/message' || method === 'ui/update-model-context') {
+          postToIframe({ jsonrpc: '2.0', id, result: {} });
+          return;
+        }
+        if (id !== undefined) {
+          postToIframe({ jsonrpc: '2.0', id, error: { code: -32601, message: `Unsupported method: ${method}` } });
+        }
+      } catch (err) {
+        logRpc('err', method || 'dispatch', { error: String(err) });
+        if (id !== undefined) {
+          postToIframe({ jsonrpc: '2.0', id, error: { code: -32603, message: String(err) } });
+        }
+      }
+    });
+
+    function applyDisplayMode() {
+      $('layout').classList.toggle('fullscreen', state.displayMode === 'fullscreen');
+      $('modeBtn').textContent = `Mode: ${state.displayMode === 'fullscreen' ? 'Fullscreen' : 'Inline'}`;
+      $('modeBtn').classList.toggle('active', state.displayMode === 'fullscreen');
+      postToIframe({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: hostContext() });
+    }
+
+    $('serviceSelect').addEventListener('change', (e) => {
+      state.service = e.target.value;
+      state.uiName = null;
+      state.tool = null;
+      syncSelectors();
+    });
+    $('uiSelect').addEventListener('change', (e) => {
+      state.uiName = e.target.value;
+      syncSelectors();
+    });
+    $('toolSelect').addEventListener('change', (e) => {
+      state.tool = e.target.value;
+      const spec = currentService()?.tools.find((t) => t.name === state.tool);
+      $('argsInput').value = JSON.stringify(skeletonFor(spec?.parameters), null, 2);
+    });
+    $('runBtn').addEventListener('click', async () => {
+      if (!state.service || !state.tool) return;
+      let args = {};
+      try { args = JSON.parse($('argsInput').value || '{}'); }
+      catch (err) { logRpc('err', 'args', { error: `Invalid JSON: ${err.message}` }); return; }
+      state.lastArgs = args;
+      postToIframe({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: args } });
+      const result = await invokeLocalTool(state.service, state.tool, args);
+      state.lastResult = result;
+      postToIframe({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: result });
+    });
+    $('themeBtn').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      $('themeBtn').textContent = `Theme: ${state.theme === 'dark' ? 'Dark' : 'Light'}`;
+      $('stage').classList.toggle('light', state.theme === 'light');
+      postToIframe({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: hostContext() });
+    });
+    $('modeBtn').addEventListener('click', () => {
+      state.displayMode = state.displayMode === 'inline' ? 'fullscreen' : 'inline';
+      applyDisplayMode();
+    });
+    $('reloadBtn').addEventListener('click', () => {
+      postToIframe({ jsonrpc: '2.0', method: 'ui/resource-teardown', params: {} });
+      mountIframe();
+    });
+    $('applyUrlBtn').addEventListener('click', () => {
+      state.overrideUrl = $('overrideUrl').value.trim();
+      mountIframe();
+    });
+    $('clearLogBtn').addEventListener('click', () => { $('rpcLog').innerHTML = ''; });
+    $('dismissLink').addEventListener('click', () => { $('linkBanner').classList.remove('show'); });
+
+    loadServices();
+  </script>
+</body>
+</html>

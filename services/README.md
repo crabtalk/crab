@@ -11,7 +11,7 @@ The catalog directories are `agents` and `web`. CrabTalk service images use the 
 
 Call an accessible running deployment, or remix a remixable one as your own copy. Catalog membership does not make a deployment public. AEO and Analytics are configured as public services. Private copies can be built from source. Each service documents its setup and state ownership.
 
-Tools declare their discovery classification with `catalog` in `#[tool]`. See the [Service catalog guide](https://crabtalk.ai/docs/guides/catalog) for categories, platform prefixes and job names.
+Tools declare their discovery classification with `catalog` in `#[tool]`. See the [Service catalog guide](https://crabtalk.ai/docs/platform/catalog) for categories, platform prefixes and job names.
 
 Library-only packages live under [services/kits](kits/) and are listed in [crabkit](../crates/crabkit/README.md).
 
@@ -23,7 +23,7 @@ All linked code executes inside the consuming service and uses its secrets and d
 
 ## Building from source
 
-Calling an existing deployment or remixing one needs no local build. To modify a service or deploy your own copy from source, install [Crab](https://crabtalk.ai/docs/guides/quickstart#1-install-the-cli), clone this repository, and select the service directory:
+Calling an existing deployment or remixing one needs no local build. To modify a service or deploy your own copy from source, install [Crab](https://crabtalk.ai/docs/platform/quickstart#1-install-the-cli), clone this repository, and select the service directory:
 
 ```sh
 git clone --branch main --single-branch https://github.com/crabtalk/crab
@@ -34,13 +34,13 @@ crab deploy
 
 Choose a service directory from a catalog, such as `services/web/aeo`. `crab deploy` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README.
 
-For local development, start the host with `crab dev -d`, use `crab --context dev deploy` in the selected service directory, set local credentials with `crab --context dev secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/guides/local).
+For local development, start the node with `crab node start -d`, use `crab --context node deploy` in the selected service directory, set local credentials with `crab --context node secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/platform/local).
 
 ## Checking changes
 
 From the repository root, `cargo nextest run` and `cargo clippy` check every workspace member.
 
-Before publishing or requesting deployment, use `crab budget bench <service-directory> <tool> --cases cases.jsonl --runs 10` ([case format](https://crabtalk.ai/docs/guides/bench)) to profile the built WebAssembly image with representative and largest supported workloads, including error paths. Add headroom, check every budget key against the destination host's ceilings, then rebuild and repeat the workload under the chosen budgets. Native tests and image builds do not establish valid runtime budgets; `crab budget` suggestions do not check ceilings. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
+Before publishing or requesting deployment, use `crab budget bench <service-directory> <tool> --cases cases.jsonl --runs 10` ([case format](https://crabtalk.ai/docs/platform/bench)) to profile the built WebAssembly image with representative and largest supported workloads, including error paths. Add headroom, check every budget key against the destination host's ceilings, then rebuild and repeat the workload under the chosen budgets. Native tests and image builds do not establish valid runtime budgets; `crab budget` suggestions do not check ceilings. See [Sizing a budget](https://crabtalk.ai/docs/platform/budgets#size-a-budget-before-deployment).
 
 Generator Wasm export and schema coverage lives in `crab-openapi` with a local fixture.
 

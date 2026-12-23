@@ -37,6 +37,41 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - run: cargo nextest run
 
+  first-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: first-app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      # crates/sdk/skills is a symlink to skills/, which the SDK's build reads.
+      - if: runner.os == 'Windows'
+        run: git config --global core.symlinks true
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p crab-agent
+      - name: make, build, deploy and call an app
+        shell: bash
+        run: |
+          repo=${PWD##*/}
+          export PATH="$PWD/target/debug:$PATH"
+          cd ..
+          crab new notes
+          cd notes
+          # The scaffold names this version's release tag, which a pull request
+          # comes before.
+          sed -i.bak "s|^berm-lang = .*|berm-lang = { path = \"../$repo/berm/lang\" }|" Cargo.toml
+          grep -q 'berm-lang = { path' Cargo.toml
+          crab build
+          crab node start -d
+          crab deploy --context node
+          crab call --context node notes echo '{"query":"hello"}' | tee answer.json
+          grep -q hello answer.json
+          crab node stop
+
   lint:
     env:
       RUSTFLAGS: -D warnings

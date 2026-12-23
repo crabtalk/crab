@@ -19,6 +19,7 @@ pub(crate) mod sql;
 pub(crate) mod stop;
 pub(crate) mod store;
 pub(crate) mod vars;
+pub(crate) mod watch;
 
 /// `berm.get`, `berm.set` and `berm.delete` for `host`'s services, over the service's own
 /// database when it keeps one and over `service_state` otherwise, and
@@ -28,6 +29,7 @@ pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> Vec<Syscall> {
     let mut syscalls = syscall::store::services(
         move |at: Callsite, key: String| {
             let host = host::alive(&reading);
+            watch::read_shared(&at);
             async move {
                 let host = host?;
                 if let Some(database) = at.database(|| host.kept(&at.service)) {

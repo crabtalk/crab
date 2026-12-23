@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub mod skill;
+pub mod ui;
 
 pub const STATUS: &str = "status";
 pub const SEARCH: &str = "search";
@@ -37,8 +38,8 @@ pub const INSTRUCTIONS: &str = "Use `status` to inspect your current credential 
     Relay operations use this same path.";
 
 pub const STATUS_DESCRIPTION: &str = "Read the current credential type, account and access. API keys report their permissions, expiry, priced-service grants and daily budget and spend. Requires no account-wide key permission. Local caller identities are unverified.";
-pub const SEARCH_DESCRIPTION: &str = "Find public services and tools by text; local hosts search running services. Returns service addresses, descriptions and tool names and titles, without input schemas. Inspect a result before calling it.";
-pub const SERVICES_DESCRIPTION: &str = "List the connected account's and organizations' services, or services on a local host. Inspect a service to read its tools, input schemas and prices.";
+pub const SEARCH_DESCRIPTION: &str = "Find public services and tools by text; local nodes search running services. Returns service addresses, descriptions and tool names and titles, without input schemas. Inspect a result before calling it.";
+pub const SERVICES_DESCRIPTION: &str = "List the connected account's and organizations' services, or services on a local node. Inspect a service to read its tools, input schemas and prices.";
 pub const INSPECT_DESCRIPTION: &str = "Read one service's README, tools, input schemas, prices in USD micros and skills. Supply an address returned by services or search, or an address the user supplied.";
 pub const QUERY_DESCRIPTION: &str = "Run a service tool marked query. Refuses other tools and names call as the alternative. Supply service, tool and input from inspect; paid calls use the key's grants and budget.";
 pub const CALL_DESCRIPTION: &str = "Run a service tool with possible side effects. Supply service, tool and input from inspect; respect the client's confirmation and the key's grants and budget.";
@@ -138,7 +139,7 @@ pub fn inspect_schema() -> Map<String, Value> {
         "properties": {
             "service": {
                 "type": "string",
-                "description": "The service address from services or search; local hosts use an unqualified name.",
+                "description": "The service address from services or search; local nodes use an unqualified name.",
             },
         },
         "required": ["service"],
@@ -152,7 +153,7 @@ pub fn call_schema() -> Map<String, Value> {
         "properties": {
             "service": {
                 "type": "string",
-                "description": "The service address from services or search; local hosts use an unqualified name.",
+                "description": "The service address from services or search; local nodes use an unqualified name.",
             },
             "tool": {
                 "type": "string",

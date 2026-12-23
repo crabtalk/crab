@@ -1,4 +1,4 @@
-use crate::{cmd::dev, context::Context, deployment, project, runtime};
+use crate::{cmd::node, context::Context, deployment, project, runtime};
 use anyhow::{Context as _, Result, bail};
 use berm_api::Manifest;
 use clap::Args;
@@ -74,9 +74,7 @@ impl Deploy {
             None => Client::from(context),
         };
         let client = &client;
-        if client.base == dev::url("") {
-            dev::up()?;
-        }
+        node::up(&client.base)?;
         let mut names = BTreeSet::new();
         let mut services = BTreeMap::new();
         for service in selection.services {
@@ -84,7 +82,7 @@ impl Deploy {
             if !names.insert(name.clone()) {
                 bail!("more than one selected service deploys as {name}");
             }
-            let built = berm_build::build(&service.dir, None)?;
+            let built = project::build(&service.dir)?;
             let bytes =
                 fs::read(&built).with_context(|| format!("cannot read {}", built.display()))?;
             let manifest = Manifest::try_from(bytes.as_slice())
@@ -154,7 +152,7 @@ fn upload(client: &Client, name: &str, seed: &Path) -> Result<String> {
     let Some(into) = copy.to_str() else {
         bail!("the seed's copy {} is not a UTF-8 path", copy.display());
     };
-    // One consistent file, its write-ahead log folded in, while the local host may
+    // One consistent file, its write-ahead log folded in, while the local node may
     // hold the database open.
     Connection::open_with_flags(seed, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .with_context(|| format!("opening the seed {}", seed.display()))?

@@ -1,26 +1,27 @@
-//! The local host — deploys services and serves their tools over MCP.
+//! The local node — deploys services and serves their tools over MCP.
 //!
-//! A thin daemon over [`Host`], run by `crab dev`, with one flat namespace of services, every
-//! one reached through one MCP endpoint.
+//! A thin daemon over [`Host`], run by `crab node start`, with one flat namespace of services,
+//! every one reached through one MCP endpoint.
 
-use crate::host::secrets::Grants;
+use crate::{host::secrets::Grants, node};
 use anyhow::{Context, Result};
 use berm::Service;
 use berm_host::{Alone, Config, Edges, Host, Layers, Stored, System};
 use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 
-pub use dev::{Dev, Status};
+pub use daemon::{Daemon, STATUS, STOP, Status};
 pub use env::Local;
 pub use fetch::Fetch;
 
 mod api;
-mod dev;
+mod daemon;
 mod env;
 mod fetch;
 mod mcp;
 mod secret_resources;
 pub mod secrets;
 mod service;
+mod workbench;
 
 /// Write the host's log lines to stderr, `info` and up of `crab` and `berm` unless
 /// `RUST_LOG` says otherwise.
@@ -74,7 +75,7 @@ impl Node {
             ..Config::default()
         };
         let host = Host::open(
-            &root.join("host.db"),
+            &root.join(node::DB),
             &config,
             Edges {
                 fetch,

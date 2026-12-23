@@ -1,22 +1,24 @@
 //! Where `crab` sends its calls: a named host, and for Cloud, the token and
 //! the account it acts for. Kept in `~/.crab/contexts.toml`, or given by
-//! [`TOKEN`] and the variables beside it, as CI does.
+//! [`TOKEN`] and the variables beside it, as CI does. The context [`NODE`] is
+//! built in and never kept.
 
-use crate::cmd::login;
+use crate::{cmd::login, node};
 use anyhow::{Context as _, Result, bail};
 use crabtalk_sdk::client::{Client, Owner};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, env, fs, io::Write, path::PathBuf};
 use tempfile::NamedTempFile;
 
-/// The context `crab dev` keeps for the address it listens on.
-pub const DEV: &str = "dev";
-
-/// Where `crab dev` listens by default.
-pub const LOCAL: &str = "127.0.0.1:7777";
+/// The built-in context: the local node at the address `node.toml` gives.
+/// In use when no other is, and no stored context may take its name.
+pub const NODE: &str = "node";
 
 /// The file, under `~/.crab`.
 const FILE: &str = "contexts.toml";
+
+/// The environment variable naming the directory in place of `~/.crab`.
+pub const CONFIG: &str = "CRAB_CONFIG";
 
 /// The environment variable holding a Cloud API key. Set, and with no
 /// `--context` given, it and [`ORG`] or [`USER`] are the context in use, on
@@ -38,7 +40,7 @@ pub struct Context {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
     /// The account a Cloud context acts for; a deploy goes to the account its
-    /// `[image] name` names. A context without one is a local host.
+    /// `[image] name` names. A context without one is a local node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<Owner>,
 }
@@ -55,7 +57,7 @@ impl Context {
     }
 
     /// The Cloud whose rates price this context's calls: its host for a Cloud
-    /// context, [`login::CLOUD`] for a local host.
+    /// context, [`login::CLOUD`] for a local node.
     pub fn cloud(&self) -> Client {
         Client::new(match self.owner {
             Some(_) => self.host.clone(),
@@ -86,7 +88,34 @@ impl Contexts {
                 return Err(error).with_context(|| format!("cannot read {}", path.display()));
             }
         };
-        toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))
+        let contexts: Self =
+            toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))?;
+        if contexts.contexts.contains_key(NODE) {
+            bail!(
+                "{} keeps a context named {NODE:?}, a name only the built-in context takes; rename it there",
+                path.display()
+            );
+        }
+        Ok(contexts)
+    }
+
+    /// Keep `context` as `name`, in place of one already named so.
+    pub fn insert(&mut self, name: &str, context: Context) -> Result<()> {
+        reserved(name)?;
+        self.contexts.insert(name.to_owned(), context);
+        Ok(())
+    }
+
+    /// Forget context `name`, and stop using it when it was in use.
+    pub fn remove(&mut self, name: &str) -> Result<()> {
+        reserved(name)?;
+        if self.contexts.remove(name).is_none() {
+            bail!("no context named {name:?}");
+        }
+        if self.current.as_deref() == Some(name) {
+            self.current = None;
+        }
+        Ok(())
     }
 
     /// Write the file, readable by its owner alone from before it holds a
@@ -131,11 +160,15 @@ impl Contexts {
                 owner: Some(owner),
             });
         }
-        let Some(name) = name.or(self.current.as_deref()) else {
-            bail!(
-                "no context in use: sign in to Cloud with `crab auth login`, or start the local host with `crab dev`"
-            );
-        };
+        let name = name.or(self.current.as_deref()).unwrap_or(NODE);
+        if name == NODE {
+            return Ok(Context {
+                host: node::Config::load()?.url(),
+                token: None,
+                account_id: None,
+                owner: None,
+            });
+        }
         match self.contexts.get(name) {
             Some(context) => Ok(context.clone()),
             None => bail!("no context named {name:?}; `crab context ls` lists them"),
@@ -143,17 +176,27 @@ impl Contexts {
     }
 
     /// The Cloud that prices the calls of context `name`, or of the one in
-    /// use, and explains error codes: [`Context::cloud`], or [`login::CLOUD`]
-    /// when no context is in use.
+    /// use, and explains error codes: [`Context::cloud`].
     pub fn cloud(&self, name: Option<&str>) -> Result<Client> {
-        if name.is_none() && self.current.is_none() && env::var(TOKEN).is_err() {
-            return Ok(Client::new(login::CLOUD));
-        }
         Ok(self.get(name)?.cloud())
+    }
+
+    /// Every context by name, the built-in [`NODE`] first, and the name of
+    /// the one in use.
+    pub fn all(&self) -> Result<(Vec<(String, Context)>, &str)> {
+        let mut all = vec![(NODE.to_owned(), self.get(Some(NODE))?)];
+        all.extend(
+            self.contexts
+                .iter()
+                .map(|(name, at)| (name.clone(), at.clone())),
+        );
+        Ok((all, self.current.as_deref().unwrap_or(NODE)))
     }
 
     /// Name context `old` `new`, keeping it in use when it was.
     pub fn rename(&mut self, old: &str, new: &str) -> Result<()> {
+        reserved(old)?;
+        reserved(new)?;
         if self.contexts.contains_key(new) {
             bail!("a context named {new:?} already exists");
         }
@@ -168,9 +211,25 @@ impl Contexts {
     }
 }
 
-/// `~/.crab`, where `crab` keeps its contexts and the local host's root.
+/// Refuse `name` when it is the built-in context's.
+pub fn reserved(name: &str) -> Result<()> {
+    if name == NODE {
+        bail!(
+            "{NODE:?} is the built-in context, the local node; it cannot be added, renamed or removed"
+        );
+    }
+    Ok(())
+}
+
+/// `~/.crab`, where `crab` keeps its contexts, or the directory [`CONFIG`]
+/// names.
 pub fn dir() -> Result<PathBuf> {
-    Ok(PathBuf::from(env::var("HOME").context("HOME is not set")?).join(".crab"))
+    if let Some(dir) = env::var_os(CONFIG).filter(|dir| !dir.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    Ok(env::home_dir()
+        .context("cannot find the home directory")?
+        .join(".crab"))
 }
 
 fn path() -> Result<PathBuf> {

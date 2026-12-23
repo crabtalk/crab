@@ -1,4 +1,4 @@
-use crab_agent::context::{Context, Contexts, ORG, TOKEN, USER};
+use crab_agent::context::{CONFIG, Context, Contexts, NODE, ORG, TOKEN, USER};
 use crabtalk_sdk::client::Owner;
 use std::collections::HashMap;
 
@@ -68,9 +68,10 @@ fn an_image_owner_is_the_contexts_own_account_or_an_org() {
 }
 
 #[test]
-fn with_no_context_in_use_a_command_is_refused_and_cloud_explains() {
+fn with_no_context_in_use_the_local_node_is_and_cloud_explains() {
     let contexts = Contexts::default();
-    assert!(contexts.get_from(None, env(&[])).is_err());
+    let node = contexts.get_from(None, env(&[])).unwrap();
+    assert!(node.owner.is_none() && node.token.is_none());
     if std::env::var(TOKEN).is_err() {
         assert_eq!(
             contexts.cloud(None).unwrap().base,
@@ -95,6 +96,16 @@ fn a_renamed_context_stays_in_use() {
     assert!(contexts.rename("prod", "dev").is_err());
 }
 
+#[test]
+fn the_built_in_context_cannot_be_added_renamed_or_removed() {
+    let mut contexts = named();
+    let local = contexts.contexts["staging"].clone();
+    assert!(contexts.insert(NODE, local).is_err());
+    assert!(contexts.rename("staging", NODE).is_err());
+    assert!(contexts.rename(NODE, "local").is_err());
+    assert!(contexts.remove(NODE).is_err());
+}
+
 #[cfg(unix)]
 #[test]
 fn the_contexts_file_is_readable_by_its_owner_alone() {
@@ -103,12 +114,12 @@ fn the_contexts_file_is_readable_by_its_owner_alone() {
     let output = Command::new(env!("CARGO_BIN_EXE_crab"))
         .args(["context", "add", "cloud", "https://cloud.example"])
         .args(["--token", "ck_secret", "--user", "alice"])
-        .env("HOME", home.path())
+        .env(CONFIG, home.path())
         .env_remove(TOKEN)
         .output()
         .unwrap();
     assert!(output.status.success());
-    let file = home.path().join(".crab/contexts.toml");
+    let file = home.path().join("contexts.toml");
     let mode = std::fs::metadata(file).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }

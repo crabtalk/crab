@@ -9,7 +9,7 @@ use crabtalk_sdk::client::Owner;
 use serde::Serialize;
 use std::io::Read;
 
-/// Name `host` as `name`: a local host, or with a key and `org` or `user`, Cloud.
+/// Name `host` as `name`: a local node, or with a key and `org` or `user`, Cloud.
 /// The key is `token`, or read from stdin when `token_stdin`.
 pub fn add(
     name: &str,
@@ -38,15 +38,15 @@ pub fn add(
         bail!("a Cloud context takes both `--token` and `--org` or `--user`");
     }
     let mut contexts = Contexts::load()?;
-    contexts.contexts.insert(
-        name.to_owned(),
+    contexts.insert(
+        name,
         Context {
             host: host.to_owned(),
             token,
             account_id: None,
             owner,
         },
-    );
+    )?;
     contexts.save()?;
     eprintln!("added {name}");
     Ok(())
@@ -74,25 +74,22 @@ struct Listed<'a> {
 
 pub fn ls(json: bool) -> Result<()> {
     let contexts = Contexts::load()?;
-    let current = contexts.current.as_deref();
-    let rows = contexts
-        .contexts
-        .iter()
-        .map(|(name, at)| (name.as_str(), at));
+    let (all, current) = contexts.all()?;
     if json {
-        let listed: Vec<Listed> = rows
+        let listed: Vec<Listed> = all
+            .iter()
             .map(|(name, at)| Listed {
                 name,
                 host: &at.host,
                 owner: &at.owner,
                 signed_in: at.token.is_some(),
-                current: Some(name) == current,
+                current: name == current,
             })
             .collect();
         return terminal::json(&listed);
     }
-    for (name, at) in rows {
-        let mark = if Some(name) == current { "*" } else { " " };
+    for (name, at) in &all {
+        let mark = if name == current { "*" } else { " " };
         match &at.owner {
             Some(Owner::Org(org)) => println!("{mark} {name}  {}  org {org}", at.host),
             Some(Owner::User(user)) => {
@@ -115,12 +112,7 @@ pub fn rename(old: &str, new: &str) -> Result<()> {
 
 pub fn rm(name: &str) -> Result<()> {
     let mut contexts = Contexts::load()?;
-    if contexts.contexts.remove(name).is_none() {
-        bail!("no context named {name:?}");
-    }
-    if contexts.current.as_deref() == Some(name) {
-        contexts.current = None;
-    }
+    contexts.remove(name)?;
     contexts.save()?;
     eprintln!("removed {name}");
     Ok(())

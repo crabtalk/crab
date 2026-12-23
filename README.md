@@ -35,14 +35,14 @@ For a coding agent, `npx skills add crabtalk/crab` installs the [skills](skills)
 
 ## Quick start
 
-Create a service and call it on the local host:
+Create a service and call it on the local node:
 
 ```sh
 crab new example
 cd example
-crab dev -d
-crab --context dev deploy
-crab --context dev call example echo '{"query":"hello"}'
+crab node start -d
+crab deploy
+crab call example echo '{"query":"hello"}'
 ```
 
 `crab build` installs missing build tools. To deploy the same service to CrabTalk Cloud:
@@ -65,7 +65,7 @@ crab deploy
 ## Learn more
 
 - [Documentation](https://crabtalk.ai/docs): guides for writing, running and deploying services.
-- [Self-hosting](https://crabtalk.ai/docs/guides/self-hosting): run services with crab on your own machines.
+- [Self-hosting](https://crabtalk.ai/docs/platform/self-hosting): run services with crab on your own machines.
 - [llms.txt](https://crabtalk.ai/llms.txt): CrabTalk for agents, with every docs page in Markdown.
 
 ## Development

@@ -1,4 +1,4 @@
-//! Outbound HTTP from the local host.
+//! Outbound HTTP from the local node.
 
 use anyhow::{Context, Result, bail};
 use axum::http::StatusCode;

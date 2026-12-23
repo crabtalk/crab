@@ -1,7 +1,7 @@
-//! The HTTP client for a CrabTalk Cloud deployment, and for a local host.
+//! The HTTP client for a CrabTalk Cloud deployment, and for a local node.
 //!
 //! One [`Client`] holds the transport; each submodule hangs that surface's calls
-//! off it. A local host answers Cloud's service paths for one account,
+//! off it. A local node answers Cloud's service paths for one account,
 //! [`LOCAL`], and none of its account routes.
 
 use crate::error::{ApiError, ErrorResponse, RequestLink};
@@ -29,13 +29,13 @@ const RETRIES: usize = 3;
 /// returned as it is.
 const MAX_WAIT: Duration = Duration::from_secs(60);
 
-/// A connection to a CrabTalk Cloud deployment or a local host.
+/// A connection to a CrabTalk Cloud deployment or a local node.
 #[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
     pub base: String,
     pub token: Option<String>,
-    /// The account Cloud deploys under; `None` for a local host.
+    /// The account Cloud deploys under; `None` for a local node.
     pub owner: Option<Owner>,
 }
 
@@ -92,7 +92,7 @@ impl Client {
     }
 
     /// The account the service calls act under on Cloud. Without one, they
-    /// address a local host.
+    /// address a local node.
     pub fn owner(mut self, owner: Owner) -> Self {
         self.owner = Some(owner);
         self
@@ -106,7 +106,7 @@ impl Client {
     }
 
     /// The account the service paths are under: the context's on Cloud, and
-    /// [`LOCAL`] on a local host.
+    /// [`LOCAL`] on a local node.
     pub(crate) fn addressed(&self) -> Owner {
         self.owner
             .clone()

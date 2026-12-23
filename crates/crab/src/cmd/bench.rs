@@ -3,7 +3,7 @@
 use crate::{
     format,
     host::{self, secrets::Grants},
-    project, runtime, terminal,
+    node, project, runtime, terminal,
 };
 use anyhow::{Context, Result, ensure};
 use berm::{
@@ -319,7 +319,7 @@ impl Report {
             };
             let own = Own::default();
             let host = Host::<Local>::open(
-                &directory.path().join("host.db"),
+                &directory.path().join(node::DB),
                 &Config {
                     databases: directory.path().join("databases"),
                     cache_dir: Some(root.path().join("cache")),
@@ -509,7 +509,7 @@ impl Report {
 pub fn run(cloud: impl FnOnce() -> Result<Client>, bench: &Bench, json: bool) -> Result<ExitCode> {
     let cases = Case::read(&bench.cases)?;
     let project = project::read(&bench.dir)?;
-    let image = fs::read(berm_build::build(&bench.dir, None)?)?;
+    let image = fs::read(project::build(&bench.dir)?)?;
     let (metering, source) = if bench.offline {
         (None, "unpriced (--offline)")
     } else {

@@ -1,9 +1,9 @@
 # crab
 
-The [local host](https://crabtalk.ai/docs/guides/local), and the command-line client for it and CrabTalk Cloud.
+The [local node](https://crabtalk.ai/docs/platform/local), and the command-line client for it and CrabTalk Cloud.
 
 ```sh
-crab dev -d
+crab node start -d
 crab new example
 cd example
 crab build
@@ -22,7 +22,7 @@ crab rm example
 
 Host calls are discovered from the linked Wasm imports. Set allowed outbound destinations under `[http]` with `fetch = ["api.example.com"]`. Credential hosts join `fetch`; list only other direct destinations under `[http] fetch`. Missing or empty lists add no hosts; linked libraries contribute their destinations.
 
-`crab build` builds source and prints its image path. `crab deploy [dir]` builds and deploys your source, selecting workspace services with `-p`. A service whose `crab.toml` sets `deploy = false` is left out unless its own directory or `-p` names it. `crab remix owner/name [dir]` writes a remix's folder and `crab remix` in it deploys the remix. On the local host, `crab remix` stores the image it runs, downloading it when needed.
+`crab build` builds source and prints its image path. `crab deploy [dir]` builds and deploys your source, selecting workspace services with `-p`. A service whose `crab.toml` sets `deploy = false` is left out unless its own directory or `-p` names it. `crab remix owner/name [dir]` writes a remix's folder and `crab remix` in it deploys the remix. On the local node, `crab remix` stores the image it runs, downloading it when needed.
 
 ```toml
 # When the host calls each `#[tool(cron)]` tool: five fields, minute to day of
@@ -51,45 +51,64 @@ name = "alice/example"
 public = true
 remix = true
 logo = "https://example.com/logo.svg"
+
+[listing]
+tagline = "Search your notes"
+category = "Productivity"
+privacy = "https://example.com/privacy"
+terms = "https://example.com/terms"
+support = "https://example.com/support"
+declines = ["delete every note", "what's the weather"]
 ```
 
 `logo` is optional and must be an absolute HTTPS URL. Builds and deployments reject invalid values without fetching the image. The URL belongs to the service image and is retained by deployments; linked libraries do not contribute a logo.
 
-A service carries the [Agent Skills](https://agentskills.io/specification) in `skills/` beside its `crab.toml`, or in the directory `[image] skills` names. Each subdirectory is one skill: a `SKILL.md` whose YAML frontmatter has `name`, equal to the directory's name, and `description`, plus any other files. Entries whose names start with `.` are left out. The build embeds every file in the image and refuses a skill of more than 512 files or 16 MiB. Linked libraries do not contribute skills. `crab inspect` lists a service's skills; the local host's MCP names each in `inspect` and serves its files at `crab://NAME/skills/SKILL/PATH`.
+A service carries the [Agent Skills](https://agentskills.io/specification) in `skills/` beside its `crab.toml`, or in the directory `[image] skills` names. Each subdirectory is one skill: a `SKILL.md` whose YAML frontmatter has `name`, equal to the directory's name, and `description`, plus any other files. Entries whose names start with `.` are left out. The build embeds every file in the image and refuses a skill of more than 512 files or 16 MiB. Linked libraries do not contribute skills. `crab inspect` lists a service's skills; the local node's MCP names each in `inspect` and serves its files at `crab://NAME/skills/SKILL/PATH`.
+
+With `[listing]`, `crab build` also writes the service's plugin bundle to `target/berm/bundle/NAME/` and names what each marketplace still needs. The bundle holds Agent Plugins' `plugin.json` and `mcp.json`, with ChatGPT's listing and review cases under `extensions["com.openai"]`; Claude Code's `.claude-plugin/plugin.json` and `.mcp.json`, which Grok Build also reads; Antigravity's `.antigravity-plugin/plugin.json` and `mcp_config.json`; the logo fetched from `[image] logo` into `assets/`; the README; and `skills/`. Each points at the service's MCP server, `https://OWNER.crabtalk.app/NAME`. The description, homepage and license come from `Cargo.toml`; a `license-file` is copied in as `LICENSE`. Claude's plugin directory takes a README of at least 40 words. Public tools' `prompt`s become suggested prompts and positive review cases, and `declines` become negative review cases. `tagline` holds at most 30 characters, each URL is HTTPS, and `[listing]` needs `[image] name`.
 
 Tools declare access, price, catalog and `budget(...)` on `#[tool]`. A tool without `access` is internal; `"public"` takes every signed-in caller, services included, and `"anonymous"` also takes calls with no sign-in. Who else a tool admits is its own check on `berm_lang::caller()`. Price is in USD micros, at least 100 when set. The title is the first doc-comment line, at most 60 characters and without a final period; the remaining comment is the description. Every declaration, including price, is compiled into the image. `crab.toml` refuses `[tools]`.
 
 The build embeds `[storage] size` as the image's default reservation. New deployments use it when no size is supplied; redeployments keep their existing reservation unless explicitly resized. The default is 1 GiB for shared storage and zero for a service using caller storage alone.
 
-A service keeps caller storage when it has caller migrations: `migrations/caller`, or the directory `[storage.migrations] caller` names. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local host, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab storage ls NAME` to see caller metadata for a service you operate. A deploy runs new caller migrations on every caller's file before it switches, and is refused with `E0087` when one fails; keep each migration working with the previous code, removing a column only in a later deploy.
+A service keeps caller storage when it has caller migrations: `migrations/caller`, or the directory `[storage.migrations] caller` names. Service code uses `berm_lang::caller_storage` to read and write data scoped to the verified caller. On Cloud, the billed account's plan bounds the bytes held. With the local node, the unchecked caller (default `local`) and any supplied end user select the file. Removing a local deployment retains its caller files. Use `crab storage` to list your files and `crab storage ls NAME` to see caller metadata for a service you operate. A deploy runs new caller migrations on every caller's file before it switches, and is refused with `E0087` when one fails; keep each migration working with the previous code, removing a column only in a later deploy.
 
-The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; a remix may set its own in `crab.remix.toml`. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab deploy` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local host takes none.
+The build embeds `[schedules]` in the image. Every deploy applies those schedules; an omitted tool has no schedule. Build a new image to change them; a remix may set its own in `crab.remix.toml`. A write that would take the database past `size` fails, and a deploy is refused while the database holds more than its `size`. On a service's first deploy to Cloud, `crab deploy` uploads a copy of `seed` and the service's SQL and key-value data start from it. SQL seeds must hold to the image's migrations: those recorded as applied are the image's first, unchanged. Services without SQL accept a seed containing only exported key-value state. An existing service takes no seed, and the local node takes none.
 
 `berm_lang::var("keywords")` answers the value in `crab.toml`, or a remix's own from its `crab.remix.toml`; a var `[vars]` does not declare is refused. An empty value is one a remix must set; the README says what each var is for. A service declares at most 32, each name letters, digits and `_`, each value at most 4096 bytes. `crab inspect NAME` shows each var's declared value and, to the service's owners, a remix's own. Linked libraries do not contribute variable declarations; declare the settings your deployment needs itself.
 
 ## Developing
 
-`crab dev` runs the local host on `127.0.0.1:7777`, its root `~/.crab/host`, in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `host.log` under its root. It is one per machine and knows nothing of directories. It keeps the context `dev` on the address it listens on, in use when no context is, and services reach it through `crab deploy` on that context, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab dev status` prints its pid, root and start, and `crab dev stop` stops it.
+`crab node start` runs the local node on `127.0.0.1:7777` in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `node.log` under its data root. It is one per machine and knows nothing of directories. Services reach it through `crab deploy` on the context `node`, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab node status` prints its pid, data root and start, and `crab node stop` stops it.
 
-`crab --context dev auth status` probes the local host at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
+| File | Written by | Override |
+|---|---|---|
+| `~/.crab/contexts.toml` | `crab auth login`, `crab context` | `CRAB_CONFIG` names the directory |
+| `~/.config/crab/node.toml` | you; no command writes it | `--config-file` |
+| `~/.local/share/crab/`: `node.db`, `node.log`, `images/`, `databases/`, `cache/` | the node | `--data-root`, or `data_root` in `node.toml` |
+| `$XDG_RUNTIME_DIR/crab/` (`$TMPDIR/crab-<uid>/` without it) | the node, while it runs | `--exec-root`, or `exec_root` in `node.toml` |
+
+`node.toml` takes `addr`, `data_root`, `exec_root`, `max_call_depth`, `max_cpu_millis` and `max_call_seconds`, every key optional. A flag to `crab node start` wins over its key for that run and is never saved. `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the defaults; on Windows they are `%APPDATA%\crab` and `%LOCALAPPDATA%\crab`.
+
+`crab --context node auth status` probes the local node at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
 
 ## Contexts
 
-`crab` talks to the host its context names, the way `kubectl` picks a cluster. `crab auth login` keeps a Cloud context, `cloud` unless named, and puts it in use; `crab dev` keeps `dev`, the local host, and puts it in use when no context is. With no context in use, a command that needs a host says to sign in or start the local host, and `crab explain` asks Cloud. `--context` picks another for one command.
+`crab` talks to the host its context names, the way `kubectl` picks a cluster. `crab auth login` keeps a Cloud context, `cloud` unless named, and puts it in use; the built-in context `node` is the local node at the address `node.toml` gives, and is in use when no other context is; it is never stored, and `crab context add`, `rename` and `rm` refuse its name. `crab explain` asks Cloud. `--context` picks another for one command.
 
 ```sh
 crab context add ci https://api.crabtalk.ai --token "$KEY" --org acme
 crab context use ci
 crab context ls
 crab context rename ci acme
-crab context use dev
+crab context use node
 ```
 
 A service's manifest declares its secrets and their destinations. `crab secret ls NAME` lists names and hosts, never values. `crab secret fill NAME`, run by a person at a terminal, shows each credential's guide and fixed manifest hosts, then provisions or replaces the values they enter. On Cloud provisioning requires a signed-in owner. `crab secret request NAME` prints a link where an owner supplies unset credentials; `--credential ID` requests one again for rotation. `--copy KEY=VALUE` supplies provider setup values such as a callback URL. For direct provisioning, `printf %s "$VALUE" | crab secret put NAME SECRET` provisions or replaces a declared secret; `crab secret rm NAME SECRET` revokes one. Cloud CLI sessions open a browser approval request for revocation. API keys with `services:write` revoke directly. Outbound credentials need `hosts` in `[credentials]`; a hostless credential has no outbound destinations. Changing manifest destinations requires fresh provisioning. Saved values are never returned, including fields with `masked = false`.
 
 Runtime secret resources belong to the account and have stable opaque IDs. A service using them declares `secret_resources = true` and its HTTP permissions. On Cloud, `crab secret resource request SERVICE "Research Bot" --host api.example.com` prints a secure provisioning link and the future secret ID. A signed-in owner of the secret’s account supplies the value and approves the grant there. The target can be a service in that account or a public service it can call in another account. Use `--id ID` to rotate an existing resource through the same flow. At a person's terminal, `crab secret resource create NAME` and `rotate ID` read the value from stdin. `resource ls` shows metadata, `resource grant ID SERVICE --host HOST` grants a service access, `resource revoke ID SERVICE` removes that grant, and `resource rm ID` deletes the secret and all grants. Cloud writes require a signed-in session; API keys can propose secure requests. Use `{secret:ID}` in outgoing headers or bodies. An authenticated call can use runtime secrets owned by its account. Scheduled calls require the service to bind the resource during an authenticated write call and hold a current grant for the destination. Use declared named secrets for credentials used on behalf of other callers. Grants never expand HTTP permissions, and secret values are never returned. Resource creation, rotation and grants do not redeploy the service.
 
-A context with a token and `--org` or `--user` is Cloud. `crab deploy` sends built images to the selected host. On Cloud each service goes to the account its `[image] name` names, `name = "acme/search"` deploying into `acme`; the context only signs in, a deploy refuses `--org`, and the services one deploy selects name one account. `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. The local host requires no account.
+A context with a token and `--org` or `--user` is Cloud. `crab deploy` sends built images to the selected host. On Cloud each service goes to the account its `[image] name` names, `name = "acme/search"` deploying into `acme`; the context only signs in, a deploy refuses `--org`, and the services one deploy selects name one account. `crab remix` deploys a remix of an image from Cloud. A write permission includes its resource’s read permission. Cloud deployments made with a CLI session wait for browser approval; `--yes` requires an API key with `deployments:write`. The local node requires no account.
 
 `crab usage NAME` reports sampled database allocation in its Database column. WAL, logs and runtime caches are excluded; older hosts without database samples show `—`.
 
@@ -150,17 +169,17 @@ steps:
 ```
 
 
-`crab new` writes a service crate pinning `berm-lang` to the CLI release tag; it needs no running host.
+`crab new` writes a service crate pinning `berm-lang` to the CLI release tag; it needs no running host. `crab new NAME --ui vanilla|svelte|react` adds an MCP App page: a Vite project in `ui/` that builds `ui/dist/message.html`, `[ui] build` and `watch` in `crab.toml`, and `recall` opening the page with `ui = "message"`. Run `npm install --prefix ui` before the first `crab build`.
 
 `crab inspect .` builds the service in the current directory and reads its image; `crab inspect ./services/foo` selects another directory, and `-p` selects services in a workspace. Arguments starting with `.` or `/` are directories; other arguments are service addresses. `--json` prints the built manifest. Local inspection shows tool access, prices, budgets and catalog jobs; it has no deployment runtime, unresolved secrets or Cloud quote.
 
 `inspect` prints a service's README, a table of its tools with each one's access, title, catalog job, price, marks and description, and each tool's JSON Schema as the argument list it describes. On Cloud, `inspect owner/name` shows another account's public service: its README and public tools, without what only its owners see.
 
-`inspect` shows the most one call of each tool may use, which `budget(...)` on `#[tool]` sets; `budget NAME TOOL` prints what its runs used and a suggested `budget`, without checking host ceilings. `call` calls one public tool and prints what the call used on stderr; `usage` prints a service's meters over the last 30 days, a day each. Agents reach tools over MCP. On the local host, `call` defaults to the unchecked caller `local`; `--anonymous` calls without a caller and reaches only anonymous tools. `--caller alice --issuer https://id.example --user 42` makes the call as that caller and user, unchecked, so a service reading `berm_lang::caller()` runs as it would for them on Cloud. These identity flags are local-only; Cloud uses the credential.
+`inspect` shows the most one call of each tool may use, which `budget(...)` on `#[tool]` sets; `budget NAME TOOL` prints what its runs used and a suggested `budget`, without checking host ceilings. `call` calls one public tool and prints what the call used on stderr; `usage` prints a service's meters over the last 30 days, a day each. Agents reach tools over MCP. On the local node, `call` defaults to the unchecked caller `local`; `--anonymous` calls without a caller and reaches only anonymous tools. `--caller alice --issuer https://id.example --user 42` makes the call as that caller and user, unchecked, so a service reading `berm_lang::caller()` runs as it would for them on Cloud. These identity flags are local-only; Cloud uses the credential.
 
 Service code calls a running deployment with `berm_lang::call("owner/service", tool, args)` without a `calls` declaration. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect owner/service --idl` writes `idls/service.json`, retaining its owner for generated calls.
 
-Before deployment, measure the built WebAssembly tool on the local host with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 300,000,000 µs CPU (5 min), 1,000,000 rows read, 1,000,000 written and 128 MiB memory; a tool that declares no CPU budget gets 100 ms. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/guides/budgets#size-a-budget-before-deployment).
+Before deployment, measure the built WebAssembly tool on the local node with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 300,000,000 µs CPU (5 min), 1,000,000 rows read, 1,000,000 written and 128 MiB memory; a tool that declares no CPU budget gets 100 ms. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/platform/budgets#size-a-budget-before-deployment).
 
 `status({})` reads the current credential and access on Cloud without `keys:read`; on the local MCP endpoint it reports the unverified caller, or no caller.
 
@@ -176,9 +195,9 @@ A call that failed, trapped included, keeps its tool, arguments, caller and the 
 crab budget bench services/web/aeo audit --cases cases.jsonl --runs 10
 ```
 
-`bench DIRECTORY TOOL` builds and runs JSON Lines workloads on a temporary local host. Cases supply argument objects and HTTP responses, including headers, body files and optional response delays. Each case starts with a fresh migrated database; repetitions share its state. `--live-http` sends real requests instead of fixtures. The command uploads nothing.
+`bench DIRECTORY TOOL` builds and runs JSON Lines workloads on a temporary local node. Cases supply argument objects and HTTP responses, including headers, body files and optional response delays. Each case starts with a fresh migrated database; repetitions share its state. `--live-http` sends real requests instead of fixtures. The command uploads nothing.
 
-The report measures the tool's own CPU, rows and peak memory and suggests a budget with 1.5× headroom. Checks use runtime default ceilings. Incomplete runs and unexpected failures prevent a suggestion; an over-ceiling suggestion is reported without clipping. Exit `2` means the workload or budget did not pass. The whole-chain cost estimate uses rates from the signed-in Cloud context. With `--offline`, without a Cloud login, or when the rates request fails, the report gives measurements only. `--json` gives structured measurements with null costs when rates are unavailable. [Case format and limits](https://crabtalk.ai/docs/guides/bench).
+The report measures the tool's own CPU, rows and peak memory and suggests a budget with 1.5× headroom. Checks use runtime default ceilings. Incomplete runs and unexpected failures prevent a suggestion; an over-ceiling suggestion is reported without clipping. Exit `2` means the workload or budget did not pass. The whole-chain cost estimate uses rates from the signed-in Cloud context. With `--offline`, without a Cloud login, or when the rates request fails, the report gives measurements only. `--json` gives structured measurements with null costs when rates are unavailable. [Case format and limits](https://crabtalk.ai/docs/platform/bench).
 
 ## Publication and images
 

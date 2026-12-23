@@ -13,7 +13,7 @@ crab call {{service}} search '{"query":"custom domain"}'
 `search` answers up to ten sections, best first, each with its page URL, title, heading, the section's anchor and an excerpt. Then read the page, or only the section:
 
 ```sh
-crab call {{service}} read '{"page":"/docs/guides/domains","section":"limits"}'
+crab call {{service}} read '{"page":"/docs/platform/service-mcp","section":"custom-domains"}'
 ```
 
 `read` with no `page` lists every page it holds. `grep` answers up to fifty lines that hold a text, ignoring case:
@@ -22,7 +22,7 @@ crab call {{service}} read '{"page":"/docs/guides/domains","section":"limits"}'
 crab call {{service}} grep '{"text":"crab domain add"}'
 ```
 
-All four (`search`, `read`, `grep`, and `status`) are read-only and free. `status` reports the configured docs URL, indexed page and section counts, failed fetches, last crawl timestamp, and indexed pages. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, with no sign-in since all four take anonymous calls (see [service MCP servers](https://crabtalk.ai/docs/guides/service-mcp)), or through [CrabTalk MCP](https://crabtalk.ai/docs/guides/mcp).
+All four (`search`, `read`, `grep`, and `status`) are read-only and free. `status` reports the configured docs URL, indexed page and section counts, failed fetches, last crawl timestamp, and indexed pages. It also serves a skill, `docs`, over MCP's skills extension: it tells an agent to search, read the section and grep for exact names before answering, and to cite the page. Agents call them through its own MCP server, with no sign-in since all four take anonymous calls (see [service MCP servers](https://crabtalk.ai/docs/platform/service-mcp)), or through [CrabTalk MCP](https://crabtalk.ai/docs/platform/mcp).
 
 ## Crawling
 

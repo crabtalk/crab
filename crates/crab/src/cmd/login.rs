@@ -1,7 +1,7 @@
 //! Sign in to Cloud by browser approval and keep the credential as a context.
 
 use crate::{
-    context::{Context, Contexts},
+    context::{self, Context, Contexts},
     runtime, terminal,
 };
 use anyhow::{Result, bail};
@@ -15,6 +15,7 @@ use std::{thread, time::Duration};
 pub const CLOUD: &str = "https://api.crabtalk.ai";
 
 pub fn run(name: &str, host: &str, device: bool) -> Result<()> {
+    context::reserved(name)?;
     let host = host.trim_end_matches('/');
     let client = Client::new(host);
     let asked = if device {
@@ -63,15 +64,15 @@ fn keep(name: &str, host: &str, token: String, account: Option<PublicAccount>) -
     };
     let who = handle.unwrap_or_else(|| id.clone());
     let mut contexts = Contexts::load()?;
-    contexts.contexts.insert(
-        name.to_owned(),
+    contexts.insert(
+        name,
         Context {
             host: host.to_owned(),
             token: Some(token),
             account_id: Some(id),
             owner: Some(Owner::User(who.clone())),
         },
-    );
+    )?;
     contexts.current = Some(name.to_owned());
     contexts.save()?;
     eprintln!("signed in as {who} on {host}, as context {name}");

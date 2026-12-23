@@ -2,6 +2,7 @@
 
 use crate::project;
 use anyhow::{Context, Result, bail};
+use clap::ValueEnum;
 use std::{fs, path::Path};
 
 /// The release a scaffold's `berm-lang` comes from: crab's tag `v<SDK>`, the
@@ -16,7 +17,79 @@ const FILES: [(&str, &str); 3] = [
     ("src/lib.rs", include_str!("../../templates/lib.rs")),
 ];
 
-pub fn run(name: &str) -> Result<()> {
+/// A template in `templates/{dir}/` beside the path it is written to, which
+/// is its path there.
+macro_rules! template {
+    ($dir:literal, $path:literal) => {
+        (
+            $path,
+            include_str!(concat!("../../templates/", $dir, "/", $path)),
+        )
+    };
+}
+
+/// [`FILES`] for a service with a page: `crab.toml` gains `[ui]`, `recall`
+/// opens the page `message`, and every framework's web project shares the
+/// rest.
+const PAGE_FILES: [(&str, &str); 5] = [
+    ("Cargo.toml", include_str!("../../templates/manifest.toml")),
+    (
+        project::FILE,
+        concat!(
+            include_str!("../../templates/crab.toml"),
+            include_str!("../../templates/page/crab.toml")
+        ),
+    ),
+    ("src/lib.rs", include_str!("../../templates/page/lib.rs")),
+    (
+        "ui/.gitignore",
+        include_str!("../../templates/page/ui/gitignore"),
+    ),
+    template!("page", "ui/src/message.css"),
+];
+
+/// The framework `crab new --ui` writes the page in, each from the
+/// `@modelcontextprotocol/ext-apps` example of the same name, built by Vite
+/// into one self-contained `ui/dist/message.html`.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum Ui {
+    Vanilla,
+    Svelte,
+    React,
+}
+
+impl Ui {
+    /// Its web project's own templates, beside the paths they are written to.
+    fn files(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Ui::Vanilla => &[
+                template!("vanilla", "ui/package.json"),
+                template!("vanilla", "ui/vite.config.ts"),
+                template!("vanilla", "ui/tsconfig.json"),
+                template!("vanilla", "ui/message.html"),
+                template!("vanilla", "ui/src/message.ts"),
+            ],
+            Ui::Svelte => &[
+                template!("svelte", "ui/package.json"),
+                template!("svelte", "ui/vite.config.ts"),
+                template!("svelte", "ui/svelte.config.js"),
+                template!("svelte", "ui/tsconfig.json"),
+                template!("svelte", "ui/message.html"),
+                template!("svelte", "ui/src/message.ts"),
+                template!("svelte", "ui/src/Message.svelte"),
+            ],
+            Ui::React => &[
+                template!("react", "ui/package.json"),
+                template!("react", "ui/vite.config.ts"),
+                template!("react", "ui/tsconfig.json"),
+                template!("react", "ui/message.html"),
+                template!("react", "ui/src/message.tsx"),
+            ],
+        }
+    }
+}
+
+pub fn run(name: &str, ui: Option<Ui>) -> Result<()> {
     check(name)?;
 
     let root = Path::new(name);
@@ -24,7 +97,11 @@ pub fn run(name: &str) -> Result<()> {
         bail!("{name} already exists");
     }
 
-    for (path, template) in FILES {
+    let files = match ui {
+        None => FILES.to_vec(),
+        Some(ui) => [&PAGE_FILES[..], ui.files()].concat(),
+    };
+    for (path, template) in files {
         let path = root.join(path);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
@@ -39,6 +116,9 @@ pub fn run(name: &str) -> Result<()> {
     println!("created {name}/");
     println!();
     println!("  cd {name}");
+    if ui.is_some() {
+        println!("  npm install --prefix ui");
+    }
     println!("  crab build");
     println!("  crab deploy");
     Ok(())

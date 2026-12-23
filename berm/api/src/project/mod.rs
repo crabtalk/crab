@@ -2,7 +2,7 @@
 
 use crate::{
     DEFAULT_BUFFER, Deps, Http, Kit, host, logo::Logo, project::credential::Declaration,
-    reference::Reference,
+    reference::Reference, ui,
 };
 use anyhow::{Context, Result, bail};
 use bytesize::ByteSize;
@@ -12,7 +12,9 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    process::Command,
 };
+use url::Url;
 
 pub mod credential;
 
@@ -54,6 +56,94 @@ pub struct Project {
     pub vars: BTreeMap<String, String>,
     #[serde(default)]
     pub storage: Storage,
+    #[serde(default)]
+    pub ui: Ui,
+    /// What plugin marketplaces list; `crab build` writes the service's plugin
+    /// bundle only when it is present.
+    #[serde(default)]
+    pub listing: Option<Listing>,
+}
+
+/// `[listing]` of `crab.toml`: what a plugin marketplace lists beside the
+/// package's name, description and homepage and the image's logo and skills.
+/// Each URL is HTTPS.
+#[derive(Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Listing {
+    /// A one-line description, at most [`Listing::TAGLINE`] characters.
+    pub tagline: Option<String>,
+    /// The marketplace category, such as `"Productivity"`.
+    pub category: Option<String>,
+    pub privacy: Option<Url>,
+    pub terms: Option<Url>,
+    pub support: Option<Url>,
+    /// Requests the service should decline: a marketplace's negative review
+    /// cases.
+    pub declines: Vec<String>,
+}
+
+impl Listing {
+    /// The most characters [`Listing::tagline`] holds, ChatGPT's short
+    /// description limit.
+    pub const TAGLINE: usize = 30;
+}
+
+/// `[ui]` of `crab.toml`: the web project its MCP App pages are built in.
+#[derive(Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ui {
+    /// The web project, relative to `crab.toml`; [`UI`] when absent.
+    pub dir: Option<PathBuf>,
+    /// The built pages, relative to `dir`; [`UI_DIST`] when absent. Every
+    /// `{page}.html` directly in it is packed.
+    pub dist: Option<PathBuf>,
+    /// Run in `dir` by `crab build` before the pages are packed.
+    pub build: Option<String>,
+    /// Run in `dir` beside the node by `crab node start --ui-dir`, rewriting `dist`
+    /// as sources change.
+    pub watch: Option<String>,
+    /// Each page's metadata and CSP allowlists, by page name.
+    pub pages: BTreeMap<String, ui::Meta>,
+}
+
+/// A service's web project, beside its `crab.toml`, unless `[ui] dir` names
+/// another.
+pub const UI: &str = "ui";
+
+/// A service's built pages, in its web project, unless `[ui] dist` names
+/// another.
+pub const UI_DIST: &str = "dist";
+
+impl Ui {
+    /// The web project of the service whose `crab.toml` is in `root`.
+    pub fn dir(&self, root: &Path) -> PathBuf {
+        root.join(self.dir.as_deref().unwrap_or(Path::new(UI)))
+    }
+
+    /// The built pages of the service whose `crab.toml` is in `root`.
+    pub fn dist(&self, root: &Path) -> PathBuf {
+        self.dir(root)
+            .join(self.dist.as_deref().unwrap_or(Path::new(UI_DIST)))
+    }
+
+    /// `script`, as `[ui] build` or `watch` holds it, run by the platform's
+    /// shell in [`Ui::dir`].
+    pub fn command(&self, root: &Path, script: &str) -> Command {
+        #[cfg(windows)]
+        let mut command = {
+            let mut command = Command::new("cmd");
+            command.args(["/C", script]);
+            command
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]);
+            command
+        };
+        command.current_dir(self.dir(root));
+        command
+    }
 }
 
 /// `[storage]` of `crab.toml`.
@@ -158,6 +248,31 @@ impl Project {
         {
             bail!("{}: image.remix needs image.public", path.display());
         }
+        if let Some(listing) = &project.listing {
+            if project.image.is_none() {
+                bail!("{}: [listing] needs [image] name", path.display());
+            }
+            for (key, url) in [
+                ("privacy", &listing.privacy),
+                ("terms", &listing.terms),
+                ("support", &listing.support),
+            ] {
+                if url.as_ref().is_some_and(|url| url.scheme() != "https") {
+                    bail!("{}: listing.{key} must be an HTTPS URL", path.display());
+                }
+            }
+            if listing
+                .tagline
+                .as_ref()
+                .is_some_and(|tagline| tagline.chars().count() > Listing::TAGLINE)
+            {
+                bail!(
+                    "{}: listing.tagline is past {} characters",
+                    path.display(),
+                    Listing::TAGLINE
+                );
+            }
+        }
         let deps = project.deps();
         let secrets = &deps.secrets;
         if let Some((_, name)) = secrets
@@ -221,6 +336,11 @@ impl Project {
         }
         for schedule in project.schedules.values() {
             crate::schedule::parse(schedule)?;
+        }
+        for (page, meta) in &project.ui.pages {
+            let at = || format!("{}: ui.pages.{page}", path.display());
+            ui::check_name(page).with_context(at)?;
+            meta.csp.check().with_context(at)?;
         }
         deps.check_secret_declarations()?;
         Ok(project)
@@ -324,6 +444,7 @@ impl Project {
             ("schedules", !self.schedules.is_empty()),
             ("buffer", self.buffer.is_some()),
             ("vars", !self.vars.is_empty()),
+            ("ui", self.ui != Ui::default()),
             ("storage.size", self.storage.size.is_some()),
             ("storage.seed", self.storage.seed.is_some()),
             (

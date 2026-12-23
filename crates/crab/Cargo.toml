@@ -1,6 +1,6 @@
 [package]
 name = "crab-agent"
-description = "Deploy and run services on the local host or Cloud"
+description = "Deploy and run services on the local node or Cloud"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
@@ -47,3 +47,6 @@ tower.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

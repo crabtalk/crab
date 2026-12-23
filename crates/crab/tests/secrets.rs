@@ -1,4 +1,4 @@
-//! The local host's secrets: kept by service, replaced atomically, sent
+//! The local node's secrets: kept by service, replaced atomically, sent
 //! only to their hosts, and still there when the file is opened again.
 
 use anyhow::Result;

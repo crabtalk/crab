@@ -16,7 +16,7 @@ struct Status {
     context: String,
     host: String,
     serving: bool,
-    /// The account a Cloud context acts for; absent on the local host.
+    /// The account a Cloud context acts for; absent on the local node.
     #[serde(skip_serializing_if = "Option::is_none")]
     account: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,7 +79,7 @@ pub fn run(client: &Client, contexts: &Contexts, named: Option<&str>, json: bool
                 format::day(i64::from(period.until) - 1)
             );
         }
-        (None, _) => println!("the local host: no account"),
+        (None, _) => println!("the local node: no account"),
         _ => {}
     }
     match &status.credential {

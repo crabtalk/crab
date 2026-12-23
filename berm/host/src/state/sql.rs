@@ -3,6 +3,7 @@
 use crate::{
     env::Env,
     host::{self, Inner},
+    state::watch,
 };
 use anyhow::bail;
 use berm::{
@@ -15,6 +16,7 @@ use std::sync::Weak;
 pub(crate) fn syscall<E: Env>(host: &Weak<Inner<E>>) -> Syscall {
     let host = host.clone();
     sql::services(abi::SQL, move |at: Callsite, statement: Statement| {
+        watch::read_shared(&at);
         let kept = host::alive(&host).map(|host| at.database(|| host.kept(&at.service)));
         async move {
             let Some(database) = kept? else {

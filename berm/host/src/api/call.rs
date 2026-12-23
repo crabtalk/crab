@@ -54,6 +54,14 @@ impl<E: Env> Host<E> {
             .ok_or_else(|| deny(StatusCode::NOT_FOUND, "no such skill file"))
     }
 
+    /// The bytes of `service`'s bundled UI view `name`.
+    pub fn ui_file(&self, service: &str, name: &str) -> Result<Vec<u8>, Denied> {
+        self.deployed(service)?
+            .ui_file(name)
+            .map_err(|e| deny(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
+            .ok_or_else(|| deny(StatusCode::NOT_FOUND, "no such ui view"))
+    }
+
     /// `service` as anyone it is visible to sees it.
     pub async fn listing(&self, service: &str) -> Result<Listing, Denied> {
         let idl = self.idl(service)?;

@@ -1,6 +1,7 @@
 use crate::state::commit::Entered;
 use anyhow::Result;
 use berm::{Changes, Scope};
+use berm_api::host::Watch;
 use std::{future::Future, pin::Pin};
 
 impl Scope for Entered {
@@ -31,12 +32,34 @@ impl Scope for Entered {
                 caller,
                 admitted,
                 first,
+                service,
+                whose,
             } = *self;
             let took = held.took().map(str::to_owned);
+            let wrote = match &caller {
+                Some(caller) => caller.wrote().await,
+                None => false,
+            };
+            let watch = |whose| Watch {
+                service: service.to_string(),
+                whose,
+            };
+            let own = whose.filter(|_| wrote).map(|whose| watch(Some(whose)));
+            let shared = held.wrote().await?.then(|| watch(None));
+            let saved = commits.watches.of(own.into_iter().chain(shared));
+            // Counted before the databases commit too, for a host that stops
+            // between that and the count after.
+            commits.watches.count(&saved).await?;
             if let Some(caller) = caller {
                 caller.commit().await?;
             }
             held.commit().await?;
+            if !saved.is_empty() {
+                if let Err(error) = commits.watches.count(&saved).await {
+                    tracing::error!(%error, "counting a save of watched data failed");
+                }
+                commits.watches.tell();
+            }
             let changes = if first {
                 commits.commit(Changes::default(), took).await?;
                 changes
