@@ -228,6 +228,10 @@ pub struct Included {
     /// other sites, rotating traffic left out. Past it the account's services
     /// take no calls until the period ends; `0` is no cap.
     pub sent: u64,
+    /// Calls the account may make, and its services' scheduled and signed-out
+    /// runs, together. Past it they are refused until the period ends; `0` is
+    /// no cap.
+    pub uses: u64,
 }
 
 /// What an account's services used in a period, summed over them.
@@ -250,6 +254,8 @@ pub struct Usage {
     pub stored: u64,
     /// Bytes counted against [`Included::sent`].
     pub sent: u64,
+    /// Calls counted against [`Included::uses`].
+    pub uses: u64,
     /// Days custom domains were held, summed over them, each day begun counted.
     pub domains: u64,
 }

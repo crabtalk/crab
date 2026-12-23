@@ -41,6 +41,14 @@ pub fn status(client: &Client, json: bool) -> Result<()> {
         format::day(period.since.into()),
         format::day(i64::from(period.until) - 1)
     );
+    match period.included.uses {
+        0 => println!("uses    {}", period.used.uses),
+        uses => println!(
+            "uses    {} of {uses}, {} left",
+            period.used.uses,
+            uses.saturating_sub(period.used.uses)
+        ),
+    }
     println!(
         "usage   {} of {}",
         format::usd(period.compute_micros as f64),
@@ -198,6 +206,9 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
                 "  {} of compute included a period, at the rates below",
                 format::usd(plan.usage_micros as f64)
             );
+        }
+        if plan.included.uses > 0 {
+            println!("  {} uses a period", plan.included.uses);
         }
         println!(
             "  {} storage, {} outbound data a period",

@@ -138,7 +138,7 @@ impl<E: Env> Host<E> {
     pub async fn run_cron(&self, service: &str, tool: &str) -> Result<CronJob, Denied> {
         self.deployed(service)?;
         let (scope, name) = host::split(service);
-        let paused = if self.holds.holds(service) {
+        let paused = if self.holds.holds_wakes(service) {
             Some("held")
         } else if self.stops.stopped(service) {
             Some("stopped")
@@ -252,8 +252,8 @@ impl<E: Env> Host<E> {
             let _slot = self.gate.acquire().await?;
             if self.stopped(&key)
                 || self.stopped(&from)
-                || self.holds.holds(&key)
-                || self.holds.holds(&from)
+                || self.holds.holds_wakes(&key)
+                || self.holds.holds_wakes(&from)
             {
                 deferred = true;
                 return Ok(());

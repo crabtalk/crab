@@ -260,7 +260,7 @@ impl<E: Env> Host<E> {
         let (scope, name) = host::split(service);
         Ok(wire::Crons {
             crons: table::crons(&self.store, scope, name, self.unsaved(service)).await?,
-            held: self.holds.holds(service),
+            held: self.holds.holds_wakes(service),
         })
     }
 
@@ -270,7 +270,7 @@ impl<E: Env> Host<E> {
         let (scope, name) = host::split(service);
         Ok(wire::Wakes {
             wakes: table::armed(&self.store, scope, name, self.unsaved(service)).await?,
-            held: self.holds.holds(service),
+            held: self.holds.holds_wakes(service),
         })
     }
 
@@ -789,9 +789,12 @@ impl<E: Env> Host<E> {
     /// Hold `scopes`, each a scope or one service as `scope/name`, in place of
     /// what was held. A held service fires no wakes and takes no calls from
     /// services or peers; what it stored and what was due stays, and runs once
-    /// released. Calls from outside are the daemon's to refuse.
-    pub async fn hold(&self, scopes: Vec<String>) -> Result<(), Denied> {
-        self.holds.replace(scopes.into_iter().collect()).await?;
+    /// released. Calls from outside are the daemon's to refuse. Each of `wakes`
+    /// fires no wakes and still takes calls.
+    pub async fn hold(&self, scopes: Vec<String>, wakes: Vec<String>) -> Result<(), Denied> {
+        let wakes = wakes.into_iter().map(|scope| (scope, false));
+        let scopes = scopes.into_iter().map(|scope| (scope, true));
+        self.holds.replace(wakes.chain(scopes).collect()).await?;
         self.waking.notify_one();
         Ok(())
     }
