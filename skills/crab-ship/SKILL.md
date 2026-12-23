@@ -17,7 +17,7 @@ For CLI refusals that name an explanation code, use `crab-debug`.
 
 ## Signing in
 
-Sign in with `crab auth login --device`. The command prints a link and code, then waits up to 30 minutes while the person reviews the connection name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key in Settings → API keys. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
+Sign in with `crab auth login --device`. The key belongs to the computer and every agent on it shares it: when the computer is already signed in, the command says so and makes no new key. On a machine of your own, add `--key-name <your name>`, such as `grok-bot`, so the person can tell which key it is. The command prints a link and code, then waits up to 30 minutes while the person reviews the connection name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key in Settings → API keys. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
 
 ## Plans and credit
 

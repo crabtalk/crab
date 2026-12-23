@@ -215,10 +215,17 @@ enum AuthCommand {
         /// The Cloud to sign in to.
         #[arg(default_value = cmd::login::CLOUD)]
         host: String,
-        /// Request a dedicated agent key. A person approves it at the printed link.
+        /// Request a key for this computer, which every agent on it shares. A
+        /// person approves it at the printed link. Uses the sign-in this
+        /// computer already has when it still works.
         #[arg(long)]
         device: bool,
-        /// The context to keep the credential as.
+        /// The key's name, in place of the computer's: an agent on a machine
+        /// of its own gives its name.
+        #[arg(long, requires = "device")]
+        key_name: Option<String>,
+        /// The context to keep the credential as; another one signs in to a
+        /// second account.
         #[arg(long, default_value = "cloud")]
         name: String,
     },
@@ -659,9 +666,12 @@ fn run() -> Result<ExitCode> {
     let cloud = || contexts()?.cloud(args.context.as_deref());
 
     match &args.command {
-        Command::Auth(AuthCommand::Login { host, device, name }) => {
-            cmd::login::run(name, host, *device)?
-        }
+        Command::Auth(AuthCommand::Login {
+            host,
+            device,
+            key_name,
+            name,
+        }) => cmd::login::run(name, host, *device, key_name.as_deref())?,
         Command::Auth(AuthCommand::Logout) => cmd::logout::run(args.context.as_deref())?,
         Command::Auth(AuthCommand::Status) => {
             cmd::status::run(&client()?, contexts()?, args.context.as_deref(), json)?

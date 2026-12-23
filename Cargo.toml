@@ -70,6 +70,7 @@ cpu-time = "1"
 croner = "4"
 dlmalloc = { version = "0.2", features = ["global"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+gethostname = "1"
 getrandom = "0.4"
 heck = "0.5"
 hex = { version = "0.4", default-features = false }
