@@ -126,9 +126,9 @@ Contexts are kept in `~/.crab/contexts.toml`.
 
 `crab billing` shows the plan's compute used of what it includes, any overage and what of it was collected, prepaid and what of it expires within 30 days, auto-refill, the card, and when a held account's services are retired. A plan's included usage pays compute only; priced tools and rotating IPs are paid from prepaid. `crab billing refill --amount 20 --below 5 --cap 100` refills prepaid under $5, at most $100 a month.
 
-Verified on GitHub, Free runs your services on the compute it includes each UTC month; once that is used, calls wait for the next month, and services and data are kept. `crab billing plans` shows the current amounts and verification terms.
+Free runs your services on the compute it includes each UTC month; once that is used, calls wait for the next month, and services and data are kept. `crab billing plans` shows the current amounts.
 
-`crab billing verify` verifies the account on the GitHub account it signs in with, which lets it deploy on Free: the GitHub account meets the age and stars `crab billing plans` shows, counting its own public repositories, and has verified no other account. When the check fails, it prints a link instead, `https://crabtalk.ai/verify/WDJB-MJHT`, whose page connects GitHub to the account and verifies it, or says why it cannot. `crab billing plan` and `credit` ask a person to pay: each prints a link, `https://crabtalk.ai/pay/WDJB-MJHT`, whose page shows the account, the price and `--for`, and takes the payment or a decline. The code also works typed at `https://crabtalk.ai/pay`, and lasts 30 minutes. A refusal from Cloud that names a code, as `Error: 402 [E0001]: …`, ends with `crab explain E0001`, which prints what it means and what to do about it; the same explanations are at `https://crabtalk.ai/docs/errors/introduction`. `crab request <code> --wait` follows a request: it returns once the request is done, declined or expired, and fails unless it was done. `crab request <code> --expire` ends one now, as if its time had run out; secrets already saved through it stay set.
+`crab billing plan` and `credit` ask a person to pay: each prints a link, `https://crabtalk.ai/pay/WDJB-MJHT`, whose page shows the account, the price and `--for`, and takes the payment or a decline. The code also works typed at `https://crabtalk.ai/pay`, and lasts 30 minutes. A refusal from Cloud that names a code, as `Error: 402 [E0001]: …`, ends with `crab explain E0001`, which prints what it means and what to do about it; the same explanations are at `https://crabtalk.ai/docs/errors/introduction`. `crab request <code> --wait` follows a request: it returns once the request is done, declined or expired, and fails unless it was done. `crab request <code> --expire` ends one now, as if its time had run out; secrets already saved through it stay set.
 
 ```sh
 crab auth login
@@ -139,7 +139,6 @@ crab earnings                  # what the account's priced tools earned, a month
 crab earnings connect          # opens Stripe's onboarding of the account's payout account, a US one
 crab earnings dashboard        # opens the payout account's Stripe dashboard
 crab billing                   # plan, usage, prepaid, refill, card
-crab billing verify
 crab billing plan go --for "Go, to run the crawler past Free"
 crab request WDJB-MJHT --wait
 crab explain E0001             # what an error's code means and what to do about it

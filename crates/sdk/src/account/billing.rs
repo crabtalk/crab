@@ -28,9 +28,6 @@ pub struct PublicPlan {
     /// The largest overage allowance the plan permits, in USD micros.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overage_max_micros: Option<u64>,
-    /// GitHub verification terms when the plan requires verification.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub verification: Option<VerificationTerms>,
     /// The plan's storage and outbound data limits.
     pub included: Included,
     /// Bytes of memory the account's services may hold at once, their images
@@ -40,14 +37,6 @@ pub struct PublicPlan {
     /// own ceiling when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ceiling: Option<Budget>,
-}
-
-/// Minimum GitHub account age in days and stars across its own public repositories.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VerificationTerms {
-    pub days: u32,
-    pub stars: u32,
 }
 
 /// Bytes held against the account's storage limit.
@@ -258,19 +247,6 @@ pub struct Usage {
     pub uses: u64,
     /// Days custom domains were held, summed over them, each day begun counted.
     pub domains: u64,
-}
-
-/// A person's verification, which lets an account on Free deploy.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Verification {
-    /// When it was verified, in Unix seconds; `None` until it is.
-    pub verified_at: Option<i64>,
-    /// Why verifying it now fails; `None` when verified or when it would pass.
-    pub reason: Option<String>,
-    /// The person signs in with GitHub.
-    #[serde(default)]
-    pub github: bool,
 }
 
 /// A plan subscribed: the Checkout URL to pay at, or `None` when an active

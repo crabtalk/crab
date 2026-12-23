@@ -117,15 +117,11 @@ fn plans_accept_legacy_rates_and_optional_terms() -> serde_json::Result<()> {
     let plan: PublicPlan = serde_json::from_value(response.clone())?;
     assert_eq!(plan.rates.unwrap().runs, rates().runs);
     assert!(plan.overage_max_micros.is_none());
-    assert!(plan.verification.is_none());
 
     response.as_object_mut().unwrap().remove("rates");
     response["overage_max_micros"] = json!(25_000_000);
-    response["verification"] = json!({"days": 365, "stars": 10});
     let plan: PublicPlan = serde_json::from_value(response)?;
     assert!(plan.rates.is_none());
     assert_eq!(plan.overage_max_micros, Some(25_000_000));
-    let verification = plan.verification.unwrap();
-    assert_eq!((verification.days, verification.stars), (365, 10));
     Ok(())
 }

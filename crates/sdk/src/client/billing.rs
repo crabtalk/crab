@@ -6,7 +6,7 @@ use crate::{
         auth::Client as Surface,
         billing::{
             Credit, Earnings, Invoice, PaymentMethod, Period, PortalFlow, RefillRequest,
-            StripeLink, SubscribeResponse, Verification,
+            StripeLink, SubscribeResponse,
         },
     },
     client::{Client, Error},
@@ -83,19 +83,6 @@ impl Client {
             .query(&[("client", surface)])
             .query(&[("plan", plan)]);
         self.json(req).await
-    }
-
-    /// The caller's verification, and why it would fail now if unverified.
-    /// A person's only.
-    pub async fn verification(&self) -> Result<Verification, Error> {
-        self.json(self.at(Method::GET, "/user/billing/verification"))
-            .await
-    }
-
-    /// Verify the caller on GitHub. A person's only.
-    pub async fn verify(&self) -> Result<Verification, Error> {
-        self.json(self.at(Method::POST, "/user/billing/verification"))
-            .await
     }
 
     pub async fn set_refill(&self, body: &RefillRequest) -> Result<(), Error> {

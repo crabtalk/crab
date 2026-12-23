@@ -1,6 +1,5 @@
 //! `crab billing` — the account's plan, credit and payments. A purchase is a
-//! payment request: a code whose page the person paying opens; so is verifying
-//! on GitHub, when it cannot be done from here.
+//! payment request: a code whose page the person paying opens.
 
 use crate::{cmd::request, format, runtime, terminal};
 use anyhow::{Result, bail};
@@ -126,28 +125,6 @@ pub fn refill(client: &Client, amount: u32, below: u32, cap: u32) -> Result<()> 
     Ok(())
 }
 
-/// Verify the account on GitHub and print when it was verified; when the check
-/// fails, ask the person to verify at a code's page instead, with `context`
-/// shown to them.
-pub fn verify(client: &Client, context: &str, json: bool) -> Result<()> {
-    let verification = runtime::wait(async {
-        let verification = client.verification().await?;
-        match verification.verified_at.is_none() && verification.reason.is_none() {
-            true => client.verify().await,
-            false => Ok(verification),
-        }
-    })?;
-    let Some(at) = verification.verified_at else {
-        let asked = runtime::wait(client.ask_verify(context))?;
-        return request::asked(&asked, json);
-    };
-    if json {
-        return terminal::json(&verification);
-    }
-    println!("verified {}", format::date(at));
-    Ok(())
-}
-
 pub fn invoices(client: &Client, json: bool) -> Result<()> {
     let invoices = runtime::wait(client.invoices())?;
     if json {
@@ -224,12 +201,6 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
                 "  a tool may use {} ms of CPU and {} of memory a call",
                 most.cpu / 1000,
                 display::bytes(most.memory)
-            );
-        }
-        if let Some(terms) = &plan.verification {
-            println!(
-                "  deploys after GitHub verification: an account {} days old or more, with {} stars or more on its own public repositories",
-                terms.days, terms.stars
             );
         }
     }
