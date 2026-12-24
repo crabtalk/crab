@@ -69,7 +69,7 @@ pub fn status(client: &Client, json: bool) -> Result<()> {
     }
     if let Some(until) = credit.recovery_until {
         println!(
-            "held    services retired {} unless the account fits Free's limits; use `crab storage export OWNER/NAME` or Download in service Settings",
+            "held    services retired {} unless the account fits Free's limits; use `crab storage export OWNER/NAME` or Download on the app's Storage page",
             format::date(until)
         );
     }
