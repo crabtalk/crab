@@ -82,7 +82,7 @@ pub struct Inner<E: Env> {
     /// The memory budgets its invocations running now reserve.
     pub(crate) reserve: Arc<Pool>,
     /// Wakes the timer.
-    pub(crate) waking: Notify,
+    pub(crate) waking: Arc<Notify>,
     /// Uses not yet written.
     pub(crate) usage: Counts,
     /// Runs not yet written.
@@ -204,11 +204,13 @@ impl<E: Env> Host<E> {
             now.clone(),
             peers.clone(),
         ));
+        let waking = Arc::new(Notify::new());
         let commits = Commits::new(
             store.clone(),
             databases.clone(),
             caller_storage.clone(),
             Watches::open(store.clone()).await?,
+            waking.clone(),
         );
         let metered = Pending::new(now.clone(), Table::Meters.last(&store).await?);
         let chains = (config.instances / (config.depth + 1)).max(1);
@@ -244,7 +246,7 @@ impl<E: Env> Host<E> {
                 chains: chains as usize,
                 pools,
                 reserve: engine.reserve.clone(),
-                waking: Notify::new(),
+                waking,
                 usage: used,
                 calls: ran,
                 logs: emitted,

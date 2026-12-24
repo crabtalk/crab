@@ -26,7 +26,7 @@ pub use berm_api::{Budget, Deps, Logged, MAX_LOG, Manifest, Meter, Output, Reach
 pub use berm_codegen::hosts;
 pub use engine::{Config, Engine, MissingHostCall, PastMost};
 use journal::Journal;
-pub use journal::{Changes, Log, Write};
+pub use journal::{Armed, Changes, Log, Write};
 use meter::Own;
 pub use meter::{ByTool, MemoryLimit, Meters, Pool, Running};
 use parking_lot::{Mutex, RwLock};

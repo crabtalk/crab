@@ -457,6 +457,20 @@ pub fn tick(delay: u64) -> Result<Round> {
     })
 }
 
+/// Arm
+///
+/// Arms `note` with `word` to run at once, then fetches `url`, and fails
+/// unless it answers `200`.
+#[tool(access = "public")]
+pub fn arm(word: String, url: String) -> Result<()> {
+    let args = format!(r#"{{"word":{}}}"#, berm_lang::json::to(&word)?);
+    berm_lang::after(0, "", "note", &args)?;
+    match berm_lang::http::fetch("GET", &url, &[], b"")?.status {
+        200 => Ok(()),
+        status => Err(format!("upstream said {status}").into()),
+    }
+}
+
 /// Note
 ///
 /// Writes `word` under `note`, emits it as a `Noted` event, answers what it

@@ -11,6 +11,7 @@ use crate::{
         store::Store,
         watch::{self, Watches},
     },
+    wake::table,
 };
 use anyhow::Result;
 use berm::{
@@ -19,6 +20,7 @@ use berm::{
 };
 use berm_api::host::Watch;
 use std::{collections::BTreeMap, sync::Arc};
+use tokio::sync::Notify;
 
 /// Where commits go.
 #[derive(Clone)]
@@ -27,6 +29,8 @@ pub(crate) struct Commits {
     databases: Arc<Databases>,
     storage: Arc<Storage>,
     pub(crate) watches: Watches,
+    /// Told of each wake committed.
+    waking: Arc<Notify>,
 }
 
 impl Commits {
@@ -35,20 +39,22 @@ impl Commits {
         databases: Arc<Databases>,
         storage: Arc<Storage>,
         watches: Watches,
+        waking: Arc<Notify>,
     ) -> Self {
         Self {
             store,
             databases,
             storage,
             watches,
+            waking,
         }
     }
 
-    /// Commit `changes`' writes in one transaction, counting a commit of
+    /// Commit `changes`' writes and wakes in one transaction, counting a commit of
     /// each service they wrote and of `took`, the service whose database
     /// was committed.
     pub(crate) async fn commit(&self, changes: Changes, took: Option<String>) -> Result<()> {
-        if changes.writes.is_empty() && took.is_none() {
+        if changes.writes.is_empty() && changes.wakes.is_empty() && took.is_none() {
             return Ok(());
         }
         let saved = self.watches.of(changes.writes.iter().map(|write| Watch {
@@ -63,7 +69,8 @@ impl Commits {
                 .or_default()
                 .push(write);
         }
-        let watched = !saved.is_empty();
+        let (watched, wakes) = (!saved.is_empty(), changes.wakes);
+        let armed = !wakes.is_empty();
         self.store
             .run(move |conn| {
                 let tx = conn.transaction()?;
@@ -71,12 +78,18 @@ impl Commits {
                     let (scope, name) = host::split(key);
                     service::commit(&tx, scope, name, writes)?;
                 }
+                for wake in &wakes {
+                    table::arm(&tx, wake)?;
+                }
                 watch::count(&tx, &saved)?;
                 tx.commit()
             })
             .await?;
         if watched {
             self.watches.tell();
+        }
+        if armed {
+            self.waking.notify_one();
         }
         Ok(())
     }

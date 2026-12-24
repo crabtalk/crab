@@ -6,11 +6,12 @@ use crate::{
     state::store::Store,
 };
 use anyhow::Result;
+use berm::Armed;
 use berm_api::{
     host::{self as wire, CronJob},
     schedule as cron,
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 /// One pending wake.
 pub(crate) struct Wake {
@@ -25,32 +26,27 @@ pub(crate) struct Wake {
     pub slot: String,
 }
 
-/// Hold a wake for `scope/name`, replacing whatever it had pending.
-pub(crate) async fn arm(
-    store: &Store,
-    scope: &str,
-    name: &str,
-    service: &str,
-    tool: &str,
-    args: &str,
-    due: i64,
-) -> Result<()> {
-    let row = [scope, name, service, tool, args].map(str::to_owned);
-    store
-        .run(move |conn| {
-            let [scope, name, service, tool, args] = row;
-            conn.prepare_cached(
-                "INSERT INTO service_wakes (scope, name, service, tool, args, due)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (scope, name, slot) DO UPDATE
-                    SET service = excluded.service, tool = excluded.tool,
-                        args = excluded.args, due = excluded.due,
-                        armed = service_wakes.armed + 1, failures = 0",
-            )?
-            .execute(params![scope, name, service, tool, args, due])?;
-            Ok(())
-        })
-        .await
+/// Hold `wake`, replacing whatever the service that armed it had pending.
+pub(crate) fn arm(tx: &Transaction<'_>, wake: &Armed) -> rusqlite::Result<()> {
+    let (scope, name) = host::split(&wake.by);
+    let due = i64::try_from(wake.due).unwrap_or(i64::MAX);
+    tx.prepare_cached(
+        "INSERT INTO service_wakes (scope, name, service, tool, args, due)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (scope, name, slot) DO UPDATE
+            SET service = excluded.service, tool = excluded.tool,
+                args = excluded.args, due = excluded.due,
+                armed = service_wakes.armed + 1, failures = 0",
+    )?
+    .execute(params![
+        scope,
+        name,
+        wake.service,
+        wake.tool,
+        wake.args,
+        due
+    ])?;
+    Ok(())
 }
 
 /// Take up to `limit` wakes due at `now` outside the held scopes and stopped

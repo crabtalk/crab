@@ -13,7 +13,7 @@ use crate::{
 use anyhow::{Result, bail};
 use axum::http::StatusCode;
 use berm::{
-    Callsite, Meter, Syscall,
+    Armed, Callsite, Meter, Syscall,
     syscall::after,
     tape::{Recorder, Taping},
 };
@@ -34,9 +34,9 @@ const CLAIM: i64 = 32;
 /// Milliseconds a wake fired on a peer has to finish in.
 const TIMEOUT: u64 = 60_000;
 
-/// `berm.call.after`: hold the wake for the service arming it, once its target
+/// `berm.call.after`: check the wake a service arms, held once its target
 /// is one of its own tools or a public tool of a deployed service in its
-/// scope, metering the row it writes. A target on a peer is checked there when
+/// scope, metering the row its commit writes. A target on a peer is checked there when
 /// the wake fires.
 pub(crate) fn syscall<E: Env>(host: &Weak<Inner<E>>) -> Syscall {
     let host = host.clone();
@@ -72,24 +72,17 @@ pub(crate) fn syscall<E: Env>(host: &Weak<Inner<E>>) -> Syscall {
                     wake.tool
                 );
             }
-            let due =
-                ((host.now)() as i64).saturating_add(i64::try_from(wake.delay).unwrap_or(i64::MAX));
-            table::arm(
-                &host.store,
-                scope,
-                name,
-                service,
-                &wake.tool,
-                &wake.args,
-                due,
-            )
-            .await?;
             at.meter(Meter {
                 written: 1,
                 ..Meter::default()
             });
-            host.waking.notify_one();
-            Ok(())
+            Ok(Armed {
+                by: at.service.clone(),
+                due: (host.now)().saturating_add(wake.delay),
+                service: service.to_owned(),
+                tool: wake.tool,
+                args: wake.args,
+            })
         }
     })
 }

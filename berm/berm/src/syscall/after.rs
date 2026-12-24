@@ -1,10 +1,11 @@
 //! `berm.call.after` — a tool called later, by the service's own arming.
 //!
-//! berm reads the request; holding the wake, writing it down so a restart
-//! keeps it, and firing it are the host's, and arrive as the closure below.
-//! The host meters the row it writes for each wake held.
+//! berm reads the request and holds the wake on the chain's journal, which
+//! hands it back in [`crate::Changes`]. The host checks it and says when it is
+//! due through the closure below, then writes it down and fires it. The host
+//! meters the row it writes for each wake held.
 
-use crate::{Callsite, Refused, Syscall, abi, wire};
+use crate::{Armed, Callsite, Refused, Syscall, abi, wire};
 use anyhow::{Context, Result};
 use std::{future::Future, sync::Arc};
 
@@ -18,15 +19,16 @@ pub struct Wake {
     pub args: String,
 }
 
-/// Serve `berm.call.after` against `arm`, handed the callsite and the wake.
+/// Serve `berm.call.after` against `check`, handed the callsite and the wake,
+/// which answers the wake to hold.
 ///
 /// One wake per service that arms it: arming again replaces what that service
-/// had pending. `arm` answers once the wake is held; an `Err` reaches the
-/// guest, which is still running and can act on it.
-pub fn services<A, Armed>(arm: A) -> Syscall
+/// had pending. An `Err` reaches the guest, which is still running and can act
+/// on it.
+pub fn services<C, Checked>(check: C) -> Syscall
 where
-    A: Fn(Callsite, Wake) -> Armed + Send + Sync + 'static,
-    Armed: Future<Output = Result<()>> + Send + 'static,
+    C: Fn(Callsite, Wake) -> Checked + Send + Sync + 'static,
+    Checked: Future<Output = Result<Armed>> + Send + 'static,
 {
     Syscall {
         name: abi::CALL_AFTER.to_owned(),
@@ -39,9 +41,9 @@ where
                 if let Err(error) = at.rows_left() {
                     return Box::pin(std::future::ready(Err(error)));
                 }
-                let armed = arm(at.clone(), wake);
+                let checked = check(at.clone(), wake);
                 Box::pin(async move {
-                    armed.await?;
+                    at.journal.arm(checked.await?)?;
                     Ok(Vec::new())
                 })
             }
