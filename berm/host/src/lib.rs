@@ -11,7 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use berm::bound::cpu::Overrun;
-use berm_api::{Failed, UnspokenAbi, host::Failure};
+use berm_api::{Failed, UnknownPart, UnspokenAbi, host::Failure};
 use serde_json::Value;
 use std::fmt;
 
@@ -62,14 +62,14 @@ pub struct Denied {
 impl Denied {
     pub fn manifest(error: anyhow::Error) -> Self {
         let denied = deny(StatusCode::BAD_REQUEST, format!("{error:#}"));
-        if error.is::<UnspokenAbi>() {
-            denied.explained(Self::UNSPOKEN_ABI)
+        if error.is::<UnspokenAbi>() || error.is::<UnknownPart>() {
+            denied.explained(Self::IMAGE_FORMAT)
         } else {
             denied
         }
     }
 
-    pub(crate) const UNSPOKEN_ABI: &str = "E0118";
+    pub(crate) const IMAGE_FORMAT: &str = "E0118";
 
     pub(crate) const DATA_UNAVAILABLE: &str = "E0079";
     pub(crate) const SEEDED: &str = "E0080";

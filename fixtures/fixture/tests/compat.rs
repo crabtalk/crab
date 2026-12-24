@@ -1,13 +1,13 @@
 //! A saved pair of images of every ABI version a host runs, from
 //! `MIN_ABI_VERSION` to `ABI_VERSION`: each keeps loading, its tools reach
-//! their host calls and answer as built, only the current version is
-//! deployed, and a rollback deploys any of them.
+//! their host calls and answer as built, a deploy takes each but one declaring
+//! what the host no longer knows, and a rollback deploys any of them.
 
 use anyhow::{Context, Result};
 use berm_abi::{ABI_VERSION, MIN_ABI_VERSION};
-use berm_api::{Manifest, Output, UnspokenAbi};
+use berm_api::{Manifest, Output};
 use berm_build::fixture::{COMPAT, Compat};
-use berm_host::test::TestHost;
+use berm_host::{Denied, test::TestHost};
 use serde_json::{Value, json};
 
 #[test]
@@ -22,7 +22,7 @@ fn every_saved_pair_is_of_a_version_a_host_runs() {
 }
 
 #[tokio::test]
-async fn every_abi_version_keeps_loading_and_only_the_current_deploys_but_any_rolls_back()
+async fn every_abi_version_keeps_loading_deploys_unless_it_declares_what_is_gone_and_rolls_back()
 -> Result<()> {
     for version in MIN_ABI_VERSION..=ABI_VERSION {
         let pair = COMPAT
@@ -33,15 +33,13 @@ async fn every_abi_version_keeps_loading_and_only_the_current_deploys_but_any_ro
             })?;
         for (service, sha256) in pair.images() {
             let image = Compat::image(sha256)?;
-            let deployed = Manifest::try_from(image.as_slice());
-            if version == ABI_VERSION {
-                deployed.with_context(|| format!("{service} of ABI version {version}"))?;
+            let deployed = TestHost::open(0).await?.deploy(service, &image).await;
+            if declares_removed(service, version) {
+                let refused = deployed.err().expect("a deploy refuses what is gone");
+                let denied = refused.downcast_ref::<Denied>().expect("a refusal");
+                assert_eq!(denied.explain, Some("E0118"), "{}", denied.message);
             } else {
-                let refused = deployed.expect_err("a deploy accepts only ABI_VERSION");
-                assert!(
-                    refused.is::<UnspokenAbi>(),
-                    "{service} of ABI version {version}: {refused:#}"
-                );
+                deployed.with_context(|| format!("{service} of ABI version {version}"))?;
             }
             let manifest = Manifest::retained(&image)
                 .with_context(|| format!("{service} of ABI version {version} as a rollback"))?;
@@ -68,6 +66,12 @@ async fn every_abi_version_keeps_loading_and_only_the_current_deploys_but_any_ro
         }
     }
     Ok(())
+}
+
+/// Whether `service`'s saved image of ABI version `version` declares a record
+/// the host no longer knows: version 8's fixture has workflows.
+fn declares_removed(service: &str, version: u32) -> bool {
+    service == "fixture" && version == 8
 }
 
 /// Where the fixture's fetching tools reach, answered by the test host.

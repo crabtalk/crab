@@ -9,7 +9,7 @@ use crate::{
     ui,
 };
 use anyhow::{Result, bail};
-use berm_abi::{self as abi, ABI_VERSION, secrets::Id};
+use berm_abi::{self as abi, ABI_VERSION, MIN_ABI_VERSION, secrets::Id};
 use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use std::{collections::BTreeMap, fmt};
@@ -525,8 +525,8 @@ impl Manifest {
     }
 }
 
-/// An image refused at deploy for an ABI version other than [`ABI_VERSION`],
-/// or for carrying none.
+/// An image refused at deploy for an ABI version outside [`MIN_ABI_VERSION`]
+/// to [`ABI_VERSION`], or for carrying none.
 #[derive(Debug)]
 pub struct UnspokenAbi(pub Option<u32>);
 
@@ -535,17 +535,37 @@ impl fmt::Display for UnspokenAbi {
         match self.0 {
             Some(version) => write!(
                 f,
-                "service was built against ABI version {version}, and this host deploys version {ABI_VERSION}; rebuild it with this crab"
+                "service was built against ABI version {version}, and this host deploys versions {MIN_ABI_VERSION} to {ABI_VERSION}; build it with this host's crab"
             ),
             None => write!(
                 f,
-                "service was built with no ABI version; rebuild it with this crab"
+                "service was built with no ABI version; build it with this host's crab"
             ),
         }
     }
 }
 
 impl std::error::Error for UnspokenAbi {}
+
+/// An image refused at deploy for a record or a field this host doesn't know:
+/// one a later crab writes, or one this host's no longer does.
+#[derive(Debug)]
+pub struct UnknownPart {
+    pub section: &'static str,
+    pub name: String,
+}
+
+impl fmt::Display for UnknownPart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "service's {} declares `{}`, which this host doesn't know; build it with this host's crab",
+            self.section, self.name
+        )
+    }
+}
+
+impl std::error::Error for UnknownPart {}
 
 fn default_buffer() -> usize {
     DEFAULT_BUFFER
