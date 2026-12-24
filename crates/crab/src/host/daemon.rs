@@ -25,6 +25,9 @@ pub struct Status {
     pub data_root: PathBuf,
     /// When it started, in epoch milliseconds.
     pub since: u64,
+    /// The `crab` it runs; `None` from one that doesn't say, 0.2.4 or older.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 pub struct Daemon {

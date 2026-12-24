@@ -30,6 +30,7 @@ async fn local_host_answers_the_status_probe_without_deployed_services() -> Resu
             pid: process::id(),
             data_root: root.path().into(),
             since: 0,
+            version: None,
         },
     );
     let listener = TcpListener::bind("127.0.0.1:0").await?;

@@ -79,18 +79,23 @@ The build embeds `[schedules]` in the image. Every deploy applies those schedule
 
 ## Developing
 
-`crab node start` runs the local node on `127.0.0.1:7777` in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `node.log` under its data root. It is one per machine and knows nothing of directories. Services reach it through `crab deploy` on the context `node`, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab node status` prints its pid, data root and start, and `crab node stop` stops it.
+`crab node start` runs the local node on `127.0.0.1:7777` in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `node.log` under its data root. It is one per machine and knows nothing of directories. Services reach it through `crab deploy` on the context `node`, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab node status` prints its pid, data root and start, and `crab node stop` stops it. A node keeps running the `crab` it started with; commands that find it older than theirs say to restart it.
 
 | File | Written by | Override |
 |---|---|---|
 | `~/.crab/contexts.toml` | `crab auth login`, `crab context` | `CRAB_CONFIG` names the directory |
 | `~/.config/crab/node.toml` | you; no command writes it | `--config-file` |
 | `~/.local/share/crab/`: `node.db`, `node.log`, `images/`, `databases/`, `cache/` | the node | `--data-root`, or `data_root` in `node.toml` |
+| `~/.cache/crab/release.json` (`%LOCALAPPDATA%\crab\release.json` on Windows) | the update check | `XDG_CACHE_HOME` |
 | `$XDG_RUNTIME_DIR/crab/` (`$TMPDIR/crab-<uid>/` without it) | the node, while it runs | `--exec-root`, or `exec_root` in `node.toml` |
 
 `node.toml` takes `addr`, `data_root`, `exec_root`, `max_call_depth`, `max_cpu_millis` and `max_call_seconds`, every key optional. A flag to `crab node start` wins over its key for that run and is never saved. `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the defaults; on Windows they are `%APPDATA%\crab` and `%LOCALAPPDATA%\crab`.
 
 `crab --context node auth status` probes the local node at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
+
+## Updates
+
+`crab update` replaces `crab` with the latest release. About once a day a command also asks GitHub, while it works, whether a newer release is out, and says so on stderr when it ends. It never waits for the answer: a command that ends first says nothing, and the next one to run an hour or more later asks again. When a command fails on a `crab.toml` key, a subcommand or a flag this `crab` doesn't know, or on `E0118`, it names the newer release already seen. The check is off when `CI` or `CRAB_NO_UPDATE_CHECK` is set.
 
 ## Contexts
 

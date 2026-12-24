@@ -10,7 +10,7 @@ use regex::Regex;
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
-    fs,
+    fmt, fs,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -20,6 +20,18 @@ pub mod credential;
 
 /// What the project file is called.
 pub const FILE: &str = "crab.toml";
+
+/// A key [`FILE`] holds that this crab doesn't know.
+#[derive(Debug)]
+pub struct UnknownKey(pub String);
+
+impl fmt::Display for UnknownKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "unknown key `{}`", self.0)
+    }
+}
+
+impl std::error::Error for UnknownKey {}
 
 /// A service image's declarations. A library declares only `id`,
 /// `[credentials]`, `[http]` and
@@ -240,7 +252,7 @@ impl Project {
         })
         .with_context(parsed)?;
         if let Some(key) = unknown {
-            bail!("cannot parse {}: unknown key `{key}`", path.display());
+            return Err(UnknownKey(key)).with_context(parsed);
         }
         if let Some(image) = &project.image
             && image.remix

@@ -1,7 +1,10 @@
 use anyhow::{Result, bail};
+use berm_api::project::UnknownKey;
 use berm_host::Denied;
-use clap::{Args as Arguments, CommandFactory, FromArgMatches, Parser, Subcommand};
-use crab_agent::{cmd, context::Contexts};
+use clap::{
+    Args as Arguments, CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind,
+};
+use crab_agent::{cmd, context::Contexts, release::Release};
 use crabtalk_sdk::{
     account::{billing::PortalFlow, key::Scope, request::Purchase},
     client::{Client, Error, Owner},
@@ -595,8 +598,12 @@ enum ContextCommand {
 }
 
 fn main() -> ExitCode {
-    let e = match run() {
-        Ok(code) => return code,
+    let mut release = Release::load();
+    let e = match run(&mut release) {
+        Ok(code) => {
+            release.notice(false);
+            return code;
+        }
         Err(e) => e,
     };
     eprintln!("Error: {e:?}");
@@ -620,6 +627,7 @@ fn main() -> ExitCode {
     if let Some((Some(code), _)) = refusal {
         eprintln!("\nFor more information about this error, try `crab explain {code}`.");
     }
+    release.notice(matches!(refusal, Some((Some("E0118"), _))) || e.chain().any(unknown_key));
     ExitCode::FAILURE
 }
 
@@ -633,11 +641,38 @@ fn hide_context(command: &mut clap::Command) {
     command.get_subcommands_mut().for_each(hide_context);
 }
 
-fn run() -> Result<ExitCode> {
+/// Whether `cause` is a settings file's key this `crab` doesn't know.
+fn unknown_key(cause: &(dyn std::error::Error + 'static)) -> bool {
+    cause.is::<UnknownKey>()
+        || cause
+            .downcast_ref::<toml::de::Error>()
+            .is_some_and(|error| error.message().starts_with("unknown field"))
+}
+
+fn run(release: &mut Release) -> Result<ExitCode> {
     let mut command = Args::command();
     command.build();
     command.get_subcommands_mut().for_each(hide_context);
-    let args = Args::from_arg_matches(&command.get_matches()).unwrap_or_else(|error| error.exit());
+    let args = match command
+        .try_get_matches()
+        .and_then(|matches| Args::from_arg_matches(&matches))
+    {
+        Ok(args) => args,
+        Err(error) => {
+            let _ = error.print();
+            release.notice(matches!(
+                error.kind(),
+                ErrorKind::InvalidSubcommand | ErrorKind::UnknownArgument
+            ));
+            return Ok(ExitCode::from(error.exit_code() as u8));
+        }
+    };
+    if !matches!(
+        args.command,
+        Command::Update | Command::Node(NodeCommand::Start(_))
+    ) {
+        release.ask();
+    }
     let json = args.json || !std::io::stdout().is_terminal();
     let yes = args.yes;
     let loaded = OnceCell::new();
