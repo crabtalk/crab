@@ -39,6 +39,9 @@ pub fn run(
             call.ms,
             format!("{} {}", call.source, call.caller),
         );
+        for line in call.reason.iter().flat_map(|reason| reason.lines()) {
+            println!("  {line}");
+        }
     }
     Ok(())
 }

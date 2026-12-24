@@ -2,7 +2,7 @@
 //! setting what each service is.
 
 use crate::{
-    Denied, Stored, deny,
+    Denied, InRunLogs, Stored, deny,
     env::{Env, Images},
     host::{self, Host},
     record::{calls, logs, meter, records, usage},
@@ -653,7 +653,7 @@ impl<E: Env> Host<E> {
             source,
             "",
             outcome,
-            invoked.as_ref().ok(),
+            invoked.as_ref().map_err(InRunLogs::reason),
             (outcome == Outcome::Failed)
                 .then(|| calls::ran_with(&tool, &kept, None, None, &deployed.digest)),
             (outcome == Outcome::Failed)

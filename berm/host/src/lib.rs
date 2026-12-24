@@ -135,6 +135,19 @@ impl std::error::Error for Denied {}
 #[derive(Debug)]
 pub struct InRunLogs;
 
+impl InRunLogs {
+    /// Why a call that ended in `error` did not work, as its run logs say it.
+    pub(crate) fn reason(error: &anyhow::Error) -> String {
+        let marked = usize::from(error.is::<Self>());
+        let causes: Vec<String> = error
+            .chain()
+            .skip(marked)
+            .map(ToString::to_string)
+            .collect();
+        causes.join(": ")
+    }
+}
+
 impl fmt::Display for InRunLogs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("the call failed on the host; its run logs say why")

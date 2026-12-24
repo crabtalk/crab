@@ -212,7 +212,7 @@ pub(crate) async fn crons(
             // The last run, as `calls::call` reads one.
             let mut statement = conn.prepare_cached(
                 "SELECT last_call, last_at, slot, last_source, last_caller, last_outcome, last_ms,
-                        last_meter, last_logs, slot, cron, due, failures, declared
+                        last_meter, last_logs, last_reason, slot, cron, due, failures, declared
                    FROM service_wakes
                   WHERE scope = ?1 AND name = ?2 AND slot <> ''
                   ORDER BY slot",
@@ -223,11 +223,11 @@ pub(crate) async fn crons(
                     None => None,
                 };
                 Ok(CronJob {
-                    tool: row.get(9)?,
-                    cron: row.get(10)?,
-                    due: row.get::<_, Option<i64>>(11)?.map(|due| due as u64),
-                    failures: row.get::<_, i64>(12)? as u64,
-                    default: row.get(13)?,
+                    tool: row.get(10)?,
+                    cron: row.get(11)?,
+                    due: row.get::<_, Option<i64>>(12)?.map(|due| due as u64),
+                    failures: row.get::<_, i64>(13)? as u64,
+                    default: row.get(14)?,
                     last,
                 })
             })?;
@@ -272,11 +272,11 @@ pub(crate) async fn armed(
                     None => None,
                 };
                 Ok(wire::Wake {
-                    tool: row.get(9)?,
-                    args: row.get(10)?,
-                    due: row.get::<_, i64>(11)? as u64,
-                    by: row.get(12)?,
-                    failures: row.get::<_, i64>(13)? as u64,
+                    tool: row.get(10)?,
+                    args: row.get(11)?,
+                    due: row.get::<_, i64>(12)? as u64,
+                    by: row.get(13)?,
+                    failures: row.get::<_, i64>(14)? as u64,
                     last,
                 })
             })?;

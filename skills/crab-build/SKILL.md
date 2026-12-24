@@ -29,6 +29,8 @@ Declare metadata beside the function: `#[tool(query, access = "public", catalog 
 
 The first doc-comment line is the title: at most 60 characters, no final period. Name the action verb first, such as "Send email" or "Count daily site views". Omit the service name and filler such as "This tool" or "Allows you to". After a blank comment line, describe inputs, side effects and limits.
 
+The text of an `Err` goes to the caller and is kept with the call for the service's owner to read, up to 1,000 characters. Name what went wrong in it, such as `songs.example answered 503`, and keep credentials out of it.
+
 Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/platform/catalog). Internal cron and webhook handlers stay unclassified and take no prompts. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
 
 ## Storage

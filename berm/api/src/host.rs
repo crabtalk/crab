@@ -682,7 +682,15 @@ pub struct Call {
     pub meter: Option<Meter>,
     /// How many logs it emitted.
     pub logs: u64,
+    /// What a call that failed, was denied or was refused was told, or the
+    /// host's own failure, cut at [`REASON_MAX`] characters. `None` for a call
+    /// that worked, or one recorded before hosts kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
+
+/// The most characters of a call's reason a host keeps.
+pub const REASON_MAX: usize = 1000;
 
 /// One nested invocation on the host the run ran on.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

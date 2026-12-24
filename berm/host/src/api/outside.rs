@@ -2,7 +2,7 @@
 //! the host's own service at the bottom of them.
 
 use crate::{
-    Denied, deny,
+    Denied, InRunLogs, deny,
     env::Env,
     host::{self, Host, Inner},
     record::{calls, usage},
@@ -214,7 +214,7 @@ impl<E: Env> Host<E> {
             source,
             who,
             Outcome::Refused,
-            None,
+            Err(denied.message.clone()),
             None,
             None,
         );
@@ -349,6 +349,7 @@ impl<E: Env> Host<E> {
         let mut invoked = match invoked {
             Ok(invoked) => invoked,
             Err(e) => {
+                let reason = InRunLogs::reason(&e);
                 let denied = Denied::from(e);
                 if denied.status.is_client_error() {
                     return Err(denied);
@@ -362,7 +363,7 @@ impl<E: Env> Host<E> {
                     source,
                     who,
                     Outcome::Failed,
-                    None,
+                    Err(reason),
                     Some(input(&kept)),
                     Some(&recorder.tape()),
                 );
@@ -388,7 +389,7 @@ impl<E: Env> Host<E> {
             source,
             who,
             outcome,
-            Some(&invoked),
+            Ok(&invoked),
             failed.then(|| input(&kept)),
             failed.then(|| recorder.tape()).as_ref(),
         );

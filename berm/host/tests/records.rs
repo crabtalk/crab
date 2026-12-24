@@ -116,6 +116,7 @@ async fn boot_persists_local_records_without_waiting_for_minute_maintenance() ->
     .await??;
     assert_eq!(written.calls.len(), 1);
     assert_eq!(words(&written.logs), [r#"{"word":"one","bytes":3}"#]);
+    assert_eq!(written.calls[0].call.reason, None);
     Ok(())
 }
 
@@ -194,10 +195,13 @@ async fn ids_are_not_reused_once_deleted() -> Result<()> {
 async fn a_failed_calls_replay_outlives_its_deletion() -> Result<()> {
     let host = fixture().await?;
     let output = note(&host, "fail").await?;
-    assert!(matches!(output, Output::Failed(_)), "{output:?}");
+    let Output::Failed(told) = output else {
+        panic!("{output:?}");
+    };
     host.flush().await?;
     let failed = records(&host, 0, 0, 10).await?;
     let id = failed.calls[0].call.id;
+    assert_eq!(failed.calls[0].call.reason.as_ref(), Some(&told));
     let (calls, logs) = stored(&failed);
     records(&host, calls, logs, 10).await?;
     assert!(host.host.calls(FIXTURE, page()).await?.0.is_empty());
@@ -210,6 +214,20 @@ async fn a_failed_calls_replay_outlives_its_deletion() -> Result<()> {
         Some("acct")
     );
     host.host.call_tape(FIXTURE, id).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_call_keeps_what_it_was_told() -> Result<()> {
+    let host = fixture().await?;
+    let refused = host
+        .host
+        .call(FIXTURE, None, "note", br#"{"word":"one"}"#.to_vec(), false)
+        .await
+        .expect_err("a refusal");
+    host.flush().await?;
+    let kept = records(&host, 0, 0, 10).await?;
+    assert_eq!(kept.calls[0].call.reason, Some(refused.message));
     Ok(())
 }
 

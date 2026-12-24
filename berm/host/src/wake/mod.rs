@@ -3,7 +3,7 @@
 //! and the timer calls each when it is due.
 
 use crate::{
-    Denied, deny,
+    Denied, InRunLogs, deny,
     env::{Env, Peers},
     execution::Invoked,
     host::{self, Host, Inner},
@@ -299,7 +299,7 @@ impl<E: Env> Host<E> {
                 Source::Service,
                 &from,
                 outcome,
-                invoked.as_ref().ok(),
+                invoked.as_ref().map_err(InRunLogs::reason),
                 (outcome == Outcome::Failed).then(|| {
                     calls::ran_with(&wake.tool, wake.args.as_bytes(), None, None, &target.digest)
                 }),

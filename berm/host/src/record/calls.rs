@@ -16,10 +16,10 @@ use crate::{
 use anyhow::Result;
 use berm::{Now, tape::Tape};
 use berm_api::{
-    Meter, digest,
+    Meter, Output, digest,
     host::{
-        Bucket, Call, CallInput, CallPage, CallStats, Caller, NestedCall, Outcome, ServiceCall,
-        Source,
+        Bucket, Call, CallInput, CallPage, CallStats, Caller, NestedCall, Outcome, REASON_MAX,
+        ServiceCall, Source,
     },
 };
 use parking_lot::Mutex;
@@ -78,6 +78,8 @@ pub(crate) struct Ran {
     tape: Option<Arc<[u8]>>,
     /// The calls it made past its first.
     nested: Arc<[NestedCall]>,
+    /// Why it did not work, for one that did not.
+    reason: Option<String>,
 }
 
 /// A service's runs and logs not yet written, as a read took them.
@@ -186,7 +188,8 @@ impl Pending {
     }
 
     /// Hold a run of `tool` on the service keyed `service`, begun at
-    /// `started`, keeping `input` and `tape` when it failed.
+    /// `started`, keeping `input` and `tape` when it failed. `ended` is how it
+    /// ran, or why it did not.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn record(
         &self,
@@ -196,11 +199,21 @@ impl Pending {
         source: Source,
         caller: &str,
         outcome: Outcome,
-        invoked: Option<&Invoked>,
+        ended: Result<&Invoked, String>,
         input: Option<CallInput>,
         tape: Option<&Tape>,
     ) {
         let failed = outcome == Outcome::Failed;
+        let (invoked, reason) = match ended {
+            Ok(invoked) => {
+                let reason = match &invoked.result {
+                    Output::Done(_) => None,
+                    Output::Failed(failure) => Some(failure.as_str()),
+                };
+                (Some(invoked), reason.map(cut))
+            }
+            Err(reason) => (None, Some(cut(&reason))),
+        };
         let mut pending = self.pending.lock();
         pending.push(Ran {
             id: started.id,
@@ -216,6 +229,7 @@ impl Pending {
             input: input.filter(|_| failed).map(Arc::new),
             tape: tape.filter(|_| failed).map(|tape| Vec::from(tape).into()),
             nested: invoked.map_or_else(|| Arc::from([]), |invoked| invoked.nested.clone()),
+            reason,
         });
         let ready = pending.len() == FLUSH_ROWS;
         drop(pending);
@@ -292,9 +306,15 @@ impl Ran {
                 ms: self.ms,
                 meter: self.meter,
                 logs,
+                reason: self.reason,
             },
         }
     }
+}
+
+/// `reason` as a call keeps it.
+fn cut(reason: &str) -> String {
+    reason.chars().take(REASON_MAX).collect()
 }
 
 /// What a run of `tool` of the image `digest` names ran with, `args` read as
@@ -332,8 +352,8 @@ pub(crate) fn write(tx: &Transaction<'_>, ran: &Taken<Ran>) -> rusqlite::Result<
                 .prepare_cached(
                     "INSERT INTO service_calls
                             (id, scope, name, at, tool, source, caller, outcome, ms, meter,
-                             cpu, read, written)
-                     SELECT ?10, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11, ?12, ?13
+                             cpu, read, written, reason)
+                     SELECT ?10, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11, ?12, ?13, ?14
                       WHERE EXISTS (SELECT 1 FROM services WHERE scope = ?1 AND name = ?2)",
                 )?
                 .execute(params![
@@ -349,7 +369,8 @@ pub(crate) fn write(tx: &Transaction<'_>, ran: &Taken<Ran>) -> rusqlite::Result<
                     call.id as i64,
                     call.own.map(|own| own.cpu as i64),
                     call.own.map(|own| own.read as i64),
-                    call.own.map(|own| own.written as i64)
+                    call.own.map(|own| own.written as i64),
+                    call.reason
                 ])?;
             if inserted == 0 {
                 return Ok(());
@@ -380,7 +401,7 @@ pub(crate) fn write(tx: &Transaction<'_>, ran: &Taken<Ran>) -> rusqlite::Result<
                 tx.prepare_cached(
                     "UPDATE service_wakes
                         SET last_call = ?4, last_at = ?5, last_source = ?6, last_caller = ?7,
-                            last_outcome = ?8, last_ms = ?9, last_meter = ?10,
+                            last_outcome = ?8, last_ms = ?9, last_meter = ?10, last_reason = ?11,
                             last_logs = (SELECT COUNT(*) FROM service_logs
                                           WHERE scope = ?1 AND name = ?2 AND call = ?4)
                       WHERE scope = ?1 AND name = ?2 AND slot = ?3 AND slot <> ''
@@ -396,7 +417,8 @@ pub(crate) fn write(tx: &Transaction<'_>, ran: &Taken<Ran>) -> rusqlite::Result<
                     call.caller,
                     call.outcome,
                     call.ms as i64,
-                    meter
+                    meter,
+                    call.reason
                 ])?;
             }
             let mut nested = tx.prepare_cached(
@@ -498,7 +520,8 @@ pub(crate) async fn prune(store: &Store, now: u64) -> Result<()> {
             tx.execute(
                 "UPDATE service_wakes
                     SET last_call = NULL, last_at = NULL, last_source = NULL, last_caller = NULL,
-                        last_outcome = NULL, last_ms = NULL, last_meter = NULL, last_logs = NULL
+                        last_outcome = NULL, last_ms = NULL, last_meter = NULL, last_logs = NULL,
+                        last_reason = NULL
                   WHERE last_at < ?1",
                 params![since as i64],
             )?;
@@ -827,7 +850,7 @@ pub(crate) async fn read(
                     |row| {
                         Ok(ServiceCall {
                             call: call(row)?,
-                            service: row.get(9)?,
+                            service: row.get(10)?,
                         })
                     },
                 )?
@@ -1105,7 +1128,8 @@ pub(crate) fn last(
 /// The columns [`call`] reads, in order, of `service_calls c`.
 pub(crate) const COLUMNS: &str = "c.id, c.at, c.tool, c.source, c.caller, c.outcome, c.ms, c.meter,
     (SELECT COUNT(*) FROM service_logs l
-      WHERE l.scope = c.scope AND l.name = c.name AND l.call = c.id)";
+      WHERE l.scope = c.scope AND l.name = c.name AND l.call = c.id),
+    c.reason";
 
 /// A row of [`COLUMNS`] as a call. A service caller is named by its name.
 pub(crate) fn call(row: &Row) -> rusqlite::Result<Call> {
@@ -1121,6 +1145,7 @@ pub(crate) fn call(row: &Row) -> rusqlite::Result<Call> {
         ms: row.get::<_, i64>(6)? as u64,
         meter: meter.and_then(|meter| serde_json::from_str(&meter).ok()),
         logs: row.get::<_, i64>(8)? as u64,
+        reason: row.get(9)?,
     })
 }
 
