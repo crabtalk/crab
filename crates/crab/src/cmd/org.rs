@@ -29,7 +29,7 @@ pub fn ls(client: &Client, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// Start an org on Go: it is made, and you own it, once the printed checkout
+/// Start an org on Pro: it is made, and you own it, once the printed checkout
 /// is paid.
 pub fn create(client: &Client, handle: &str, name: Option<&str>, json: bool) -> Result<()> {
     let created = runtime::wait(client.create_org(&CreateOrgRequest {
@@ -41,7 +41,7 @@ pub fn create(client: &Client, handle: &str, name: Option<&str>, json: bool) -> 
         return terminal::json(&created);
     }
     eprintln!(
-        "pay for its Go plan within 30 minutes to activate org {handle}:\n{}",
+        "pay for its Pro plan within 30 minutes to activate org {handle}:\n{}",
         created.checkout_url
     );
     Ok(())

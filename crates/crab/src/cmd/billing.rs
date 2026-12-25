@@ -48,15 +48,11 @@ pub fn status(client: &Client, json: bool) -> Result<()> {
             uses.saturating_sub(period.used.uses)
         ),
     }
-    println!(
-        "usage   {} of {}",
-        format::usd(period.compute_micros as f64),
-        format::usd(period.included_micros as f64)
-    );
-    if period.overage_micros > 0 {
+    if period.limit_micros > 0 {
         println!(
-            "overage {}, {} collected",
-            format::usd(period.overage_micros as f64),
+            "pay as you go  {} of {}, {} collected",
+            format::usd(period.compute_micros as f64),
+            format::usd(period.limit_micros as f64),
             format::usd(period.collected_micros as f64)
         );
     }
@@ -178,12 +174,6 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
             .collect::<Vec<_>>()
             .join(" and ");
         println!("{}  {price}  for {audience}", plan.slug);
-        if plan.usage_micros > 0 {
-            println!(
-                "  {} of compute included a period, at the rates below",
-                format::usd(plan.usage_micros as f64)
-            );
-        }
         if plan.included.uses > 0 {
             println!("  {} uses a period", plan.included.uses);
         }

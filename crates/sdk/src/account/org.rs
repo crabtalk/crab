@@ -172,7 +172,7 @@ pub struct CreateOrgRequest {
 pub struct CreateOrgResponse {
     #[serde(flatten)]
     pub org: Org,
-    /// Stripe Checkout URL for the org's Go subscription; the org is active
+    /// Stripe Checkout URL for the org's Pro subscription; the org is active
     /// once it is paid.
     pub checkout_url: String,
 }

@@ -512,7 +512,7 @@ enum AppCommand {
 enum OrgCommand {
     /// List the orgs you belong to.
     Ls,
-    /// Start an org you own, on the Go plan: prints the checkout that
+    /// Start an org you own, on the Pro plan: prints the checkout that
     /// activates it.
     Create {
         handle: String,

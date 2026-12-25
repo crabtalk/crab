@@ -12,13 +12,6 @@ pub struct PublicPlan {
     /// Identifier used in `POST /orgs/{org}/billing/checkout?plan=<slug>`.
     pub slug: String,
     pub accounts: Vec<Kind>,
-    /// Usage included each period, in USD micros at the list rates. It pays
-    /// compute only and resets with the period.
-    #[serde(default)]
-    pub usage_micros: u64,
-    /// `usage_micros` under its earlier name, sent for clients that require it.
-    #[serde(default)]
-    pub credit_micros: u64,
     /// Monthly gross price in microdollars — what the customer is charged.
     /// `null` is a plan that is not sold: a granted rung.
     pub price_micros: Option<i64>,
@@ -89,17 +82,15 @@ pub struct Period {
     pub used: Usage,
     /// Legacy storage aggregate; not database allocation.
     pub stored: u64,
-    /// What the plan includes this period, in USD micros; it pays compute only.
+    /// The most pay as you go may reach this period, in USD micros; `0` while
+    /// it is off.
     #[serde(default)]
-    pub included_micros: i64,
-    /// What this period has to pay for, in USD micros at the rates: on a paid
-    /// plan, calls past its uses and what calls used past the amount it
+    pub limit_micros: i64,
+    /// What pay as you go comes to this period, in USD micros at the rates:
+    /// calls past the plan's uses, and what calls used past the amount it
     /// includes in each.
     #[serde(default)]
     pub compute_micros: i64,
-    /// `compute_micros` past `included_micros`.
-    #[serde(default)]
-    pub overage_micros: i64,
     /// Charged to the card so far.
     #[serde(default)]
     pub collected_micros: i64,
