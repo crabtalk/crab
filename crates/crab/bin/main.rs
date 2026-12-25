@@ -6,7 +6,7 @@ use clap::{
 };
 use crab_agent::{cmd, context::Contexts, release::Release};
 use crabtalk_sdk::{
-    account::{billing::PortalFlow, key::Scope, request::Purchase},
+    account::{billing::PortalFlow, key::Scope, org::Role, request::Purchase},
     client::{Client, Error, Owner},
 };
 use std::{cell::OnceCell, io::IsTerminal, path::PathBuf, process::ExitCode};
@@ -542,15 +542,20 @@ enum OrgCommand {
         org: String,
         email: String,
         /// As an owner.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "editor")]
         owner: bool,
+        /// As an editor, who publishes apps and changes their settings.
+        #[arg(long)]
+        editor: bool,
     },
-    /// Make a member an owner, or with `--member`, a member.
+    /// Change what a member may do: `--owner`, `--editor` or `--member`.
     Role {
         org: String,
         member_id: String,
-        #[arg(long, conflicts_with = "member")]
+        #[arg(long, conflicts_with_all = ["editor", "member"])]
         owner: bool,
+        #[arg(long, conflicts_with = "member")]
+        editor: bool,
         #[arg(long)]
         member: bool,
     },
@@ -561,8 +566,11 @@ enum OrgCommand {
         org: String,
         email: String,
         /// As an owner.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "editor")]
         owner: bool,
+        /// As an editor, who publishes apps and changes their settings.
+        #[arg(long)]
+        editor: bool,
     },
     /// An org's pending invitations.
     Invites { org: String },
@@ -962,26 +970,33 @@ fn run(release: &mut Release) -> Result<ExitCode> {
                 }
                 OrgCommand::Rm { org } => cmd::org::rm(&client, org, yes)?,
                 OrgCommand::Members { org } => cmd::org::members(&client, org, json)?,
-                OrgCommand::Add { org, email, owner } => {
-                    cmd::org::add(&client, org, email, *owner)?
-                }
+                OrgCommand::Add {
+                    org,
+                    email,
+                    owner,
+                    editor,
+                } => cmd::org::add(&client, org, email, role(*owner, *editor))?,
                 OrgCommand::Role {
                     org,
                     member_id,
                     owner,
+                    editor,
                     member,
                 } => {
-                    if !owner && !member {
-                        anyhow::bail!("say `--owner` or `--member`");
+                    if !owner && !editor && !member {
+                        anyhow::bail!("say `--owner`, `--editor` or `--member`");
                     }
-                    cmd::org::set_role(&client, org, member_id, *owner)?
+                    cmd::org::set_role(&client, org, member_id, role(*owner, *editor))?
                 }
                 OrgCommand::Remove { org, member_id } => {
                     cmd::org::remove(&client, org, member_id, yes)?
                 }
-                OrgCommand::Invite { org, email, owner } => {
-                    cmd::org::invite(&client, org, email, *owner, json)?
-                }
+                OrgCommand::Invite {
+                    org,
+                    email,
+                    owner,
+                    editor,
+                } => cmd::org::invite(&client, org, email, role(*owner, *editor), json)?,
                 OrgCommand::Invites { org } => cmd::org::invites(&client, org, json)?,
                 OrgCommand::Uninvite { org, token } => cmd::org::uninvite(&client, org, token)?,
             }
@@ -1037,4 +1052,13 @@ fn run(release: &mut Release) -> Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The role an org command's flags name: a member with neither.
+fn role(owner: bool, editor: bool) -> Role {
+    match (owner, editor) {
+        (true, _) => Role::Owner,
+        (_, true) => Role::Editor,
+        _ => Role::Member,
+    }
 }

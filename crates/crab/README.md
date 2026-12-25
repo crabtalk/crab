@@ -153,6 +153,7 @@ crab key create ci --days 90
 crab app ls
 crab domain add acme/search mcp.acme.dev   # serve a service's MCP server at a hostname of yours
 crab org create acme
+crab org invite acme bob@example.com --editor   # may publish and change app settings
 crab --org acme billing
 ```
 

@@ -192,6 +192,14 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
             display::bytes(plan.included.stored),
             display::bytes(plan.included.sent)
         );
+        match plan.members {
+            0 => {}
+            1 => println!("  no other members"),
+            members => println!("  {members} people in the account"),
+        }
+        if plan.domains > 0 {
+            println!("  {} custom domains", plan.domains);
+        }
         match plan.memory {
             0 => println!("  no limit on memory held"),
             memory => println!("  {} of memory held at once", display::bytes(memory)),

@@ -3,17 +3,26 @@
 use crate::account::{auth::Client, billing::SubscriptionStatus};
 use serde::{Deserialize, Serialize};
 
-/// What a member may do in an org. An owner administers it — members, teams,
-/// keys, billing, and publishing; everything else is `member`.
+/// What a member may do in an account. A `member` uses its apps, private ones
+/// included; an `editor` also publishes, changes app settings and reads runs;
+/// an `owner` also holds its members, teams, keys and bills, and deletes apps.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
     Owner,
+    Editor,
     #[default]
     Member,
 }
 berm_api::text_enum!(Role);
+
+impl Role {
+    /// Whether it publishes apps and changes their settings.
+    pub fn edits(self) -> bool {
+        matches!(self, Role::Owner | Role::Editor)
+    }
+}
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]

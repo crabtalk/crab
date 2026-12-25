@@ -34,6 +34,17 @@ pub struct PublicPlan {
     /// Bytes of memory the account's services may hold at once, their images
     /// and their calls running; `0` is no limit.
     pub memory: u64,
+    /// People in the account at once, its owners and pending invitations
+    /// included; `0` is no limit.
+    #[serde(default)]
+    pub members: u32,
+    /// Whether members' calls to the account's apps count against its calls;
+    /// each counts against the member's own plan otherwise.
+    #[serde(default)]
+    pub shared: bool,
+    /// Custom domains the account's services may hold together.
+    #[serde(default)]
+    pub domains: u32,
     /// What one call includes, with the calls inside it: what a tool declaring
     /// no number gets, and where a call stops unless its app's owner pays as
     /// they go. The tool's budget alone holds a call when absent.

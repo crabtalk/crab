@@ -106,13 +106,7 @@ pub fn members(client: &Client, org: &str, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// The role a flag names: owner with `owner`, member otherwise.
-fn role(owner: bool) -> Role {
-    if owner { Role::Owner } else { Role::Member }
-}
-
-pub fn add(client: &Client, org: &str, email: &str, owner: bool) -> Result<()> {
-    let role = role(owner);
+pub fn add(client: &Client, org: &str, email: &str, role: Role) -> Result<()> {
     runtime::wait(client.add_member(
         org,
         &AddMemberRequest {
@@ -124,8 +118,7 @@ pub fn add(client: &Client, org: &str, email: &str, owner: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn set_role(client: &Client, org: &str, member: &str, owner: bool) -> Result<()> {
-    let role = role(owner);
+pub fn set_role(client: &Client, org: &str, member: &str, role: Role) -> Result<()> {
     runtime::wait(client.update_member(org, member, &UpdateMemberRequest { role }))?;
     eprintln!("{member} is {role} of {org}");
     Ok(())
@@ -138,12 +131,12 @@ pub fn remove(client: &Client, org: &str, member: &str, yes: bool) -> Result<()>
     Ok(())
 }
 
-pub fn invite(client: &Client, org: &str, email: &str, owner: bool, json: bool) -> Result<()> {
+pub fn invite(client: &Client, org: &str, email: &str, role: Role, json: bool) -> Result<()> {
     let invite = runtime::wait(client.invite(
         org,
         &InviteRequest {
             email: email.to_owned(),
-            role: role(owner),
+            role,
         },
     ))?;
     if json {
