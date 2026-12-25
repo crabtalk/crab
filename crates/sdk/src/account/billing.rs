@@ -25,7 +25,8 @@ pub struct PublicPlan {
     /// The list rates `/meta/rates` serves, sent for clients that require them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rates: Option<Rates>,
-    /// The largest overage allowance the plan permits, in USD micros.
+    /// The most an owner on the plan may allow pay as you go a period, in USD
+    /// micros.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overage_max_micros: Option<u64>,
     /// The plan's storage and outbound data limits.
@@ -80,13 +81,15 @@ pub struct Period {
     /// What the plan includes this period, in USD micros; it pays compute only.
     #[serde(default)]
     pub included_micros: i64,
-    /// What its services' compute cost this period at the rates, in USD micros.
+    /// What this period has to pay for, in USD micros at the rates: on a paid
+    /// plan, calls past its uses and what calls used past the amount it
+    /// includes in each.
     #[serde(default)]
     pub compute_micros: i64,
     /// `compute_micros` past `included_micros`.
     #[serde(default)]
     pub overage_micros: i64,
-    /// Overage charged to the card and paid.
+    /// Charged to the card so far.
     #[serde(default)]
     pub collected_micros: i64,
     /// What `compute_micros` is made of, by unit, in USD micros, each rounded
@@ -163,6 +166,8 @@ pub enum Unit {
     Stored,
     Sent,
     Domains,
+    /// The owner's spending limit for pay as you go.
+    Spending,
     /// Spelled `credit` on the wire, which released clients know.
     #[serde(rename = "credit")]
     Owed,

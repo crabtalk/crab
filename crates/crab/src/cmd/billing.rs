@@ -216,7 +216,7 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
     println!("rows written  {}", per_million(rates.written));
     println!(
         "memory held   ${} per million GB-s, waiting included",
-        rates.held as f64 * meta::GB_SECOND as f64 / 1e9
+        rates.held as f64 * meta::GB_SECOND as f64 / 1e12
     );
     if let Some(rotating) = rates.rotating {
         println!(

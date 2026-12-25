@@ -129,7 +129,7 @@ Contexts are kept in `~/.crab/contexts.toml`.
 
 `crab billing plans` lists Cloud plans with the compute each includes a period and their limits, then the rates, the same on every plan. On a local context it asks you to sign in with `crab auth login`.
 
-`crab billing` shows the plan's compute used of what it includes, any overage and what of it was collected, prepaid and what of it expires within 30 days, auto-refill, the card, and when a held account's services are retired. A plan's included usage pays compute only; priced tools and rotating IPs are paid from prepaid. `crab billing refill --amount 20 --below 5 --cap 100` refills prepaid under $5, at most $100 a month.
+`crab billing` shows the plan's compute used of what it includes, any overage and what of it was collected, prepaid and what of it expires within 30 days, auto-refill, the card, and when a held account's services are retired. On Go, pay as you go covers calls past the plan's uses and what a call uses past the amount the plan includes in it, up to the limit the owner sets, $0 by default. Priced tools and rotating IPs are paid from prepaid. `crab billing refill --amount 20 --below 5 --cap 100` refills prepaid under $5, at most $100 a month.
 
 Free runs your services on the compute it includes each UTC month; once that is used, calls wait for the next month, and services and data are kept. `crab billing plans` shows the current amounts.
 

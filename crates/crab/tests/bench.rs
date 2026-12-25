@@ -13,7 +13,7 @@ fn metering() -> Metering {
             overage: 20_000,
             read: 1_000_000,
             written: 1_000_000_000,
-            held: 12,
+            held: 12_000,
             rotating: None,
         },
         included_cpu: 250,
