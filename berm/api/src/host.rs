@@ -388,11 +388,42 @@ pub struct Link {
 }
 
 /// CPU microseconds, rows read and rows written of the budget a chain shares.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Share {
     pub cpu: u64,
     pub read: u64,
     pub written: u64,
+}
+
+impl Share {
+    /// Each held to at most `most`'s.
+    pub fn under(self, most: Self) -> Self {
+        Self {
+            cpu: self.cpu.min(most.cpu),
+            read: self.read.min(most.read),
+            written: self.written.min(most.written),
+        }
+    }
+
+    /// What it is past `within`.
+    pub fn past(self, within: Self) -> Self {
+        Self {
+            cpu: self.cpu.saturating_sub(within.cpu),
+            read: self.read.saturating_sub(within.read),
+            written: self.written.saturating_sub(within.written),
+        }
+    }
+}
+
+/// What one call to an account's services may use, together with the calls
+/// inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Allowance {
+    /// The budget of a tool for each of these it declares none of.
+    pub included: Share,
+    /// The most a call uses, whatever its tool declares.
+    pub most: Share,
 }
 
 impl From<Meter> for Share {

@@ -363,21 +363,22 @@ impl Image {
             .with_context(|| format!("service exports no entry named {export:?}"))?;
         let deadline = invocation.at.deadline;
         let clock = invocation.at.clock.clone();
+        let own = invocation.at.own.clone();
         let mut store = Store::new(&self.engine, invocation);
         store.limiter(|invocation| &mut invocation.held);
 
         // Checked at every tick: a guest past its deadline traps as interrupted,
-        // one past its CPU budget is stopped and marked so, and any other
+        // one past its budget of CPU or rows is stopped and marked so, and any other
         // yields its thread to the calls waiting for one.
         let over = Arc::new(AtomicBool::new(false));
         store.set_epoch_deadline(1);
         store.epoch_deadline_callback({
-            let (clock, over) = (clock.clone(), over.clone());
+            let (clock, own, over) = (clock.clone(), own.clone(), over.clone());
             move |_| {
                 if Instant::now() >= deadline {
                     return Err(Trap::Interrupt.into());
                 }
-                if clock.left() == 0 {
+                if clock.left() == 0 || own.overrun().is_some() {
                     over.store(true, Ordering::Relaxed);
                     return Err(Trap::Interrupt.into());
                 }
@@ -422,6 +423,9 @@ impl Image {
             held: store.data().held.held(),
             ..Meter::default()
         });
+        if let Some(overrun) = own.overrun() {
+            bail!(overrun);
+        }
         if over.load(Ordering::Relaxed) || clock.left() == 0 {
             bail!(clock.overrun());
         }

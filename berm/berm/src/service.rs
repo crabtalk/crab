@@ -10,14 +10,14 @@ use crate::{
     meter::{Chain, Held, Own, Pool, Running},
     syscall::{
         self,
-        call::{Calls, Enter, Invoked, Now, Ran, Scope},
+        call::{Allowed, Calls, Enter, Invoked, Now, Ran, Scope},
     },
     tape::{Deck, Taping},
 };
 use anyhow::{Context, Result, bail};
 use berm_api::{
-    Budget, Manifest, Output, Runtime, ToolSpec,
-    host::{self, Share},
+    Budget, Limits, Manifest, Output, Runtime, ToolSpec,
+    host::{self, Allowance, Share},
     schema::Validator,
     skill::Skill,
 };
@@ -77,14 +77,19 @@ pub struct Service {
     pub pool: Arc<Pool>,
     /// How long a chain it starts runs, [`crate::Config::deadline`].
     deadline: Duration,
+    /// [`crate::Config::budget`].
+    default: Budget,
+    /// The most one invocation may use, whatever its tool declares.
+    most: Budget,
+    allowed: Allowed,
 }
 
 struct Tool {
     /// Its export, [`abi::TOOL_PREFIX`] and its name.
     export: String,
     query: bool,
-    /// What one invocation of it is held to.
-    budget: Budget,
+    /// The budget its image declares.
+    budget: Limits,
     /// Its parameters' schema, for a public tool that declares parameters.
     parameters: Option<Validator>,
 }
@@ -166,9 +171,7 @@ impl Service {
                 Tool {
                     export: format!("{}{name}", abi::TOOL_PREFIX),
                     query: spec.is_some_and(|spec| spec.query),
-                    budget: spec
-                        .and_then(|spec| spec.budget)
-                        .map_or(engine.budget, |limits| limits.over(engine.budget)),
+                    budget: spec.and_then(|spec| spec.budget).unwrap_or_default(),
                     parameters: spec.and_then(ToolSpec::validator).and_then(|validator| {
                         validator
                             .inspect_err(|error| {
@@ -187,8 +190,8 @@ impl Service {
             bail!("service exports no tools");
         }
 
-        for (name, tool) in &mut tools {
-            let Some(key) = tool.budget.past(&engine.most) else {
+        for (name, tool) in &tools {
+            let Some(key) = tool.budget.over(engine.budget).past(&engine.most) else {
                 continue;
             };
             if !restoring {
@@ -199,7 +202,6 @@ impl Service {
                 .into());
             }
             tracing::warn!(tool = %name, key, "a restored tool's budget is past this host's most; holding it to the most");
-            tool.budget = tool.budget.under(&engine.most);
         }
         // Deploys only: a restore runs what was deployed.
         for tool in manifest.tools.iter().filter(|_| !restoring) {
@@ -258,6 +260,9 @@ impl Service {
             running,
             pool,
             deadline: engine.deadline,
+            default: engine.budget,
+            most: engine.most,
+            allowed: calls.allowed.clone(),
         })
     }
 
@@ -291,7 +296,23 @@ impl Service {
     /// What one invocation of `tool` is held to; `None` for a tool it does
     /// not export.
     pub fn budget(&self, tool: &str) -> Option<Budget> {
-        self.tools.get(tool).map(|tool| tool.budget)
+        let tool = self.tools.get(tool)?;
+        Some(self.held_to(&tool.budget, (self.allowed)(&self.name)))
+    }
+
+    /// What one invocation of a tool declaring `declared` may use, its account
+    /// allowed `allowance`.
+    fn held_to(&self, declared: &Limits, allowance: Option<Allowance>) -> Budget {
+        let default = match allowance {
+            Some(Allowance { included, .. }) => Budget {
+                cpu: included.cpu,
+                read: included.read,
+                written: included.written,
+                ..self.default
+            },
+            None => self.default,
+        };
+        declared.over(default).under(&self.most)
     }
 
     /// The tools this service exports, as its export table reports them.
@@ -596,16 +617,23 @@ impl Service {
         else {
             bail!("service exports no tool named {tool:?}");
         };
-        let (declared, budget) = (*declared, *budget);
+        let allowance = (self.allowed)(&self.name);
+        let (declared, budget) = (*declared, self.held_to(budget, allowance));
         let shared = match parent {
             Some(parent) => parent.own.chain.clone(),
-            None => Arc::new(Chain::new(left.unwrap_or_else(|| budget.into()))),
+            None => Arc::new(Chain::new(
+                left.unwrap_or_else(|| budget.into()),
+                allowance
+                    .filter(|_| left.is_none())
+                    .map(|allowed| allowed.most),
+            )),
         };
         let mut at = Callsite {
             service: self.name.clone(),
             storage_id: self.storage_id.get().map(|id| Arc::from(id.as_str())),
             tool: name.clone(),
             budget,
+            allowance,
             digest: self.digest.as_str().into(),
             deps: self.deps.clone(),
             caller,

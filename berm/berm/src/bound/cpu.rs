@@ -22,28 +22,65 @@ use std::{
 
 const IDLE: u64 = u64::MAX;
 
-/// An invocation ran past its budget of CPU, or its chain past the first
-/// call's.
+/// An invocation ran past what it may use of CPU, rows read or rows written.
 #[derive(Debug)]
 pub struct Overrun {
-    /// The budget, in microseconds.
+    pub used: Used,
+    /// The most it may use: microseconds of CPU, or rows.
     pub budget: u64,
-    /// Whether it is the budget the whole chain shares.
-    pub chain: bool,
+    pub of: Of,
+}
+
+/// What an [`Overrun`] ran past a budget of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Used {
+    Cpu,
+    Read,
+    Written,
+}
+
+/// Whose budget an [`Overrun`] ran past.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    /// The tool's.
+    Tool,
+    /// The first call's, which the calls inside it share.
+    Chain,
+    /// The most the account's [`Allowance`](berm_api::host::Allowance) lets a
+    /// call use.
+    Account,
 }
 
 impl Overrun {
     pub const EXPLANATION: &str = "E0120";
+    /// Explains one past the account's allowance.
+    pub const ACCOUNT: &str = "E0131";
+
+    pub fn explanation(&self) -> &'static str {
+        match self.of {
+            Of::Account => Self::ACCOUNT,
+            Of::Tool | Of::Chain => Self::EXPLANATION,
+        }
+    }
 }
 
 impl std::fmt::Display for Overrun {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.chain {
-            false => write!(f, "ran past its budget of {}µs of CPU", self.budget),
-            true => write!(
+        let budget = self.budget;
+        let used = match self.used {
+            Used::Cpu => "µs of CPU",
+            Used::Read => " rows read",
+            Used::Written => " rows written",
+        };
+        match self.of {
+            Of::Tool => write!(f, "ran past its budget of {budget}{used}"),
+            Of::Chain => write!(
                 f,
-                "ran past the {}µs of CPU the first call shares with the calls inside it",
-                self.budget
+                "ran past the {budget}{used} the first call shares with the calls inside it"
+            ),
+            Of::Account => write!(
+                f,
+                "ran past the {budget}{used} the app's plan includes in one call"
             ),
         }
     }
@@ -115,18 +152,11 @@ impl Clock {
             .saturating_sub(self.spent())
     }
 
-    /// The budget it ran past, its own before its chain's.
+    /// The budget it ran past.
     pub(crate) fn overrun(&self) -> Overrun {
-        match self.own_left() {
-            0 => Overrun {
-                budget: self.budget(),
-                chain: false,
-            },
-            _ => Overrun {
-                budget: self.chain.budget().cpu,
-                chain: true,
-            },
-        }
+        let spent = self.chain.cpu_left() <= self.running();
+        self.chain
+            .overrun(Used::Cpu, spent, (self.own_left() == 0, self.budget()))
     }
 
     /// Nanoseconds spent so far, its SQL and the poll running now included.

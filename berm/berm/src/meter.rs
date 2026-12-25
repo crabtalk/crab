@@ -1,6 +1,10 @@
 //! What a chain used, by service.
 
-use crate::{Refused, code::Code};
+use crate::{
+    Refused,
+    bound::cpu::{Of, Overrun, Used},
+    code::Code,
+};
 use anyhow::{Result, bail};
 use berm_api::{
     Meter,
@@ -35,6 +39,11 @@ impl Meters {
     /// CPU microseconds over every service.
     pub(crate) fn cpu(&self) -> u64 {
         self.0.lock().values().map(|meter| meter.cpu).sum()
+    }
+
+    /// MiB-microseconds of memory held over every service.
+    pub(crate) fn held(&self) -> u64 {
+        self.0.lock().values().map(|meter| meter.held).sum()
     }
 
     pub fn take(&self) -> ByTool {
@@ -462,11 +471,16 @@ pub(crate) struct Chain {
     used_cpu: AtomicU64,
     used_read: AtomicU64,
     used_written: AtomicU64,
+    /// The most the account lets a call use.
+    most: Option<Share>,
 }
 
 impl Chain {
-    pub(crate) fn new(Share { cpu, read, written }: Share) -> Self {
+    /// A chain sharing `budget`, held to `most`.
+    pub(crate) fn new(budget: Share, most: Option<Share>) -> Self {
+        let Share { cpu, read, written } = most.map_or(budget, |most| budget.under(most));
         Self {
+            most,
             cpu: AtomicU64::new(cpu),
             read: AtomicU64::new(read),
             written: AtomicU64::new(written),
@@ -495,6 +509,33 @@ impl Chain {
                 held.fetch_min(to, Ordering::Relaxed);
             }
         }
+    }
+
+    /// What it used so far, the polls running now left out.
+    pub(crate) fn used(&self) -> Share {
+        Share {
+            cpu: self.used_cpu.load(Ordering::Relaxed) / 1_000,
+            read: self.used_read.load(Ordering::Relaxed),
+            written: self.used_written.load(Ordering::Relaxed),
+        }
+    }
+
+    /// The budget of `used` an invocation ran past: the account's when the
+    /// chain spent all of that, its own when `own` says it spent it, and
+    /// otherwise the chain's.
+    pub(crate) fn overrun(&self, used: Used, spent: bool, own: (bool, u64)) -> Overrun {
+        let of = |share: Share| match used {
+            Used::Cpu => share.cpu,
+            Used::Read => share.read,
+            Used::Written => share.written,
+        };
+        let budget = of(self.budget());
+        let (of, budget) = match own {
+            _ if spent && self.most.is_some_and(|most| budget >= of(most)) => (Of::Account, budget),
+            (true, own) => (Of::Tool, own),
+            (false, _) => (Of::Chain, budget),
+        };
+        Overrun { used, budget, of }
     }
 
     pub(crate) fn left(&self) -> Share {
@@ -581,27 +622,43 @@ impl Own {
         std::mem::take(&mut *self.used.lock())
     }
 
+    /// The budget of rows it or its chain is past.
+    pub(crate) fn overrun(&self) -> Option<Overrun> {
+        let used = *self.used.lock();
+        let (read, written) = self.budget();
+        let (chain, budget) = (self.chain.used(), self.chain.budget());
+        [
+            (Used::Read, used.read, read, chain.read, budget.read),
+            (
+                Used::Written,
+                used.written,
+                written,
+                chain.written,
+                budget.written,
+            ),
+        ]
+        .into_iter()
+        .find(|(_, own, most, chain, shared)| own > most || chain > shared)
+        .map(|(used, own, most, chain, shared)| {
+            self.chain.overrun(used, chain > shared, (own > most, most))
+        })
+    }
+
     /// Refused once its rows read or its rows written are used, or its chain's.
     pub(crate) fn left(&self) -> Result<()> {
         let used = *self.used.lock();
         let (read, written) = self.budget();
-        if used.read >= read {
-            return Err(Refused(format!("this call has read its budget of {read} rows")).into());
-        }
-        if used.written >= written {
-            return Err(Refused(format!(
-                "this call has written its budget of {written} rows"
-            ))
-            .into());
-        }
-        let (left, budget) = (self.chain.left(), self.chain.budget());
-        for (left, budget, did) in [
-            (left.read, budget.read, "read"),
-            (left.written, budget.written, "written"),
+        let left = self.chain.left();
+        for (what, own, most, chain) in [
+            (Used::Read, used.read, read, left.read),
+            (Used::Written, used.written, written, left.written),
         ] {
-            if left == 0 {
+            if own >= most || chain == 0 {
+                let overrun = self.chain.overrun(what, chain == 0, (own >= most, most));
+                let explained = overrun.explanation();
                 return Err(Refused(format!(
-                    "the first call and the calls inside it have {did} the {budget} rows they share"
+                    "another statement would have the call {} ({explained})",
+                    overrun.to_string().replacen("ran", "run", 1)
                 ))
                 .into());
             }

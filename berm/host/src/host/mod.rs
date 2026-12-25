@@ -28,9 +28,9 @@ use berm::{
 };
 use berm_api::{
     digest,
-    host::{self, Used},
+    host::{self, Allowance, Used},
 };
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use std::{
     collections::{HashMap, HashSet},
     ops::Deref,
@@ -79,6 +79,8 @@ pub struct Inner<E: Env> {
     pub chains: usize,
     /// The memory each scope's services hold.
     pub(crate) pools: Arc<Pools>,
+    /// What one call to each scope's services may use.
+    pub(crate) allowances: Arc<RwLock<HashMap<String, Allowance>>>,
     /// The memory budgets its invocations running now reserve.
     pub(crate) reserve: Arc<Pool>,
     /// Wakes the timer.
@@ -215,6 +217,7 @@ impl<E: Env> Host<E> {
         let metered = Pending::new(now.clone(), Table::Meters.last(&store).await?);
         let chains = (config.instances / (config.depth + 1)).max(1);
         let pools = Arc::new(Pools::new(config.held));
+        let allowances = Arc::<RwLock<HashMap<_, _>>>::default();
         Ok(Self(Arc::new_cyclic(|host: &Weak<Inner<E>>| {
             let mut syscalls = vec![
                 fetch::syscall(host, fetch.clone(), Door::Fetch),
@@ -237,6 +240,7 @@ impl<E: Env> Host<E> {
                 observe,
                 now.clone(),
                 pools.clone(),
+                allowances.clone(),
             );
             let berm = Berm::new(&engine, calls, syscalls);
             Inner {
@@ -245,6 +249,7 @@ impl<E: Env> Host<E> {
                 gate: Semaphore::new(chains as usize),
                 chains: chains as usize,
                 pools,
+                allowances,
                 reserve: engine.reserve.clone(),
                 waking,
                 usage: used,

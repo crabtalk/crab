@@ -22,7 +22,10 @@ pub use anyhow;
 use anyhow::Result;
 pub use berm_abi as abi;
 pub use berm_api::{Budget, Deps, Logged, MAX_LOG, Manifest, Meter, Output, Reach, ToolSpec};
-use berm_api::{digest, host::Share};
+use berm_api::{
+    digest,
+    host::{Allowance, Share},
+};
 pub use berm_codegen::hosts;
 use bound::cpu::Clock;
 pub use engine::{Config, Engine, MissingHostCall, PastMost};
@@ -41,8 +44,8 @@ use std::{
     time::Instant,
 };
 pub use syscall::call::{
-    Calls, Enter, Invoked, Named, Now, Opening, Pooled, Ran, Reaching, Remote, Reported, Resolve,
-    Scope,
+    Allowed, Calls, Enter, Invoked, Named, Now, Opening, Pooled, Ran, Reaching, Remote, Reported,
+    Resolve, Scope,
 };
 
 pub mod bound;
@@ -81,6 +84,8 @@ pub struct Callsite {
     /// The tool this invocation runs.
     pub tool: Arc<str>,
     pub budget: Budget,
+    /// What its service's account may use in one call, when the embedder set it.
+    pub allowance: Option<Allowance>,
     /// Its service's image digest.
     pub digest: Arc<str>,
     /// What this service's manifest declares it reaches for.
@@ -145,6 +150,18 @@ impl Callsite {
     /// What the chain has left of the budget its calls share.
     pub fn left(&self) -> Share {
         self.own.chain.left()
+    }
+
+    /// What the chain has used so far of CPU and rows, the calls it made on
+    /// other runtimes included.
+    pub fn used(&self) -> Share {
+        self.own.chain.used()
+    }
+
+    /// MiB-microseconds of memory the chain has held so far, every service's
+    /// metered here included.
+    pub fn held(&self) -> u64 {
+        self.meters.held()
     }
 
     /// Take `used`, by a call this one made on another runtime, off what the

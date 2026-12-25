@@ -13,9 +13,11 @@ use anyhow::{Result, bail};
 use berm::{Caller, Calls, Callsite, Ended, Enter, Meter, Now, Ran};
 use berm_api::{
     address::Address,
-    host::{Failure, Kind, Link, NestedCall, Outcome, Reply, Source, User},
+    host::{Allowance, Failure, Kind, Link, NestedCall, Outcome, Reply, Source, User},
 };
+use parking_lot::RwLock;
 use std::{
+    collections::HashMap,
     sync::{Arc, Weak},
     time::Instant,
 };
@@ -23,7 +25,8 @@ use std::{
 /// How `host`'s services call services, `depth` deep at most, committing
 /// through `commits`, with `observe` told of each invocation, `now` the
 /// clock `berm.now` answers, and each service drawing from its scope's pool of
-/// `pools`.
+/// `pools` and held to its scope's allowance of `allowances`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn calls<E: Env>(
     host: &Weak<Inner<E>>,
     depth: u32,
@@ -32,6 +35,7 @@ pub(crate) fn calls<E: Env>(
     observe: E::Observe,
     now: Now,
     pools: Arc<Pools>,
+    allowances: Arc<RwLock<HashMap<String, Allowance>>>,
 ) -> Calls {
     Calls {
         depth,
@@ -176,6 +180,9 @@ pub(crate) fn calls<E: Env>(
             })
         },
         pool: Arc::new(move |service: &str| pools.pool(host::split(service).0)),
+        allowed: Arc::new(move |service: &str| {
+            allowances.read().get(host::split(service).0).copied()
+        }),
     }
 }
 

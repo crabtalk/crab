@@ -1,7 +1,7 @@
 //! Billing, plan-catalog, and invoice wire types.
 
 use crate::{account::org::Kind, system::meta::Rates};
-use berm_api::Budget;
+use berm_api::{Budget, host::Share};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -33,6 +33,11 @@ pub struct PublicPlan {
     /// Bytes of memory the account's services may hold at once, their images
     /// and their calls running; `0` is no limit.
     pub memory: u64,
+    /// What one call includes, with the calls inside it: what a tool declaring
+    /// no number gets, and where a call stops unless its app's owner pays as
+    /// they go. The tool's budget alone holds a call when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<Share>,
     /// The largest budget a tool may declare on the plan; the deployment's
     /// own ceiling when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]

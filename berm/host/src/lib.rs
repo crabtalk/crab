@@ -175,9 +175,9 @@ impl From<anyhow::Error> for Denied {
             return deny(StatusCode::GATEWAY_TIMEOUT, e.to_string())
                 .explained(berm::bound::watchdog::Expired::EXPLANATION);
         }
-        if e.is::<Overrun>() {
+        if let Some(overrun) = e.downcast_ref::<Overrun>() {
             return deny(StatusCode::SERVICE_UNAVAILABLE, e.to_string())
-                .explained(Overrun::EXPLANATION);
+                .explained(overrun.explanation());
         }
         if e.is::<berm::MemoryLimit>() {
             return deny(StatusCode::TOO_MANY_REQUESTS, e.to_string()).explained(Self::MEMORY);

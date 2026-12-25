@@ -63,8 +63,8 @@ pub struct Start {
     /// costs ~720 bytes of it, and 64 MiB of guest address space.
     #[arg(long)]
     pub max_call_depth: Option<u32>,
-    /// How many milliseconds of CPU one call may spend, nested calls
-    /// excluded.
+    /// How many milliseconds of CPU one call may spend, with the calls
+    /// it makes.
     #[arg(long)]
     pub max_cpu_millis: Option<u64>,
     /// How many seconds a call may run before it is stopped.

@@ -197,8 +197,9 @@ pub struct Setting {
     pub value: Option<String>,
 }
 
-/// The most one invocation may use: CPU time in microseconds, nested calls
-/// excluded, rows read, rows written, and bytes of linear memory.
+/// The most one invocation may use: CPU time in microseconds, rows read and
+/// rows written, each with the calls it makes, and bytes of its own linear
+/// memory.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Budget {

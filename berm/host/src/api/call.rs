@@ -17,8 +17,8 @@ use berm::{
 use berm_api::{
     Deps, Listing, Logged, Meter, Output, Setting, Terms, ToolTerms,
     host::{
-        self as wire, Failure, Kind, Link, Metered, Outcome, Reply, Route, Share, Source, Usage,
-        Used,
+        self as wire, Allowance, Failure, Kind, Link, Metered, Outcome, Reply, Route, Share,
+        Source, Usage, Used,
     },
 };
 use std::{
@@ -764,6 +764,13 @@ impl<E: Env> Host<E> {
     /// whose images would hold more is refused.
     pub fn limit(&self, limits: HashMap<String, u64>) {
         self.pools.replace(limits);
+    }
+
+    /// Hold each call to a scope's services to its allowance in `allowances`,
+    /// in place of those set before. A scope with none is held to its tools'
+    /// budgets alone.
+    pub fn allow(&self, allowances: HashMap<String, Allowance>) {
+        *self.allowances.write() = allowances;
     }
 
     /// Hold `scopes` together to `percent` of the memory this host's
