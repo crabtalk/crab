@@ -411,3 +411,95 @@ async fn skips_md_sitemap_duplicates_and_reads_trailing_slash_md_copy() -> Resul
     assert_eq!(hits[0]["url"], "https://docs.example.com/docs/runners/");
     Ok(())
 }
+
+/// The rows `crawl` has written since the service was deployed.
+async fn written(host: &TestHost) -> Result<u64> {
+    Ok(host
+        .host
+        .meters(SERVICE)
+        .await?
+        .into_iter()
+        .filter(|meter| meter.tool == "crawl")
+        .map(|meter| meter.written)
+        .sum())
+}
+
+/// Crawl to the end, each run held to the rows `crawl` may write.
+async fn crawl_within(host: &TestHost, budget: u64) -> Result<()> {
+    let mut before = written(host).await?;
+    host.call_json(SERVICE, "crawl", json!({})).await?;
+    loop {
+        let after = written(host).await?;
+        assert!(after - before <= budget, "{}", after - before);
+        before = after;
+        if host.fire().await?.is_empty() {
+            return Ok(());
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_large_site_is_crawled_within_each_runs_rows() -> Result<()> {
+    let host = TestHost::open(NOW).await?;
+    let service = host
+        .deploy_with_vars(
+            SERVICE,
+            &fixture::image("crab-docs")?,
+            &[("site", "https://docs.example.com")],
+        )
+        .await?;
+    let budget = service.service.budget("crawl").unwrap().written;
+    let sitemap = |pages: usize| {
+        let urls: String = (0..pages)
+            .map(|page| format!("<url><loc>https://docs.example.com/page-{page}</loc></url>"))
+            .collect();
+        format!(r#"<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>"#)
+    };
+    let long = |sections: usize| -> String {
+        (0..sections)
+            .map(|section| format!("## Part {section}\n\nWord{section} is here.\n\n"))
+            .collect()
+    };
+    let serve = |page: usize, body: &str| {
+        host.fetch.respond(
+            "GET",
+            &format!("https://docs.example.com/page-{page}"),
+            markdown(body),
+            Duration::ZERO,
+        );
+    };
+    host.arrange("GET", "https://docs.example.com/robots.txt", 404, "");
+    host.arrange(
+        "GET",
+        "https://docs.example.com/sitemap.xml",
+        200,
+        sitemap(260),
+    );
+    serve(0, &long(400));
+    for page in 1..260 {
+        serve(page, "# Page\n\nShort.\n");
+    }
+    crawl_within(&host, budget).await?;
+    let status = host.call_json(SERVICE, "status", json!({})).await?;
+    assert_eq!(status["pages"], 260);
+    assert_eq!(status["sections"], 400 + 259);
+
+    // The long page shrinks, and most of the others leave the sitemap.
+    serve(0, &long(10));
+    host.arrange(
+        "GET",
+        "https://docs.example.com/sitemap.xml",
+        200,
+        sitemap(5),
+    );
+    host.advance(24 * HOUR);
+    crawl_within(&host, budget).await?;
+    let status = host.call_json(SERVICE, "status", json!({})).await?;
+    assert_eq!(status["pages"], 5);
+    assert_eq!(status["sections"], 10 + 4);
+    let gone = host
+        .call_json(SERVICE, "grep", json!({"text": "Word399"}))
+        .await?;
+    assert_eq!(gone, json!([]));
+    Ok(())
+}

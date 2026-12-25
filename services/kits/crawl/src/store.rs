@@ -2,7 +2,7 @@
 //! `crawl_pages`.
 
 use crate::{page::Fetched, site::Site};
-use alloc::{string::String, vec::Vec};
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use berm_lang::{CallError, Schema, serde::Deserialize};
 use url::{Position, Url};
 
@@ -148,76 +148,118 @@ pub(crate) fn sites_due(
     .collect())
 }
 
-/// Store `site` as `domain`'s read at `now`: its sitemaps' URLs in place of
-/// the last, or the last kept with the sitemaps' failure as its error, and
-/// only the URLs its robots.txt still allows `agent`. Answers the bytes
-/// written.
+/// Store `site` as `domain`'s read at `now`: its sitemaps' URLs, or the last
+/// kept with the sitemaps' failure as its error, and only the URLs its
+/// robots.txt still allows `agent`, both put in `crawl_urls` by [`settle`].
+/// Answers the bytes written.
 pub(crate) fn read(domain: &str, now: u64, site: &Site, agent: &str) -> Result<usize, CallError> {
     let last = robots(domain)?;
+    // A URL listed twice takes its last `lastmod`.
+    let listing: Option<BTreeMap<&str, (&str, Option<&str>)>> =
+        site.urls.as_ref().ok().map(|urls| {
+            urls.iter()
+                .map(|(url, kind, lastmod)| (url.as_str(), (*kind, lastmod.as_deref())))
+                .collect()
+        });
+    let listing: Option<Vec<(&str, &str, Option<&str>)>> = listing.map(|listing| {
+        listing
+            .into_iter()
+            .map(|(url, (kind, lastmod))| (url, kind, lastmod))
+            .collect()
+    });
+    // A sitemap's URLs were checked against this robots.txt as read, and the
+    // rest against `last` as stored, which reads as this one when whole.
+    let mut dropped: Vec<String> = Vec::new();
+    if last != site.robots || !site.whole() {
+        let applied = site.rules.applied(agent);
+        dropped = berm_lang::rows::<(String,)>(
+            "SELECT url FROM crawl_urls WHERE domain = ? AND listed >= ?",
+            &(domain, u8::from(listing.is_some())),
+        )?
+        .into_iter()
+        .filter_map(|(url,)| {
+            Url::parse(&url)
+                .is_ok_and(|parsed| {
+                    !applied.allows(&parsed[Position::BeforePath..Position::AfterQuery])
+                })
+                .then_some(url)
+        })
+        .collect();
+    }
     berm_lang::rows::<()>(
-        "UPDATE crawl_sites SET robots = ?, signal = ?, read = ?, failures = 0, error = ?
+        "UPDATE crawl_sites SET robots = ?, signal = ?, read = ?, failures = 0, error = ?,
+                                listing = ?, dropped = ?
           WHERE domain = ?",
         &(
             &site.robots,
             &site.rules.signal,
             now,
             site.urls.as_ref().err(),
+            &listing,
+            (!dropped.is_empty()).then_some(&dropped),
             domain,
         ),
     )?;
-    if let Ok(urls) = &site.urls {
-        berm_lang::rows::<()>(
-            "DELETE FROM crawl_urls WHERE domain = ? AND listed = 0",
-            &(domain,),
-        )?;
-        berm_lang::rows::<()>(
-            "INSERT INTO crawl_urls (url, domain, kind, lastmod, due)
-             SELECT j.value ->> 0, ?1, j.value ->> 1, j.value ->> 2,
-                    CASE WHEN p.url IS NULL THEN 0
-                         WHEN j.value ->> 2 IS NOT NULL AND j.value ->> 2 IS NOT p.lastmod THEN 0
-                         WHEN j.value ->> 2 IS NULL OR p.status NOT BETWEEN 200 AND 299
-                         THEN p.fetched END
-               FROM json_each(?2) AS j LEFT JOIN crawl_pages p ON p.url = j.value ->> 0
-              WHERE true
-             ON CONFLICT (url) DO UPDATE SET kind = excluded.kind, lastmod = excluded.lastmod,
-                                             due = excluded.due",
-            &(domain, urls),
-        )?;
-    }
-    // A sitemap's URLs were checked against this robots.txt as read, and the
-    // rest against `last` as stored, which reads as this one when whole.
-    if last != site.robots || !site.whole() {
-        let statement = match site.urls {
-            Ok(_) => "SELECT url FROM crawl_urls WHERE domain = ? AND listed = 1",
-            Err(_) => "SELECT url FROM crawl_urls WHERE domain = ?",
-        };
-        let applied = site.rules.applied(agent);
-        let disallowed: Vec<String> = berm_lang::rows::<(String,)>(statement, &(domain,))?
-            .into_iter()
-            .filter_map(|(url,)| {
-                Url::parse(&url)
-                    .is_ok_and(|parsed| {
-                        !applied.allows(&parsed[Position::BeforePath..Position::AfterQuery])
-                    })
-                    .then_some(url)
-            })
-            .collect();
-        if !disallowed.is_empty() {
-            berm_lang::rows::<()>(
-                "DELETE FROM crawl_urls WHERE url IN (SELECT value FROM json_each(?))",
-                &(&disallowed,),
-            )?;
-        }
-    }
-    let urls: usize = site
-        .urls
+    let urls: usize = listing
         .iter()
         .flatten()
-        .map(|(url, kind, lastmod)| {
-            url.len() + kind.len() + lastmod.as_ref().map_or(0, String::len)
-        })
+        .map(|(url, kind, lastmod)| url.len() + kind.len() + lastmod.map_or(0, str::len))
         .sum();
     Ok(site.robots.as_ref().map_or(0, String::len) + urls)
+}
+
+/// Put what the sites' last reads left in `crawl_urls`, `room` of its rows at
+/// most: the URLs a robots.txt disallows and those no sitemap lists any more
+/// dropped, then those new or changed written. Answers whether some is left.
+pub(crate) fn settle(mut room: usize) -> Result<bool, CallError> {
+    let sites = berm_lang::rows::<(String,)>(
+        "SELECT domain FROM crawl_sites WHERE listing IS NOT NULL OR dropped IS NOT NULL",
+        &[(); 0],
+    )?;
+    for (domain,) in sites {
+        for statement in [
+            "DELETE FROM crawl_urls WHERE url IN (
+               SELECT u.url FROM crawl_sites s, json_each(s.dropped) d
+                 JOIN crawl_urls u ON u.url = d.value
+                WHERE s.domain = ?1 LIMIT ?2)
+             RETURNING 1",
+            "DELETE FROM crawl_urls WHERE url IN (
+               SELECT url FROM crawl_urls WHERE domain = ?1 AND listed = 0
+                  AND EXISTS (SELECT 1 FROM crawl_sites WHERE domain = ?1 AND listing IS NOT NULL)
+                  AND url NOT IN (SELECT j.value ->> 0 FROM crawl_sites s, json_each(s.listing) j
+                                   WHERE s.domain = ?1)
+                LIMIT ?2)
+             RETURNING 1",
+            "INSERT INTO crawl_urls (url, domain, kind, lastmod, due)
+             SELECT l.url, ?1, l.kind, l.lastmod, l.due
+               FROM (SELECT j.value ->> 0 AS url, j.value ->> 1 AS kind, j.value ->> 2 AS lastmod,
+                            CASE WHEN p.url IS NULL THEN 0
+                                 WHEN j.value ->> 2 IS NOT NULL AND j.value ->> 2 IS NOT p.lastmod
+                                 THEN 0
+                                 WHEN j.value ->> 2 IS NULL OR p.status NOT BETWEEN 200 AND 299
+                                 THEN p.fetched END AS due
+                       FROM crawl_sites s, json_each(s.listing) j
+                            LEFT JOIN crawl_pages p ON p.url = j.value ->> 0
+                      WHERE s.domain = ?1) l
+                    LEFT JOIN crawl_urls u ON u.url = l.url
+              WHERE u.url IS NULL OR u.kind IS NOT l.kind OR u.lastmod IS NOT l.lastmod
+                 OR u.due IS NOT l.due
+              LIMIT ?2
+             ON CONFLICT (url) DO UPDATE SET kind = excluded.kind, lastmod = excluded.lastmod,
+                                             due = excluded.due
+             RETURNING 1",
+        ] {
+            room -= berm_lang::rows::<(u8,)>(statement, &(&domain, room as u64))?.len();
+            if room == 0 {
+                return Ok(true);
+            }
+        }
+        berm_lang::rows::<()>(
+            "UPDATE crawl_sites SET listing = NULL, dropped = NULL WHERE domain = ?",
+            &(&domain,),
+        )?;
+    }
+    Ok(false)
 }
 
 /// Count a failed read of `domain` at `now`, and keep its `error`.

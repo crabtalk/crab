@@ -22,6 +22,11 @@ const WINDOW_SECS: u64 = 365 * 24 * 60 * 60;
 const REQUESTS_PER_ENDPOINT: usize = 6;
 const PAGES_PER_WINDOW: usize = 2;
 const PAGE_SIZE: usize = 100;
+/// Rows a run writes before it leaves the rest of Stripe's history to the next.
+const ROWS: usize = 900;
+/// Rows written for a customer and for a payment, their index entries included.
+const CUSTOMER_ROWS: usize = 2;
+const PAYMENT_ROWS: usize = 4;
 const PAGE_TIMEOUT_MS: u64 = 2_500;
 const SETUP: &str = "Set the deployment's Stripe credential to sync revenue";
 
@@ -123,10 +128,13 @@ impl Stripe {
                 ..Synced::default()
             });
         }
+        let mut room = ROWS;
         let checkout_sessions = Self::import(
             CHECKOUT_SESSIONS,
             Some("complete"),
             through,
+            CUSTOMER_ROWS,
+            &mut room,
             |records: &[Record<Checkout>]| {
                 let customers: Vec<(&str, &str)> = records
                     .iter()
@@ -151,6 +159,8 @@ impl Stripe {
             PAYMENT_INTENTS,
             None,
             through,
+            PAYMENT_ROWS,
+            &mut room,
             |records: &[Record<Intent>]| {
                 Payment::save(
                     &records
@@ -180,6 +190,8 @@ impl Stripe {
             INVOICES,
             Some("paid"),
             through,
+            PAYMENT_ROWS,
+            &mut room,
             |records: &[Record<Invoice>]| {
                 Payment::save(
                     &records
@@ -233,6 +245,8 @@ impl Stripe {
         kind: &str,
         status: Option<&str>,
         through: u64,
+        rows_each: usize,
+        room: &mut usize,
         mut keep: impl FnMut(&[Record<T>]) -> Result<u64>,
     ) -> Result<Imported> {
         let mut cursor = rows::<(u64,)>("SELECT created FROM cursors WHERE kind = ?1", &(kind,))?
@@ -261,7 +275,10 @@ impl Stripe {
             let upper = cursor + width.min(through - cursor);
             let can_check_full_window = requests_left >= PAGES_PER_WINDOW;
             match Self::window(&base, headers, cursor, upper, &mut requests_left) {
+                // The next run reads this window again, with all its rows left.
+                Ok(Some(records)) if records.len() * rows_each > *room => break,
                 Ok(Some(records)) => {
+                    *room -= records.len() * rows_each;
                     if records.len() < PAGE_SIZE {
                         width = width.saturating_mul(2);
                     }
@@ -384,7 +401,7 @@ impl Payment<'_> {
             "UPDATE payments SET visitor = v.visitor
                FROM (SELECT value ->> 'id' AS id, value ->> 'visitor' AS visitor, max(key)
                        FROM json_each(?1) WHERE value ->> 'visitor' IS NOT NULL GROUP BY 1) AS v
-              WHERE payments.id = v.id",
+              WHERE payments.id = v.id AND payments.visitor IS NOT v.visitor",
             &(payments,),
         )?;
         Ok(payments.len() as u64)

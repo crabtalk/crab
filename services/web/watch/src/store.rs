@@ -11,6 +11,12 @@ use webpage::section::Section;
 /// The anchor a version's head is answered under, as a section of its own.
 pub const HEAD: &str = "head";
 
+/// The most versions a run drops.
+const DROPPED: usize = 400;
+
+/// The most pages a run stops checking, each a row in four tables.
+const EXPIRED: usize = 100;
+
 /// A version of a page.
 pub struct Version {
     pub id: u64,
@@ -199,40 +205,45 @@ pub fn save(
     Ok(head.len() + markdown.len())
 }
 
-/// Stop checking the pages no caller named by `now`, dropping their versions.
-/// Answers their URLs, and the sites left with no page watched.
-pub fn expire(now: u64) -> Result<(Vec<String>, Vec<String>), CallError> {
-    let expired = rows::<(String, String)>(
-        "DELETE FROM watch_pages WHERE until < ? RETURNING url, domain",
-        &(now,),
+/// Drop the pages no caller named by `now` with their versions, and the
+/// versions read before `before` but each page's last, [`DROPPED`] versions and
+/// [`EXPIRED`] pages at most. Answers whether it dropped any.
+pub fn expire(now: u64, before: u64) -> Result<bool, CallError> {
+    let versions = rows::<(u8,)>(
+        "DELETE FROM watch_versions WHERE id IN (
+           SELECT v.id FROM watch_pages p JOIN watch_versions v ON v.url = p.url
+            WHERE p.until < ? LIMIT ?)
+         RETURNING 1",
+        &(now, DROPPED),
     )?;
-    if expired.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
+    if versions.len() == DROPPED {
+        return Ok(true);
     }
-    let urls: Vec<String> = expired.iter().map(|(url, _)| url.clone()).collect();
-    rows::<()>(
-        "DELETE FROM watch_versions WHERE url IN (SELECT value FROM json_each(?))",
-        &(&urls,),
+    let expired = rows::<(String, String)>(
+        "DELETE FROM watch_pages WHERE url IN (SELECT url FROM watch_pages WHERE until < ? LIMIT ?)
+         RETURNING url, domain",
+        &(now, EXPIRED),
     )?;
-    let domains: BTreeSet<String> = expired.into_iter().map(|(_, domain)| domain).collect();
-    let domains: Vec<String> = domains.into_iter().collect();
-    let left = rows::<(String,)>(
-        "SELECT value FROM json_each(?)
-          WHERE value NOT IN (SELECT domain FROM watch_pages)",
-        &(&domains,),
-    )?
-    .into_iter()
-    .map(|(domain,)| domain)
-    .collect();
-    Ok((urls, left))
-}
-
-/// Drop versions read before `before`, keeping each page's last.
-pub fn prune(before: u64) -> Result<(), CallError> {
-    rows::<()>(
-        "DELETE FROM watch_versions WHERE at < ?
-            AND id NOT IN (SELECT max(id) FROM watch_versions GROUP BY url)",
-        &(before,),
+    if !expired.is_empty() {
+        let (urls, domains): (Vec<String>, BTreeSet<String>) = expired.into_iter().unzip();
+        crawl::unlist(&urls)?;
+        let left: Vec<String> = rows::<(String,)>(
+            "SELECT value FROM json_each(?)
+              WHERE value NOT IN (SELECT domain FROM watch_pages)",
+            &(&domains,),
+        )?
+        .into_iter()
+        .map(|(domain,)| domain)
+        .collect();
+        crawl::unwatch(&left)?;
+        return Ok(true);
+    }
+    let old = rows::<(u8,)>(
+        "DELETE FROM watch_versions WHERE id IN (
+           SELECT v.id FROM watch_versions v WHERE v.at < ? AND EXISTS (
+             SELECT 1 FROM watch_versions n WHERE n.url = v.url AND n.id > v.id) LIMIT ?)
+         RETURNING 1",
+        &(before, DROPPED),
     )?;
-    Ok(())
+    Ok(!old.is_empty())
 }

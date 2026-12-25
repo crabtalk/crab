@@ -18,6 +18,10 @@ const STOPWORDS: &[&str] = &[
     "much", "my", "of", "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
 ];
 
+/// The sections a run writes or drops, each up to five rows written with its
+/// index and its search entries.
+const SECTIONS: usize = 150;
+
 /// The most lines `grep` answers.
 const LINES: usize = 50;
 
@@ -87,46 +91,95 @@ fn exec(statement: &str, params: &impl Serialize) -> Result<(), CallError> {
     berm_lang::sql(statement, &params).map(|_| ())
 }
 
-/// Keep `url`'s page as `markdown`, cut into its sections. Answers the bytes
-/// kept.
+/// Keep `url`'s page as `markdown`, its sections cut by [`cut`]. Answers the
+/// bytes kept.
 pub fn save(url: &str, title: &str, markdown: &str, now: u64) -> Result<usize, CallError> {
-    exec("DELETE FROM docs_sections WHERE url = ?", &(url,))?;
     exec(
-        "INSERT INTO docs_pages (url, title, markdown, read) VALUES (?, ?, ?, ?)
-         ON CONFLICT (url) DO UPDATE SET title = excluded.title, markdown = excluded.markdown, read = excluded.read",
+        "INSERT INTO docs_pages (url, title, markdown, read, cut) VALUES (?, ?, ?, ?, 0)
+         ON CONFLICT (url) DO UPDATE SET title = excluded.title, markdown = excluded.markdown, read = excluded.read,
+           cut = CASE WHEN title = excluded.title AND markdown = excluded.markdown THEN cut ELSE 0 END",
         &(url, title, markdown, now),
     )?;
-    let split = Section::split(title, markdown);
-    let sections: Vec<(&str, &str, &str)> = split
-        .iter()
-        .map(|section| {
-            (
-                section.anchor.as_str(),
-                section.heading.as_str(),
-                section.body.as_str(),
-            )
-        })
-        .collect();
-    if !sections.is_empty() {
-        exec(
-            "INSERT INTO docs_sections (url, position, anchor, heading, body)
-             SELECT ?1, key, value ->> 0, value ->> 1, value ->> 2 FROM json_each(?2) ORDER BY key",
-            &(url, &sections),
-        )?;
-    }
     Ok(markdown.len())
 }
 
-/// Drop the pages the site's sitemaps no longer list, and their sections.
-pub fn prune() -> Result<(), CallError> {
-    exec(
-        "DELETE FROM docs_sections WHERE url NOT IN (SELECT url FROM crawl_urls)",
+/// Cut up to [`SECTIONS`] sections of the pages whose sections are not all of
+/// their Markdown's, in place of those cut from the Markdown before. Answers
+/// whether there was any such page.
+pub fn cut() -> Result<bool, CallError> {
+    let mut room = SECTIONS;
+    let mut any = false;
+    while room > 0 {
+        let Some((url, title, markdown, from)) = rows::<(String, String, String, usize)>(
+            "SELECT url, title, markdown, cut FROM docs_pages WHERE cut IS NOT NULL LIMIT 1",
+            &[(); 0],
+        )?
+        .pop() else {
+            break;
+        };
+        any = true;
+        let sections: Vec<(String, String, String)> = Section::split(&title, &markdown)
+            .into_iter()
+            .skip(from)
+            .take(room)
+            .map(|section| (section.anchor, section.heading, section.body))
+            .collect();
+        let next = from + sections.len();
+        // Those past the page's last section go once it is cut.
+        let last = sections.len() < room;
+        let dropped = rows::<(u8,)>(
+            "DELETE FROM docs_sections WHERE id IN (
+               SELECT id FROM docs_sections WHERE url = ?1 AND position >= ?2 AND (?3 OR position < ?4)
+                ORDER BY position LIMIT ?5)
+             RETURNING 1",
+            &(&url, from, last, next, room),
+        )?
+        .len();
+        if !sections.is_empty() {
+            exec(
+                "INSERT INTO docs_sections (url, position, anchor, heading, body)
+                 SELECT ?1, ?2 + key, value ->> 0, value ->> 1, value ->> 2 FROM json_each(?3) ORDER BY key",
+                &(&url, from, &sections),
+            )?;
+        }
+        let done = last && dropped < room;
+        exec(
+            "UPDATE docs_pages SET cut = ? WHERE url = ?",
+            &((!done).then_some(next), &url),
+        )?;
+        room -= sections.len().max(dropped);
+    }
+    Ok(any)
+}
+
+/// Whether some page's sections are not all of its Markdown's.
+pub fn uncut() -> Result<bool, CallError> {
+    Ok(!rows::<(u8,)>(
+        "SELECT 1 FROM docs_pages WHERE cut IS NOT NULL LIMIT 1",
         &[(); 0],
+    )?
+    .is_empty())
+}
+
+/// Drop pages the site's sitemaps no longer list, and their sections,
+/// [`SECTIONS`] of each at most. Answers whether some may be left.
+pub fn prune() -> Result<bool, CallError> {
+    let sections = rows::<(u8,)>(
+        "DELETE FROM docs_sections WHERE id IN (
+           SELECT id FROM docs_sections WHERE url NOT IN (SELECT url FROM crawl_urls) LIMIT ?)
+         RETURNING 1",
+        &(SECTIONS,),
     )?;
-    exec(
-        "DELETE FROM docs_pages WHERE url NOT IN (SELECT url FROM crawl_urls)",
-        &[(); 0],
-    )
+    if sections.len() == SECTIONS {
+        return Ok(true);
+    }
+    let pages = rows::<(u8,)>(
+        "DELETE FROM docs_pages WHERE url IN (
+           SELECT url FROM docs_pages WHERE url NOT IN (SELECT url FROM crawl_urls) LIMIT ?)
+         RETURNING 1",
+        &(SECTIONS,),
+    )?;
+    Ok(pages.len() == SECTIONS)
 }
 
 /// The sections that match any word of `query` but its stopwords, best first:
@@ -142,10 +195,9 @@ pub fn search(query: &str) -> Result<Vec<Hit>, CallError> {
         return Ok(Vec::new());
     }
     Ok(rows::<(String, String, String, String, String)>(
-        "SELECT s.url, p.title, s.heading, s.anchor, snippet(docs_search, 1, '', '', '…', 24)
+        "SELECT s.url, (SELECT title FROM docs_pages WHERE url = s.url), s.heading, s.anchor, snippet(docs_search, 1, '', '', '…', 24)
            FROM docs_search
            JOIN docs_sections s ON s.id = docs_search.rowid
-           JOIN docs_pages p ON p.url = s.url
           WHERE docs_search MATCH ? AND s.url IN (SELECT url FROM crawl_urls)
           ORDER BY bm25(docs_search, ?, 1.0) LIMIT ?",
         &(words.join(" OR "), HEADING, HITS),

@@ -63,7 +63,7 @@ Single-page apps call `crabtalk.track()` on navigation, and `crabtalk.track("sub
 
 Revenue comes only from Stripe; no tool takes an amount. Copy the browser's ids into Stripe metadata as `crabtalk_visitor_id` and `crabtalk_session_id`: for payment-mode Checkout, both the session's `metadata` and `payment_intent_data.metadata`; for subscription-mode Checkout, both the session's `metadata` and `subscription_data.metadata`.
 
-The Stripe credential is a restricted key with Read on Checkout Sessions, PaymentIntents, Customers and Invoices. `sync_revenue` runs every hour, and again at once while more history is left. It reads newly created objects in bounded windows and keeps its progress; `channels` answers how far it has synced in `revenue_synced_through`. An object that completes or is paid after its creation time passes the cursor can be missed. Revenue records gross payments and subscription renewals, without later refunds.
+The Stripe credential is a restricted key with Read on Checkout Sessions, PaymentIntents, Customers and Invoices. `sync_revenue` runs every hour, and again at once while more history is left; a run writes at most 1,000 rows, about 200 payments. It reads newly created objects in bounded windows and keeps its progress; `channels` answers how far it has synced in `revenue_synced_through`. An object that completes or is paid after its creation time passes the cursor can be missed. Revenue records gross payments and subscription renewals, without later refunds.
 
 ## Reports
 
@@ -92,4 +92,4 @@ crab call {{service}} search_queries '{"domain":"crabtalk.ai","days":28}'
 
 ## Limits
 
-Browser visits and events can be forged: anyone who reads a page can call `track` with its app id. Only added domains are counted, and the host limits each address per minute. Keep conversions you need to trust on Stripe or on your backend through `event`. The tools are free to call; storage counts toward the deployment owner's plan.
+Browser visits and events can be forged: anyone who reads a page can call `track` with its app id. Only added domains are counted, and the host limits each address per minute. Keep conversions you need to trust on Stripe or on your backend through `event`. `funnel`, `channels` and `stats` each read at most 100,000 rows, enough for about 50,000 visits and events in the window; a wider window is refused, so ask for a shorter one or one `domain`. The tools are free to call; storage counts toward the deployment owner's plan.

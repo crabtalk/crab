@@ -3,13 +3,18 @@ use crate::{
     report::{Audits, CheckName, Failed, Listed, Report, Stored},
 };
 use berm_lang::{Result, rows, serde_json, tool};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use url::Host;
 
 /// How long a domain's audit answers before the site is read again.
 const FRESH: u64 = 10 * 60 * 1000;
 const PAGE: u32 = 50;
 const MAX_PAGE: u32 = 200;
+
+/// The audits of the domains `?1`, a JSON array, that failed the check of bit
+/// `?2`, each when given.
+const MATCHED: &str = "(?1 IS NULL OR domain IN (SELECT value FROM json_each(?1)))
+             AND (?2 IS NULL OR (passed >> ?2) & 1 = 0)";
 
 /// Audit a site for agents
 ///
@@ -24,7 +29,7 @@ const MAX_PAGE: u32 = 200;
     catalog = "ai-search.readiness",
     prompt = "score stripe.com for AI crawlers and agents",
     prompt = "audit example.com for answer engines and tell me what to fix first",
-    budget(cpu = 30000000, read = 10, written = 10, memory = 128)
+    budget(cpu = 500000, read = 10, written = 10, memory = 128)
 )]
 pub fn audit(
     /// The site's domain, such as `example.com`, or an HTTP or HTTPS URL; the
@@ -80,7 +85,7 @@ pub fn audit(
     access = "anonymous",
     catalog = "ai-search.readiness",
     prompt = "show the last agent readiness audit of example.com",
-    budget(cpu = 200000, read = 200000, memory = 32)
+    budget(cpu = 100000, read = 10000, written = 1, memory = 32)
 )]
 pub fn report(
     /// The site's domain, such as `example.com`, or an HTTP or HTTPS URL.
@@ -122,7 +127,7 @@ pub fn report(
     catalog = "ai-search.readiness",
     prompt = "how many of these companies' sites have no llms.txt",
     prompt = "which sites score best for AI agents",
-    budget(cpu = 200000, read = 200000, memory = 32)
+    budget(cpu = 100000, read = 20000, written = 1, memory = 32)
 )]
 pub fn audits(
     /// Domains or URLs to keep.
@@ -155,38 +160,35 @@ pub fn audits(
         ),
         Some(None) => return Err("Pass `after` as a page's `next`".into()),
     };
-    // Audits the query matches, in table `t`.
-    let matched = |t: &str| {
-        format!(
-            "(?1 IS NULL OR {t}.domain IN (SELECT value FROM json_each(?1)))
-             AND (?2 IS NULL OR ({t}.passed >> ?2) & 1 = 0)"
-        )
-    };
-
     let failed_sums: Vec<String> = CheckName::ALL
         .iter()
-        .map(|&check| format!("coalesce(sum((a.passed >> {}) & 1 = 0), 0)", check as u32))
+        .map(|&check| format!("sum((passed >> {}) & 1 = 0)", check as u32))
         .collect();
-    let totals = rows::<Vec<serde_json::Value>>(
+    // The audits matched at each score, highest first: how many, how many
+    // scored higher, and how many failed each check.
+    let mut count = 0;
+    let mut total = 0;
+    let mut failed = vec![0u32; CheckName::ALL.len()];
+    let mut higher = BTreeMap::<u32, u32>::new();
+    for counts in rows::<Vec<u32>>(
         &format!(
-            "SELECT count(*), avg(a.score), {} FROM audits a WHERE {}",
+            "SELECT score, count(*), {} FROM audits WHERE {MATCHED}
+             GROUP BY score ORDER BY score DESC",
             failed_sums.join(", "),
-            matched("a")
         ),
         &(&list, bit),
-    )?
-    .pop()
-    .unwrap_or_default();
-    let number = |value: Option<&serde_json::Value>| {
-        value
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or_default() as u32
-    };
-    let count = number(totals.first());
-    let average = totals.get(1).and_then(serde_json::Value::as_f64);
-    let failed: Vec<u32> = (2..2 + CheckName::ALL.len())
-        .map(|column| number(totals.get(column)))
-        .collect();
+    )? {
+        let [score, audits, ref missed @ ..] = counts[..] else {
+            continue;
+        };
+        higher.insert(score, count);
+        count += audits;
+        total += score * audits;
+        for (failed, missed) in failed.iter_mut().zip(missed) {
+            *failed += missed;
+        }
+    }
+    let average = (count > 0).then(|| f64::from(total) / f64::from(count));
 
     let missing = match &wanted {
         Some(wanted) => {
@@ -206,21 +208,17 @@ pub fn audits(
         None => Vec::new(),
     };
 
-    let mut audits: Vec<Listed> = rows::<(u32, String, u8, u64)>(
+    let mut audits: Vec<Listed> = rows::<(String, u8, u64)>(
         &format!(
-            "SELECT (SELECT count(*) FROM audits b WHERE {} AND b.score > a.score) + 1,
-                    a.domain, a.score, a.audited_at
-             FROM audits a
-             WHERE {} AND (a.score < ?3 OR (a.score = ?3 AND a.domain > ?4))
-             ORDER BY a.score DESC, a.domain LIMIT ?5",
-            matched("b"),
-            matched("a")
+            "SELECT domain, score, audited_at FROM audits
+             WHERE {MATCHED} AND (score < ?3 OR (score = ?3 AND domain > ?4))
+             ORDER BY score DESC, domain LIMIT ?5",
         ),
         &(&list, bit, score, &domain, limit + 1),
     )?
     .into_iter()
-    .map(|(rank, domain, score, audited_at)| Listed {
-        rank,
+    .map(|(domain, score, audited_at)| Listed {
+        rank: higher.get(&u32::from(score)).copied().unwrap_or_default() + 1,
         domain,
         score,
         audited_at,
