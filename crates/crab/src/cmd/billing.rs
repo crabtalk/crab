@@ -7,7 +7,6 @@ use crabtalk_sdk::{
     account::{
         auth::Client as Surface,
         billing::{PortalFlow, RefillRequest},
-        org::Kind,
         request::Purchase,
     },
     client::Client,
@@ -164,16 +163,7 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
             || "not sold".to_owned(),
             |micros| format!("{}/month", format::usd(micros as f64)),
         );
-        let audience = plan
-            .accounts
-            .iter()
-            .map(|kind| match kind {
-                Kind::User => "individuals",
-                Kind::Org => "organizations",
-            })
-            .collect::<Vec<_>>()
-            .join(" and ");
-        println!("{}  {price}  for {audience}", plan.slug);
+        println!("{}  {price}", plan.slug);
         if plan.included.uses > 0 {
             println!("  {} uses a period", plan.included.uses);
         }

@@ -1,6 +1,5 @@
 //! Billing, plan-catalog, and invoice wire types.
 
-use crate::{account::org::Kind, system::meta::Rates};
 use berm_api::{Budget, host::Share};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -11,13 +10,9 @@ use std::collections::BTreeMap;
 pub struct PublicPlan {
     /// Identifier used in `POST /orgs/{org}/billing/checkout?plan=<slug>`.
     pub slug: String,
-    pub accounts: Vec<Kind>,
     /// Monthly gross price in microdollars — what the customer is charged.
     /// `null` is a plan that is not sold: a granted rung.
     pub price_micros: Option<i64>,
-    /// The list rates `/meta/rates` serves, sent for clients that require them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rates: Option<Rates>,
     /// The most an owner on the plan may allow pay as you go a period, in USD
     /// micros.
     #[serde(default, skip_serializing_if = "Option::is_none")]

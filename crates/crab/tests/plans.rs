@@ -11,10 +11,10 @@ async fn pricing_commands_show_what_plans_include_and_one_set_of_rates() {
     });
     let catalog = json!([
         {
-            "slug": "free", "accounts": ["user"], "price_micros": null, "included": {"uses": 50_000}, "memory": 0
+            "slug": "free", "price_micros": null, "included": {"uses": 50_000}, "memory": 0
         },
         {
-            "slug": "pro", "accounts": ["user", "org"],
+            "slug": "pro",
             "price_micros": 10_000_000, "included": {"uses": 1_000_000}, "memory": 0
         }
     ]);

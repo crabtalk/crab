@@ -106,22 +106,17 @@ fn metering_requires_compute_rates_and_accepts_an_absent_ceiling() -> serde_json
 }
 
 #[test]
-fn plans_accept_legacy_rates_and_optional_terms() -> serde_json::Result<()> {
+fn plans_accept_optional_terms() -> serde_json::Result<()> {
     let mut response = json!({
         "slug": "free",
-        "accounts": ["user"],
         "included": {},
-        "memory": 1,
-        "rates": rates()
+        "memory": 1
     });
     let plan: PublicPlan = serde_json::from_value(response.clone())?;
-    assert_eq!(plan.rates.unwrap().runs, rates().runs);
     assert!(plan.overage_max_micros.is_none());
 
-    response.as_object_mut().unwrap().remove("rates");
     response["overage_max_micros"] = json!(25_000_000);
     let plan: PublicPlan = serde_json::from_value(response)?;
-    assert!(plan.rates.is_none());
     assert_eq!(plan.overage_max_micros, Some(25_000_000));
     Ok(())
 }

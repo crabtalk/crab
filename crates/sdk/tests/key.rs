@@ -30,7 +30,6 @@ fn write_permissions_include_only_their_own_resource_reads() {
         (Scope::OrgsWrite, Scope::OrgsRead),
         (Scope::MembersWrite, Scope::MembersRead),
         (Scope::InvitesWrite, Scope::InvitesRead),
-        (Scope::TeamsWrite, Scope::TeamsRead),
         (Scope::AlertsWrite, Scope::AlertsRead),
     ] {
         for required in Scope::ALL {
