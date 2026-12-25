@@ -32,7 +32,7 @@ pub fn run(client: &Client, name: &str, json: bool) -> Result<()> {
         "OVERAGE",
         "READ",
         "WRITTEN",
-        "SQL CPU µs",
+        "of it SQL",
         "MEMORY",
         "DATABASE",
         "ROTATING"

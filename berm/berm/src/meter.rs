@@ -4,7 +4,7 @@ use crate::{Refused, code::Code};
 use anyhow::{Result, bail};
 use berm_api::{
     Meter,
-    host::{Busy, Failure, Memory},
+    host::{Busy, Failure, Memory, Share},
 };
 use parking_lot::{Mutex, RwLock};
 use std::{
@@ -450,21 +450,107 @@ impl wasmtime::ResourceLimiter for Held {
     }
 }
 
-/// What one invocation used itself, the services it called left out, and its
-/// budgets of rows read and rows written.
+/// What a chain's invocations use together of the budget they share: the first
+/// call's, or what a chain begun on another runtime had left.
+#[derive(Debug)]
+pub(crate) struct Chain {
+    /// Microseconds.
+    cpu: AtomicU64,
+    read: AtomicU64,
+    written: AtomicU64,
+    /// Nanoseconds.
+    used_cpu: AtomicU64,
+    used_read: AtomicU64,
+    used_written: AtomicU64,
+}
+
+impl Chain {
+    pub(crate) fn new(Share { cpu, read, written }: Share) -> Self {
+        Self {
+            cpu: AtomicU64::new(cpu),
+            read: AtomicU64::new(read),
+            written: AtomicU64::new(written),
+            used_cpu: AtomicU64::new(0),
+            used_read: AtomicU64::new(0),
+            used_written: AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) fn budget(&self) -> Share {
+        Share {
+            cpu: self.cpu.load(Ordering::Relaxed),
+            read: self.read.load(Ordering::Relaxed),
+            written: self.written.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Hold it to `to` from now on, `0` keeping each.
+    pub(crate) fn lower(&self, to: Share) {
+        for (held, to) in [
+            (&self.cpu, to.cpu),
+            (&self.read, to.read),
+            (&self.written, to.written),
+        ] {
+            if to != 0 {
+                held.fetch_min(to, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub(crate) fn left(&self) -> Share {
+        let budget = self.budget();
+        Share {
+            cpu: self.cpu_left() / 1_000,
+            read: budget
+                .read
+                .saturating_sub(self.used_read.load(Ordering::Relaxed)),
+            written: budget
+                .written
+                .saturating_sub(self.used_written.load(Ordering::Relaxed)),
+        }
+    }
+
+    /// Nanoseconds left, the polls running now left out.
+    pub(crate) fn cpu_left(&self) -> u64 {
+        self.budget()
+            .cpu
+            .saturating_mul(1_000)
+            .saturating_sub(self.used_cpu.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn spend_cpu(&self, nanos: u64) {
+        self.used_cpu.fetch_add(nanos, Ordering::Relaxed);
+    }
+
+    fn spend_rows(&self, read: u64, written: u64) {
+        self.used_read.fetch_add(read, Ordering::Relaxed);
+        self.used_written.fetch_add(written, Ordering::Relaxed);
+    }
+
+    /// Take off what a call on another runtime used of it.
+    pub(crate) fn spend(&self, used: Share) {
+        self.spend_cpu(used.cpu.saturating_mul(1_000));
+        self.spend_rows(used.read, used.written);
+    }
+}
+
+/// What one invocation used itself, the services it called left out, its
+/// budgets of rows read and rows written, and what its chain shares.
 #[derive(Debug)]
 pub(crate) struct Own {
     used: Mutex<Meter>,
     read: AtomicU64,
     written: AtomicU64,
+    pub(crate) chain: Arc<Chain>,
 }
 
 impl Own {
-    pub(crate) fn new(read: u64, written: u64) -> Self {
+    pub(crate) fn new(read: u64, written: u64, chain: Arc<Chain>) -> Self {
         Self {
             used: Mutex::default(),
             read: AtomicU64::new(read),
             written: AtomicU64::new(written),
+            chain,
         }
     }
 
@@ -488,13 +574,14 @@ impl Own {
 
     pub(crate) fn add(&self, used: Meter) {
         *self.used.lock() += used;
+        self.chain.spend_rows(used.read, used.written);
     }
 
     pub(crate) fn take(&self) -> Meter {
         std::mem::take(&mut *self.used.lock())
     }
 
-    /// Refused once its rows read or its rows written are used.
+    /// Refused once its rows read or its rows written are used, or its chain's.
     pub(crate) fn left(&self) -> Result<()> {
         let used = *self.used.lock();
         let (read, written) = self.budget();
@@ -506,6 +593,18 @@ impl Own {
                 "this call has written its budget of {written} rows"
             ))
             .into());
+        }
+        let (left, budget) = (self.chain.left(), self.chain.budget());
+        for (left, budget, did) in [
+            (left.read, budget.read, "read"),
+            (left.written, budget.written, "written"),
+        ] {
+            if left == 0 {
+                return Err(Refused(format!(
+                    "the first call and the calls inside it have {did} the {budget} rows they share"
+                ))
+                .into());
+            }
         }
         Ok(())
     }

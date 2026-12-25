@@ -7,7 +7,7 @@
 
 use crate::{
     Budget, Invocation, Meter, Pool, abi,
-    bound::{cpu::Overrun, watchdog},
+    bound::watchdog,
     code::{Code, Resident},
     syscall::{self, Abort, Door, Table},
     tape::{self, Answer},
@@ -362,8 +362,7 @@ impl Image {
             .map(|(_, export)| export)
             .with_context(|| format!("service exports no entry named {export:?}"))?;
         let deadline = invocation.at.deadline;
-        let cpu = invocation.cpu.clone();
-        let clock = invocation.clock.clone();
+        let clock = invocation.at.clock.clone();
         let mut store = Store::new(&self.engine, invocation);
         store.limiter(|invocation| &mut invocation.held);
 
@@ -373,12 +372,12 @@ impl Image {
         let over = Arc::new(AtomicBool::new(false));
         store.set_epoch_deadline(1);
         store.epoch_deadline_callback({
-            let (clock, over, cpu) = (clock.clone(), over.clone(), cpu.clone());
+            let (clock, over) = (clock.clone(), over.clone());
             move |_| {
                 if Instant::now() >= deadline {
                     return Err(Trap::Interrupt.into());
                 }
-                if clock.spent() / 1_000 > cpu.load(Ordering::Relaxed) {
+                if clock.left() == 0 {
                     over.store(true, Ordering::Relaxed);
                     return Err(Trap::Interrupt.into());
                 }
@@ -418,14 +417,13 @@ impl Image {
             .map_or(0, |memory| memory.data_size(&store) as u64);
         store.data().at.meter(Meter {
             cpu: clock.spent() / 1_000,
+            sql_cpu: clock.sql() / 1_000,
             memory,
             held: store.data().held.held(),
             ..Meter::default()
         });
-        if over.load(Ordering::Relaxed) || clock.spent() / 1_000 > cpu.load(Ordering::Relaxed) {
-            bail!(Overrun {
-                budget: cpu.load(Ordering::Relaxed)
-            });
+        if over.load(Ordering::Relaxed) || clock.left() == 0 {
+            bail!(clock.overrun());
         }
         if Instant::now() >= deadline {
             bail!(watchdog::Expired);

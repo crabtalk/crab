@@ -1,6 +1,6 @@
 //! What a host's daemons and peers send it, and what it answers with.
 
-use crate::{Logged, Meter, Output};
+use crate::{Budget, Logged, Meter, Output};
 use http::{HeaderName, HeaderValue, Response, header};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,7 +18,11 @@ pub const SQLITE: &str = "application/vnd.sqlite3";
 /// Header carrying a tool call's [`Meter`], summed over every
 /// service the call reached, as JSON.
 pub const METER: &str = "berm-meter";
+/// Header on a refused call: whether its tool had begun to run.
 pub const LAUNCHED: &str = "berm-launched";
+/// Header on a refused call between hosts: what it used of [`Link::left`], as
+/// a JSON [`Share`].
+pub const SPENT: &str = "berm-spent";
 
 /// Header on the answer of an event tool's call: the data it read on this
 /// host, as JSON [`Watch`]es.
@@ -377,6 +381,38 @@ pub struct Link {
     pub timeout: u64,
     /// The services the call sits under, outermost first, the called one last.
     pub stack: Vec<String>,
+    /// What the chain has left to use. `None` for a chain's first call, which
+    /// has its tool's budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Share>,
+}
+
+/// CPU microseconds, rows read and rows written of the budget a chain shares.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Share {
+    pub cpu: u64,
+    pub read: u64,
+    pub written: u64,
+}
+
+impl From<Meter> for Share {
+    fn from(used: Meter) -> Self {
+        Self {
+            cpu: used.cpu,
+            read: used.read,
+            written: used.written,
+        }
+    }
+}
+
+impl From<Budget> for Share {
+    fn from(budget: Budget) -> Self {
+        Self {
+            cpu: budget.cpu,
+            read: budget.read,
+            written: budget.written,
+        }
+    }
 }
 
 /// How a call between hosts ended, when the called service ran.
@@ -391,6 +427,9 @@ pub struct Reply {
     /// that ran.
     #[serde(default)]
     pub meters: BTreeMap<String, BTreeMap<String, Meter>>,
+    /// What the call used of [`Link::left`].
+    #[serde(default)]
+    pub spent: Share,
 }
 
 /// What was used. Variants are in the order SQLite sorts their names.
@@ -1054,12 +1093,19 @@ pub struct Failure {
 
 impl Failure {
     pub fn launched(&self) -> Option<bool> {
+        self.header(LAUNCHED)?.parse().ok()
+    }
+
+    /// What the call used before it failed.
+    pub fn spent(&self) -> Option<Share> {
+        serde_json::from_str(self.header(SPENT)?).ok()
+    }
+
+    fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(LAUNCHED))?
-            .1
-            .parse()
-            .ok()
+            .find(|(held, _)| held.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
     }
 }
 

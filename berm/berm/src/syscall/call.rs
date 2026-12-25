@@ -214,6 +214,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                     query: at.query,
                     deadline: at.deadline,
                     stack: stack.clone(),
+                    left: Some(at.left()),
                 };
                 if let Some(reaching) = remote(&at, &deployed, tool, args.as_bytes(), link) {
                     let invoked = reaching.await;
@@ -252,6 +253,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                         at.journal.clone(),
                         at.meters.clone(),
                         stack,
+                        None,
                         None,
                         Some(&at),
                     )

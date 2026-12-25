@@ -10,10 +10,10 @@ use crate::{
     Call, Caller as Asking, Callsite, Invocation, Refused, Syscall, User, abi, engine, tape::Answer,
 };
 use anyhow::{Result, anyhow, bail};
-use berm_api::host::{Failure, split};
+use berm_api::host::{Failure, Share, split};
 use std::{
     collections::HashMap,
-    sync::{Arc, LazyLock, atomic::Ordering},
+    sync::{Arc, LazyLock},
     time::Instant,
 };
 use wasmtime::Caller;
@@ -241,11 +241,7 @@ fn builtins() -> Table {
     table.insert(
         abi::CPU_LEFT.to_owned(),
         taped_reading(abi::CPU_LEFT, |guest| {
-            let invocation = guest.data();
-            let budget = invocation.cpu.load(Ordering::Relaxed);
-            Ok(Answer::Number(
-                budget.saturating_sub(invocation.clock.spent() / 1_000),
-            ))
+            Ok(Answer::Number(guest.data().at.clock.left() / 1_000))
         }),
     );
 
@@ -411,7 +407,8 @@ fn limit(invocation: &mut Invocation, bytes: &[u8]) -> Result<Vec<u8>> {
         return Err(Refused(String::from("a call lowers its budget once")).into());
     }
     let own = invocation.at.own.clone();
-    let held_cpu = invocation.cpu.load(Ordering::Relaxed);
+    let clock = invocation.at.clock.clone();
+    let held_cpu = clock.budget();
     let (held_read, held_written) = own.budget();
     if cpu > held_cpu || read > held_read || written > held_written {
         return Err(Refused(format!(
@@ -424,9 +421,12 @@ fn limit(invocation: &mut Invocation, bytes: &[u8]) -> Result<Vec<u8>> {
         invocation.held.lower(memory)?;
     }
     if cpu != 0 {
-        invocation.cpu.store(cpu, Ordering::Relaxed);
+        clock.lower(cpu);
     }
     own.lower(read, written);
+    if invocation.at.parent.is_none() {
+        own.chain.lower(Share { cpu, read, written });
+    }
     invocation.limited = true;
     Ok(Vec::new())
 }

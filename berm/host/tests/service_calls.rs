@@ -88,6 +88,7 @@ async fn authenticated_key_ids_survive_nested_calls_and_are_absent_for_sessions(
         query: false,
         timeout: 5000,
         stack: vec!["alice/a".into(), "alice/b".into()],
+        left: None,
     };
     let transported = serde_json::from_slice(&serde_json::to_vec(&link)?)?;
     let linked = host

@@ -692,11 +692,11 @@ impl TestHost {
             .get(service)?
             .read(
                 0,
-                Statement {
-                    deadline: Instant::now() + self.config.deadline,
-                    sql: sql.to_owned(),
-                    params: params.to_string(),
-                },
+                Statement::new(
+                    sql,
+                    params.to_string(),
+                    Instant::now() + self.config.deadline,
+                ),
             )
             .await?;
         Ok(serde_json::from_str(&answer.json)?)

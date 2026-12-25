@@ -457,7 +457,6 @@ pub(crate) fn syscalls<E: Env>(host: &Weak<Inner<E>>) -> Vec<Syscall> {
                     at.meter(Meter {
                         read: answer.read,
                         written: answer.written,
-                        sql_cpu: answer.cpu,
                         ..Meter::default()
                     });
                     Ok(answer.json)

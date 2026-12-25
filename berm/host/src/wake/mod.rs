@@ -226,6 +226,7 @@ impl<E: Env> Host<E> {
                     query: false,
                     timeout: TIMEOUT,
                     stack: vec![key.clone()],
+                    left: None,
                 };
                 let Reply { result, .. } = self
                     .peers

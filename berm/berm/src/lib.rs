@@ -21,9 +21,10 @@
 pub use anyhow;
 use anyhow::Result;
 pub use berm_abi as abi;
-use berm_api::digest;
 pub use berm_api::{Budget, Deps, Logged, MAX_LOG, Manifest, Meter, Output, Reach, ToolSpec};
+use berm_api::{digest, host::Share};
 pub use berm_codegen::hosts;
+use bound::cpu::Clock;
 pub use engine::{Config, Engine, MissingHostCall, PastMost};
 use journal::Journal;
 pub use journal::{Armed, Changes, Log, Write};
@@ -125,6 +126,8 @@ pub struct Callsite {
     pub(crate) meters: Arc<Meters>,
     /// What this invocation used itself, its rows against its budget.
     pub(crate) own: Arc<Own>,
+    /// The CPU this invocation has spent, against its budget.
+    pub(crate) clock: Arc<Clock>,
     /// Its service's database, once [`Callsite::database`] resolved it.
     #[cfg(feature = "sqlite")]
     pub(crate) database: Arc<database::Kept>,
@@ -139,8 +142,19 @@ impl Callsite {
             .add(self.service.clone(), self.tool.clone(), used);
     }
 
-    /// Refused once this invocation has used its budget of rows read or of
-    /// rows written.
+    /// What the chain has left of the budget its calls share.
+    pub fn left(&self) -> Share {
+        self.own.chain.left()
+    }
+
+    /// Take `used`, by a call this one made on another runtime, off what the
+    /// chain has left.
+    pub fn spend(&self, used: Share) {
+        self.own.chain.spend(used);
+    }
+
+    /// Refused once this invocation or its chain has used its budget of rows
+    /// read or of rows written.
     pub fn rows_left(&self) -> Result<()> {
         self.own.left()
     }

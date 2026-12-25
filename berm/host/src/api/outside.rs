@@ -367,7 +367,15 @@ impl<E: Env> Host<E> {
                     Some(input(&kept)),
                     Some(&recorder.tape()),
                 );
-                return Err(denied);
+                let explain = denied.explain;
+                let mut failure = Failure::from(&denied);
+                failure
+                    .headers
+                    .insert(wire::LAUNCHED.into(), true.to_string());
+                return Err(Denied {
+                    explain,
+                    ..failure.into()
+                });
             }
         };
         let (Output::Done(body) | Output::Failed(body)) = &invoked.result;

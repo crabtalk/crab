@@ -17,7 +17,8 @@ use berm::{
 use berm_api::{
     Deps, Listing, Logged, Meter, Output, Setting, Terms, ToolTerms,
     host::{
-        self as wire, Failure, Kind, Link, Metered, Outcome, Reply, Route, Source, Usage, Used,
+        self as wire, Failure, Kind, Link, Metered, Outcome, Reply, Route, Share, Source, Usage,
+        Used,
     },
 };
 use std::{
@@ -463,6 +464,7 @@ impl<E: Env> Host<E> {
     ) -> Result<Reply, Denied> {
         let meters = Arc::new(Meters::default());
         let mut launched = false;
+        let mut spent = Share::default();
         let result = async {
             let deployed = self.get(service).ok_or_else(|| {
                 deny(
@@ -514,6 +516,7 @@ impl<E: Env> Host<E> {
                         .iter()
                         .map(|service| Arc::from(service.as_str()))
                         .collect(),
+                    left: link.left,
                 },
                 tool,
                 args,
@@ -527,6 +530,13 @@ impl<E: Env> Host<E> {
                 .await;
             let used = meters.take();
             launched = used.values().any(|used| used.calls > 0);
+            spent = used
+                .values()
+                .fold(Meter::default(), |mut sum, used| {
+                    sum += *used;
+                    sum
+                })
+                .into();
             self.metered(&used);
             let outcome = match outcome {
                 Ok(outcome) => outcome,
@@ -550,6 +560,7 @@ impl<E: Env> Host<E> {
                 launched: Some(launched),
                 result: outcome.result,
                 denied: outcome.denied,
+                spent,
                 meters: used.into_iter().fold(
                     BTreeMap::new(),
                     |mut meters: BTreeMap<String, BTreeMap<String, Meter>>,
@@ -569,6 +580,10 @@ impl<E: Env> Host<E> {
             failure
                 .headers
                 .insert(wire::LAUNCHED.into(), launched.to_string());
+            failure.headers.insert(
+                wire::SPENT.into(),
+                serde_json::to_string(&spent).expect("a share is JSON"),
+            );
             failure.into()
         })
     }

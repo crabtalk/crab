@@ -1,5 +1,6 @@
 use anyhow::Result;
 use berm::{bound::watchdog, syscall::sql::Statement};
+use berm_api::Budget;
 use berm_build::fixture;
 use berm_host::{Config, Denied, test::TestHost};
 use rusqlite::Connection;
@@ -15,6 +16,10 @@ async fn sql_deadlines_interrupt_readers_and_writers_and_release_transactions() 
         0,
         Config {
             deadline: Duration::from_secs(1),
+            budget: Budget {
+                cpu: 60_000_000,
+                ..Budget::DEFAULT
+            },
             ..Config::default()
         },
     )
@@ -26,11 +31,7 @@ async fn sql_deadlines_interrupt_readers_and_writers_and_release_transactions() 
     let error = database
         .read(
             0,
-            Statement {
-                sql: SPIN.into(),
-                params: "[]".into(),
-                deadline: Instant::now() + Duration::from_millis(30),
-            },
+            Statement::new(SPIN, "[]", Instant::now() + Duration::from_millis(30)),
         )
         .await
         .err()

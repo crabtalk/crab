@@ -71,11 +71,11 @@ pub fn tool(
                 format!(", {} to run", format::usd(micros.parse().unwrap_or(0.0)))
             });
         eprintln!(
-            "{}µs CPU, {} rows read, {} written, {}µs SQL CPU, {} KiB memory{cost}",
+            "{}µs CPU, {}µs of it in SQL, {} rows read, {} written, {} KiB memory{cost}",
             meter.cpu,
+            meter.sql_cpu,
             meter.read,
             meter.written,
-            meter.sql_cpu,
             meter.memory / 1024,
         );
     }

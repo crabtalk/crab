@@ -13,7 +13,7 @@ use anyhow::{Result, bail};
 use berm::{Caller, Calls, Callsite, Ended, Enter, Meter, Now, Ran};
 use berm_api::{
     address::Address,
-    host::{Kind, Link, NestedCall, Outcome, Reply, Source, User},
+    host::{Failure, Kind, Link, NestedCall, Outcome, Reply, Source, User},
 };
 use std::{
     sync::{Arc, Weak},
@@ -144,18 +144,28 @@ pub(crate) fn calls<E: Env>(
                         .iter()
                         .map(|service| service.to_string())
                         .collect(),
+                    left: link.left,
                 };
                 let at = at.clone();
                 Some(Box::pin(async move {
+                    let reached = match peer {
+                        Some(peer) => host.peers.link(&peer, &service, &tool, args, link).await,
+                        None => host.peers.call(&service, &tool, args, link).await,
+                    };
                     let Reply {
                         result,
                         denied,
                         meters,
+                        spent,
                         ..
-                    } = match peer {
-                        Some(peer) => host.peers.link(&peer, &service, &tool, args, link).await?,
-                        None => host.peers.call(&service, &tool, args, link).await?,
-                    };
+                    } = reached.inspect_err(|error| {
+                        if let Some(spent) =
+                            error.downcast_ref::<Failure>().and_then(Failure::spent)
+                        {
+                            at.spend(spent);
+                        }
+                    })?;
+                    at.spend(spent);
                     for (service, tools) in meters {
                         for (tool, used) in tools {
                             at.meter_of(&service, &tool, used);

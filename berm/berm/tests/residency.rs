@@ -42,11 +42,11 @@ async fn idle_databases_share_bounded_connections_and_no_dedicated_threads() -> 
     let result = first
         .read(
             0,
-            Statement {
-                sql: "SELECT * FROM _berm_state".into(),
-                params: "[]".into(),
-                deadline: Instant::now() + Duration::from_secs(2),
-            },
+            Statement::new(
+                "SELECT * FROM _berm_state",
+                "[]",
+                Instant::now() + Duration::from_secs(2),
+            ),
         )
         .await;
     assert!(result.is_err(), "reopened readers still guard host tables");

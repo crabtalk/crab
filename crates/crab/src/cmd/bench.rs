@@ -211,6 +211,7 @@ pub struct Report {
     pub ceilings: Budget,
     pub cases: Vec<MeasuredCase>,
     pub statistics: Statistics,
+    /// Fits the calls the tool makes too, which share its budget.
     pub recommended: Option<Limits>,
     pub exceeds: Option<&'static str>,
     pub passed: bool,
@@ -470,7 +471,14 @@ impl Report {
             .iter()
             .all(|sample| sample.matched && sample.complete && sample.own.memory > 0);
         let recommended = complete.then(|| {
-            Limits::for_usage(Some(cpu.max), Some(read.max), Some(written.max), memory.max)
+            let most =
+                |used: fn(&Meter) -> u64| samples.iter().map(|sample| used(&sample.chain)).max();
+            Limits::for_usage(
+                most(|used| used.cpu),
+                most(|used| used.read),
+                most(|used| used.written),
+                memory.max,
+            )
         });
         let exceeds =
             recommended.and_then(|limits| limits.over(defaults.budget).past(&defaults.most()));

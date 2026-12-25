@@ -112,7 +112,7 @@ pub fn event(domain: String, visitor: String, session: String, name: String) -> 
     access = "public",
     catalog = "web.analytics-funnel",
     prompt = "How many visitors went from crabtalk.ai's pricing page to the subscribe click last week?",
-    budget(cpu = 100000, read = 1000000, memory = 32)
+    budget(cpu = 2000000, read = 1000000, memory = 32)
 )]
 pub fn funnel(
     steps: Vec<String>,
@@ -136,7 +136,7 @@ pub fn funnel(
     access = "public",
     catalog = "web.analytics-channels",
     prompt = "Which channels brought crabtalk.ai's paying customers this month, first touch?",
-    budget(cpu = 100000, read = 1000000, memory = 32)
+    budget(cpu = 2000000, read = 1000000, memory = 32)
 )]
 pub fn channels(
     /// Inclusive Unix timestamp in seconds.
@@ -286,7 +286,7 @@ pub fn search_sitemaps(domain: String) -> Result<Vec<Sitemap>> {
     catalog = "web.analytics-stats",
     prompt = "Compare daily visitors across crabtalk.ai, cydonia.sh and bezel.gallery this month.",
     prompt = "Show crabtalk.ai's weekly traffic and revenue since January.",
-    budget(cpu = 100000, read = 800000, memory = 32)
+    budget(cpu = 2000000, read = 800000, memory = 32)
 )]
 pub fn stats(
     /// Inclusive Unix timestamp in seconds.
