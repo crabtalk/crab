@@ -161,7 +161,7 @@ enum Command {
         on: Option<String>,
     },
     /// The most one call of a tool may use, what its runs of the last 30
-    /// days used, and the `budget` for its `crab.toml` they fit; with
+    /// days used, and the `budget` for its `#[tool]` they fit; with
     /// `bench`, measure workloads in a temporary host.
     #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
     Budget {

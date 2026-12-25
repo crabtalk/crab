@@ -11,6 +11,8 @@ Share the active link with the person and explain what it deploys, buys or grant
 
 For a Billing, Secrets or key access request that returns a code, run `crab request <code> --wait`. It succeeds on completion and times out after 600 seconds by default. Check the same request if it is still pending. Use `crab request <code> --expire` to end an incorrect request before replacing it. Secrets already saved stay set. Ask before replacing an expired or declined request.
 
+The account's owner approves any of these requests. Someone who can edit the account can approve a deploy, a secret or a custom domain.
+
 For a tool's service request, follow the recorded outcome via its authenticated MCP resource or `crab request <code> --wait`. A builder prepares the review. The person's browser approval starts execution. After a failure, have the person reopen the same review within its execution window. Check the outcome before creating a replacement. See [Service requests](https://crabtalk.ai/docs/platform/service-requests). For a host-managed MCP connection approval, use the installed client's flow and keep it open until completion or expiry. See [MCP connectors](https://crabtalk.ai/docs/platform/mcp#connectors).
 
 For CLI refusals that name an explanation code, use `crab-debug`.

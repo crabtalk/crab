@@ -12,7 +12,7 @@ crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai
 
 ## Set up a remix
 
-1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe, Cloudflare and Google Search Console credentials; each is optional.
+1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe, Cloudflare and Google Search Console credentials; each is optional. On CrabTalk it takes a Pro plan: `funnel`, `channels` and `stats` read more in a call than Free allows.
 
    A remix is private unless `crab.remix.toml` sets `public = true`: it answers only your account, its members, keys and apps; everyone else gets `404`. Your snippets still record visits, because each calls through one of your account's apps. Setting `public = true` lets anyone signed in read your reports and revenue, as with `crabtalk/analytics`.
 2. Add each site, as the deployment's owner:

@@ -32,7 +32,7 @@ crab auth login
 crab deploy
 ```
 
-Choose a service directory from a catalog, such as `services/web/aeo`. `crab deploy` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README.
+Choose a service directory from a catalog, such as `services/web/aeo`. `crab deploy` builds the image, adds the WebAssembly target through rustup if needed, and asks for approval on Cloud. Set the credentials and variables documented in the service's README. AEO, Analytics, Docs and Watch need a Pro plan on Cloud: their tools declare more per call than Free allows.
 
 For local development, start the node with `crab node start -d`, use `crab --context node deploy` in the selected service directory, set local credentials with `crab --context node secret fill <credential>`, and call tools as the default caller `local`. Use `--caller` to override it or `--anonymous` to call without a caller. See [local development](https://crabtalk.ai/docs/platform/local).
 
