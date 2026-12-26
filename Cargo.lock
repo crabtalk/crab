@@ -296,7 +296,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
- "crabkit-auth",
+ "crabkit",
  "serde_json",
  "tokio",
 ]
@@ -352,7 +352,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
- "crabkit-stripe",
+ "crabkit",
  "serde_json",
  "tokio",
 ]
@@ -400,7 +400,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
- "crabkit-lake",
+ "crabkit",
  "serde_json",
  "tokio",
 ]
@@ -501,9 +501,7 @@ name = "berm-linked-services"
 version = "0.2.5"
 dependencies = [
  "berm-lang",
- "crabkit-auth",
- "crabkit-github",
- "crabkit-upstash",
+ "crabkit",
 ]
 
 [[package]]
@@ -539,7 +537,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "crab-html",
- "crabkit-crawl",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -959,7 +957,7 @@ dependencies = [
  "berm-lang",
  "crab-robots",
  "crab-sitemap",
- "crabkit-webpage",
+ "crabkit",
  "http-link",
  "scraper",
  "serde_json",
@@ -993,8 +991,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "berm-rusqlite",
- "crabkit-cloudflare-analytics",
- "crabkit-search-console",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -1011,8 +1008,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "berm-rusqlite",
- "crabkit-crawl",
- "crabkit-webpage",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -1077,8 +1073,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "crab-sitemap",
- "crabkit-crawl",
- "crabkit-webpage",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -1088,111 +1083,21 @@ dependencies = [
 name = "crabkit"
 version = "0.2.5"
 dependencies = [
- "crabkit-auth",
- "crabkit-cloudflare-analytics",
- "crabkit-crawl",
- "crabkit-github",
- "crabkit-lake",
- "crabkit-neon",
- "crabkit-search-console",
- "crabkit-stripe",
- "crabkit-supabase",
- "crabkit-upstash",
- "crabkit-webpage",
-]
-
-[[package]]
-name = "crabkit-auth"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
- "crabkit-github",
- "hex",
- "sha2 0.11.0",
-]
-
-[[package]]
-name = "crabkit-cloudflare-analytics"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
- "url",
-]
-
-[[package]]
-name = "crabkit-crawl"
-version = "0.2.5"
-dependencies = [
  "berm-lang",
  "crab-html",
  "crab-robots",
  "crab-sitemap",
- "url",
-]
-
-[[package]]
-name = "crabkit-github"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-lake"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
- "crab-html",
- "xmlparser",
-]
-
-[[package]]
-name = "crabkit-neon"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-search-console"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-stripe"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-supabase"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-upstash"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-webpage"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
+ "crabkit",
+ "hex",
  "htmd",
  "html5ever 0.39.0",
  "http-link",
  "lol_html",
  "scraper",
  "serde_json",
+ "sha2 0.11.0",
  "url",
+ "xmlparser",
 ]
 
 [[package]]

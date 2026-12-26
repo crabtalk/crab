@@ -188,9 +188,8 @@ fn schedules_are_crons_and_reject_other_shapes_and_invalid_crons() {
 #[test]
 fn auth_credential_hosts_are_callable_without_changing_secret_destinations() {
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../services/kits/auth/crab.toml");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/account/crab.toml");
     let project = Project::read(&path).unwrap();
-    project.check_kit(path.parent().unwrap()).unwrap();
     let deps = project.deps();
     assert_eq!(deps.credential_of("GOOGLE_CLIENT_SECRET"), Some("google"));
     assert!(deps.http.fetch.contains(&"github.com".into()));

@@ -1,6 +1,6 @@
 use alloc::{format, string::String, vec::Vec};
 use berm_lang::{Result, Schema, deny, now, rows};
-use cloudflare_analytics::traffic;
+use crabkit::cloudflare_analytics::traffic;
 use url::{Host, Url};
 
 /// A website the owner measures.

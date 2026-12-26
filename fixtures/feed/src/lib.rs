@@ -1,4 +1,4 @@
-//! The reference source service: one RSS feed, followed through `crabkit-lake`.
+//! The reference source service: one RSS feed, followed through `crabkit::lake`.
 //!
 //! `tick` fetches the feed and stores each item new to it, and `posts` reads
 //! the stored items back, oldest first. `list` follows a feed of records, each
@@ -12,7 +12,7 @@ extern crate alloc;
 use crate::source::Rss;
 use alloc::{string::String, vec::Vec};
 use berm_lang::{Result, Schema, tool};
-use lake::{Kind, State, store, store::Version};
+use crabkit::lake::{self, Kind, State, store, store::Version};
 
 mod source;
 

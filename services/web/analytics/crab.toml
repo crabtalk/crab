@@ -19,6 +19,12 @@ optional = true
 hosts = ["api.cloudflare.com"]
 oauth = { provider = "cloudflare", scopes = ["zone:read", "analytics:read"] }
 
+[credentials.search_console]
+title = "Google Search Console"
+optional = true
+hosts = ["searchconsole.googleapis.com"]
+oauth = { provider = "google", scopes = ["https://www.googleapis.com/auth/webmasters.readonly"] }
+
 [storage]
 size = "64MiB"
 

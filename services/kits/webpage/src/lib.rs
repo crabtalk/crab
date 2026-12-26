@@ -1,9 +1,0 @@
-#[cfg(feature = "canonical")]
-pub mod canonical;
-pub mod markdown;
-pub mod page;
-#[cfg(feature = "reading")]
-pub mod reading;
-pub mod robots;
-pub mod section;
-pub mod structured;

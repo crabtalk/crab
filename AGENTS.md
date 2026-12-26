@@ -6,7 +6,7 @@ CrabTalk hosts MCP Apps that AIs write. This repository holds the `crab` command
 | --- | --- |
 | `crates/crab` | The `crab` command and the local node. The crate is `crabtalk`; commands are in `src/cmd/` |
 | `crates/sdk` | `crabtalk-sdk`: the types and client of the CrabTalk API, and `catalog.toml` |
-| `crates/crabkit` | One crate that re-exports the libraries in `services/kits/`, a feature each |
+| `crates/crabkit` | Libraries for services, a feature each: the code in `src/<library>/`, the SQL a service copies in `migrations/<library>/` |
 | `crates/openapi` | Turns an OpenAPI document into a service |
 | `crates/html`, `crates/robots`, `crates/sitemap` | Parsers the libraries use |
 | `berm/lang`, `berm/codegen` | What a service is written with: functions, types and the `#[tool]` macros |
@@ -14,7 +14,7 @@ CrabTalk hosts MCP Apps that AIs write. This repository holds the `crab` command
 | `berm/berm` | Runs WebAssembly images |
 | `berm/host` | Deploys services, keeps their data and records, and runs calls into them |
 | `berm/build` | Builds a service's image |
-| `services/` | Deployable services in `agents/` and `web/`, libraries in `kits/`. Read `services/AGENTS.md` before changing one |
+| `services/` | Deployable services in `agents/` and `web/`. Read `services/AGENTS.md` before changing one |
 | `skills/` | What agents install to build, deploy and debug services |
 | `fixtures/` | Services that exist only for tests |
 | `plugins/` | The ChatGPT plugin |

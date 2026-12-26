@@ -1,3 +1,6 @@
+[http]
+fetch = ["*"]
+
 [storage]
 size = "256MiB"
 

@@ -1,3 +1,9 @@
+[http]
+fetch = ["*"]
+
+[storage.migrations]
+service = "../../crates/crabkit/migrations/crawl"
+
 [schedules]
 tick = "* * * * *"
 

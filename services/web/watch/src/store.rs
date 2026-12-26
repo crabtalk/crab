@@ -2,11 +2,11 @@
 //! every caller watching a page: `watch_pages` and `watch_versions`.
 
 use berm_lang::{CallError, rows};
+use crabkit::{crawl, webpage::section::Section};
 use std::{
     collections::BTreeSet,
     sync::{Mutex, PoisonError},
 };
-use webpage::section::Section;
 
 /// The anchor a version's head is answered under, as a section of its own.
 pub const HEAD: &str = "head";

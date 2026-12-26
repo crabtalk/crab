@@ -1,6 +1,9 @@
 [http]
 fetch = ["127.0.0.1"]
 
+[storage.migrations]
+service = "../../crates/crabkit/migrations/lake"
+
 [schedules]
 tick = "* * * * *"
 

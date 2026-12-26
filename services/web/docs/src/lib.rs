@@ -4,11 +4,13 @@
 //! `grep` answer from. `crawl` keeps them current.
 
 use berm_lang::{CallError, Result, tool};
-use crawl::{Body, Crawler, Schedule};
+use crabkit::{
+    crawl::{self, Body, Crawler, Schedule},
+    webpage::{markdown, page::Page, reading::Reading},
+};
 use std::sync::OnceLock;
 use store::{Document, Hit, Line, Status};
 use url::Url;
-use webpage::{markdown, page::Page, reading::Reading};
 
 pub mod store;
 

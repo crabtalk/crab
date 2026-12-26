@@ -5,7 +5,7 @@ use crate::Post;
 use alloc::{format, string::String};
 use berm_lang::http::Response;
 use core::str;
-use lake::{
+use crabkit::lake::{
     Feed, Kind, Listed, Read, Request, Schedule, Source, State, Watch,
     rss::{self, Entry},
 };

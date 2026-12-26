@@ -18,8 +18,7 @@ tools = []
 
 [dependencies]
 berm-lang.workspace = true
-cloudflare-analytics.workspace = true
-search-console.workspace = true
+crabkit = { workspace = true, features = ["cloudflare-analytics", "search-console"] }
 url.workspace = true
 
 [dev-dependencies]

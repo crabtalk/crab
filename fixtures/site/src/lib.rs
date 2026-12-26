@@ -1,4 +1,4 @@
-//! The reference crawler: the sites it watches, read through `crabkit-crawl`.
+//! The reference crawler: the sites it watches, read through `crabkit::crawl`.
 //!
 //! `watch` watches domains, `list` lists URLs on a site, `tick` reads the sites
 //! and fetches the pages due, and `urls` and `page` read back what was kept,
@@ -11,8 +11,8 @@ extern crate alloc;
 
 use alloc::{format, string::String, vec::Vec};
 use berm_lang::{CallError, Result, Schema, tool};
-use crawl::{
-    Body, Crawler, Schedule,
+use crabkit::crawl::{
+    self, Body, Crawler, Schedule,
     store::{self, Listed, Page},
 };
 use url::Url;

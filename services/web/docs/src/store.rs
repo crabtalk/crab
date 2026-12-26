@@ -3,7 +3,7 @@
 //! list are answered.
 
 use berm_lang::{CallError, Schema, rows, serde::Serialize, serde_json};
-use webpage::section::Section;
+use crabkit::webpage::section::Section;
 
 /// The most hits `search` answers.
 const HITS: u64 = 10;

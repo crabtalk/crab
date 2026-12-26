@@ -1,7 +1,7 @@
 use crate::{period::Window, site};
 use alloc::{format, string::String};
 use berm_lang::{Result, deny, rows};
-use cloudflare_analytics::traffic::{Site, Traffic};
+use crabkit::cloudflare_analytics::traffic::{Site, Traffic};
 
 /// The deployment's Cloudflare credential, as its `crab.toml` declares it.
 const TOKEN: &str = "CLOUDFLARE";

@@ -13,7 +13,7 @@ Call an accessible running deployment, or remix a remixable one as your own copy
 
 Tools declare their discovery classification with `catalog` in `#[tool]`. See the [Service catalog guide](https://crabtalk.ai/docs/platform/catalog) for categories, platform prefixes and job names.
 
-Library-only packages live under [services/kits](kits/) and are listed in [crabkit](../crates/crabkit/README.md).
+Libraries with no deployment of their own are in [crabkit](../crates/crabkit/README.md), a feature each.
 
 `crab build` operates on one service directory. `crab deploy [dir]` also accepts a catalog directory, selecting only its descendant services and skipping those that set `deploy = false`; the directory defaults to `.`. For example, run `crab deploy services/web` from the repository root or `crab deploy` inside `services/web`. No catalog-level `crab.toml` is needed. Use repeatable `-p <name>` to select services anywhere in the Cargo workspace instead. Agents call deployed tools through MCP.
 
