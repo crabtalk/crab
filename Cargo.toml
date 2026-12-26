@@ -175,3 +175,5 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.wasmtime-internal-cranelift]
 opt-level = 3
+[profile.dev.package.berm-libsqlite3-sys]
+opt-level = 3

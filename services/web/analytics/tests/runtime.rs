@@ -1144,8 +1144,8 @@ async fn journey_reports_when_visits_pages_or_payments_are_truncated() -> Result
     Ok(())
 }
 
-/// Measured 2026-12-25 on a Mac, SQLite unoptimized: funnel 222 ms and 83,922
-/// rows read, channels 47 ms and 87,964, stats 85 ms and 82,223, journey 2 ms
+/// Measured 2026-12-26 on a Mac, SQLite optimized: funnel 124 ms and 83,922
+/// rows read, channels 23 ms and 87,964, stats 36 ms and 82,223, journey 1 ms
 /// and 662.
 #[tokio::test]
 async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
