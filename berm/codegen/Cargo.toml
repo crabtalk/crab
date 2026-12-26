@@ -1,13 +1,13 @@
 [package]
 name = "berm-codegen"
-description = "Proc-macro codegen for berm services"
+description = "The macros of berm-lang, which turn Rust functions into a CrabTalk service's MCP tools"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/berm-codegen"
-keywords = ["berm", "wasm", "proc-macro", "codegen"]
+keywords = ["mcp", "wasm", "proc-macro", "codegen", "crabtalk"]
 categories = ["development-tools::procedural-macro-helpers", "wasm"]
 
 [lib]

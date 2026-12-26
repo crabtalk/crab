@@ -7,7 +7,7 @@ description: Deploy, publish and administer CrabTalk services on Cloud with the 
 
 ## The person approves by link
 
-Share the active link with the person and explain what it deploys, buys or grants, including any price. Keep device login and Cloud deploy commands running while the person decides because those commands follow their own requests.
+Share the active link with the person and explain what it deploys, buys or grants, including any price. Nothing has to stay running while the person decides. For a sign-in, end your turn with the link and run the same command again once they say they approved. A Cloud deploy waits, and goes live when they approve even if the command stopped: follow it with `crab request <code> --wait`, printed under the link, and don't deploy again, which replaces the link they have.
 
 For a Billing, Secrets or key access request that returns a code, run `crab request <code> --wait`. It succeeds on completion and times out after 600 seconds by default. Check the same request if it is still pending. Use `crab request <code> --expire` to end an incorrect request before replacing it. Secrets already saved stay set. Ask before replacing an expired or declined request.
 
@@ -19,7 +19,7 @@ For CLI refusals that name an explanation code, use `crab-debug`.
 
 ## Signing in
 
-Sign in with `crab auth login --device`. The key belongs to the computer and every agent on it shares it: when the computer is already signed in, the command says so and makes no new key. On a machine of your own, add `--key-name <your name>`, such as `grok-bot`, so the person can tell which key it is. The command prints a link and code, then waits up to 30 minutes while the person reviews the key's name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key under Computers and API keys on their Account page. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
+Sign in with `crab auth login --device`. The key belongs to the computer and every agent on it shares it: when the computer is already signed in, the command says so and makes no new key. On a machine of your own, add `--key-name <your name>`, such as `grok-bot`, so the person can tell which key it is. The command prints a link and code that last 30 minutes, and exits. The person reviews the key's name, account, permissions and daily budget and approves a dedicated key; then run `crab auth login --device` again to finish. Before they approve, it prints the same link; after it expired, a new one. They can also enter the code at `crabtalk.ai/device` and later manage the key under Computers and API keys on their Account page. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
 
 ## Plans and credit
 

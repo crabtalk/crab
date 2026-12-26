@@ -1,39 +1,45 @@
 [package]
 name = "crabkit"
-description = "The kits crab provides, one feature each"
+description = "Libraries for CrabTalk services, such as sign-in, Stripe and web crawling, one feature each"
 edition.workspace = true
 version.workspace = true
+homepage.workspace = true
 repository.workspace = true
 license.workspace = true
-authors.workspace = true
-keywords = ["berm", "wasm", "kit", "crabtalk"]
-categories = ["wasm"]
+keywords = ["mcp", "mcp-app", "wasm", "crabtalk"]
+categories = ["wasm", "web-programming", "api-bindings"]
 
 [features]
-auth = ["dep:auth"]
-cloudflare-analytics = ["dep:cloudflare-analytics"]
-crawl = ["dep:crawl"]
-github = ["dep:github"]
-lake = ["dep:lake"]
-neon = ["dep:neon"]
-search-console = ["dep:search-console"]
-stripe = ["dep:stripe"]
-supabase = ["dep:supabase"]
-upstash = ["dep:upstash"]
-webpage = ["dep:webpage", "webpage/default"]
+auth = ["github", "dep:hex", "dep:sha2"]
+cloudflare-analytics = ["dep:url"]
+crawl = ["dep:html", "dep:robots", "dep:sitemap", "dep:url"]
+github = []
+lake = ["dep:html", "dep:xmlparser"]
+neon = []
+search-console = []
+stripe = []
+supabase = []
+upstash = []
+webpage = ["berm-lang/std", "dep:html5ever", "dep:htmd", "dep:http-link", "dep:lol_html", "dep:scraper", "dep:url"]
 
 [dependencies]
-auth = { workspace = true, optional = true }
-cloudflare-analytics = { workspace = true, optional = true }
-crawl = { workspace = true, optional = true }
-github = { workspace = true, optional = true }
-lake = { workspace = true, optional = true }
-neon = { workspace = true, optional = true }
-search-console = { workspace = true, optional = true }
-stripe = { workspace = true, optional = true }
-supabase = { workspace = true, optional = true }
-upstash = { workspace = true, optional = true }
-webpage = { workspace = true, optional = true }
+berm-lang.workspace = true
+hex = { workspace = true, features = ["alloc"], optional = true }
+html = { workspace = true, optional = true }
+html5ever = { workspace = true, optional = true }
+htmd = { workspace = true, optional = true }
+http-link = { workspace = true, optional = true }
+lol_html = { workspace = true, optional = true }
+robots = { workspace = true, optional = true }
+scraper = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+sitemap = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
+xmlparser = { workspace = true, optional = true }
+
+[dev-dependencies]
+crabkit = { path = ".", features = ["auth", "cloudflare-analytics", "crawl", "github", "lake", "neon", "search-console", "stripe", "supabase", "upstash", "webpage"] }
+serde_json.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true

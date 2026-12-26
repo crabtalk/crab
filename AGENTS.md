@@ -1,15 +1,43 @@
+# Map
+
+CrabTalk hosts MCP Apps that AIs write. This repository holds the `crab` command, the runtime it deploys to, and the services and libraries built on them. "Berm" is the runtime's name.
+
+| Folder | Holds |
+| --- | --- |
+| `crates/crab` | The `crab` command and the local node. The crate is `crabtalk`; commands are in `src/cmd/` |
+| `crates/sdk` | `crabtalk-sdk`: the types and client of the CrabTalk API, and `catalog.toml` |
+| `crates/crabkit` | Libraries for services, a feature each: the code in `src/<library>/`, the SQL a service copies in `migrations/<library>/` |
+| `crates/openapi` | Turns an OpenAPI document into a service |
+| `crates/html`, `crates/robots`, `crates/sitemap` | Parsers the libraries use |
+| `berm/lang`, `berm/codegen` | What a service is written with: functions, types and the `#[tool]` macros |
+| `berm/abi`, `berm/api` | The image format and host calls; the manifest and the node's API types |
+| `berm/berm` | Runs WebAssembly images |
+| `berm/host` | Deploys services, keeps their data and records, and runs calls into them |
+| `berm/build` | Builds a service's image |
+| `services/` | Deployable services in `agents/` and `web/`. Read `services/AGENTS.md` before changing one |
+| `skills/` | What agents install to build, deploy and debug services |
+| `fixtures/` | Services that exist only for tests |
+| `plugins/` | The ChatGPT plugin |
+
+# Build and test
+
+- `cargo build -p crabtalk` builds `target/debug/crab`.
+- `cargo nextest run -p <package>` tests one package. The first run builds every test image, which needs the `wasm32-unknown-unknown` target.
+- `cargo fmt --check` and `cargo clippy -p <package>` before finishing.
+- Every pull request needs an entry in `changelog.json` for the version in the root `Cargo.toml`.
+
 # Documentation
 
 - Update affected documentation in the same change as code, API, CLI, configuration, repository layout, or platform support changes. A change is unfinished while its documentation describes the previous behavior.
 - Search the whole repository for affected concepts, commands, examples, paths, and claims before editing. Review the skills under `skills/`, the root and crate READMEs, and relevant guides and examples; update each affected source together.
-- CrabTalk website guides live in `../crabtalk/www/site/content/docs/`. Check and update affected guides alongside repository docs.
-- Verify documented behavior against the implementation. Update or remove stale instructions and claims, and check links and example paths after moves. Report documentation that needs updating outside this repository.
+- The website guides are at https://crabtalk.ai/docs, and are kept outside this repository. Check them for what a change affects, and report the pages that need updating.
+- Verify documented behavior against the implementation. Update or remove stale instructions and claims, and check links and example paths after moves.
 - Public documentation describes reusable services and Rust libraries. Do not present “kits” as a separate product or deployment model; retain literal crate and ABI names where the implementation requires them.
 
 # Catalog classification
 
 - When adding or changing a deployable service, check that every tool with `access` has an appropriate `catalog` job. Internal cron and webhook handlers remain unclassified.
-- Verify platform prefixes and category assignments in `crates/sdk/catalog.toml`. Update the category and example-service tables in `../crabtalk/www/site/content/docs/platform/catalog.mdx` alongside registry or job changes.
+- Verify platform prefixes and category assignments in `crates/sdk/catalog.toml`. Report when a registry or job change affects the category and example-service tables at https://crabtalk.ai/docs/platform/catalog.
 - Run `cargo nextest run -p crabtalk-sdk --test catalog` after changing catalog metadata.
 
 # Service OpenAPI sources

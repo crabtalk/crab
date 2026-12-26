@@ -1,11 +1,11 @@
 [package]
 name = "berm-api"
-description = "What a service says it is, and what the local host's control API speaks"
+description = "The manifest of a CrabTalk service, and the types of the local node's API"
 edition.workspace = true
 version.workspace = true
+homepage.workspace = true
 repository.workspace = true
 license.workspace = true
-authors.workspace = true
 keywords = ["berm", "wasm", "manifest", "mcp", "api"]
 categories = ["wasm", "api-bindings"]
 
@@ -35,7 +35,6 @@ url = { workspace = true, features = ["serde"] }
 utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
-wat.workspace = true
 tempfile.workspace = true
 
 [features]
@@ -58,3 +57,6 @@ yaml = ["dep:serde_norway"]
 utoipa = ["dep:utoipa"]
 # `ToSql`/`FromSql` on the usage enums of `host`.
 rusqlite = ["dep:rusqlite"]
+
+[package.metadata.docs.rs]
+all-features = true

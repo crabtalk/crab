@@ -32,7 +32,7 @@ pub fn trace() {
         .with_env_filter(
             tracing_subscriber::EnvFilter::from_default_env()
                 .add_directive(
-                    "crab_agent=info"
+                    "crabtalk=info"
                         .parse()
                         .expect("the default directive parses"),
                 )

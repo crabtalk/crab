@@ -71,6 +71,10 @@ pub(crate) fn approved(
         "a person approves this request at the link, signed in, within {minutes} minutes; automation requires a key with deployments:write scope"
     );
     println!("{}", asked.url);
+    eprintln!(
+        "if this command stops early, follow the deploy with `crab request {} --wait`; deploying again replaces the link",
+        asked.code
+    );
     let settled = request::settled(client, &asked.code, (minutes * 60) as u64)?;
     match settled.status {
         RequestStatus::Pending => bail!("nobody approved the request in {minutes} minutes"),

@@ -2,9 +2,9 @@
 //! `Accept: text/markdown`.
 
 use crate::{fetch::Answer, report::Sample};
+use crabkit::webpage::{canonical::Canonical, markdown, page::Page, robots::Directive};
 use scraper::{Node, Selector};
 use url::Url;
-use webpage::{canonical::Canonical, markdown, page::Page, robots::Directive};
 
 impl Sample {
     /// `url` read from what its HTML and Markdown requests answered.

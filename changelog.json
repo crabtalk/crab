@@ -5,6 +5,7 @@
     "summary": "Each computer keeps one key that every agent on it shares, and crab says when a newer release is out; a call and the calls it makes share one budget with SQL time counted as CPU, a failed call keeps its error, and plans count calls in place of a compute allowance.",
     "new": [
       "crab auth login --device makes one key for the computer, named after it or with --key-name, and an already signed-in computer makes no new one",
+      "crab auth login --device prints its link and exits, and running it again after the approval finishes the sign-in, so an agent holds no command open; a waiting deploy prints the command that follows it",
       "crab says when a newer release is out, checked about once a day without waiting for the answer; CI or CRAB_NO_UPDATE_CHECK turns it off",
       "crab says when the local node runs an older crab than the one you use",
       "crab call ls prints the error under each call that failed, was denied or was refused, kept up to 1,000 characters",
@@ -21,7 +22,9 @@
       "The paid plan is pro in place of go: crab billing plan pro",
       "crab billing verify is removed: Free no longer asks for GitHub verification",
       "crabtalk-sdk drops teams, their key scopes, GitHub verification, and the account kinds, compute allowance and rates on plans; Rates::held is now per billion MiB-milliseconds",
-      "aeo, analytics, docs and watch do less in each run: analytics refuses a window past 100,000 rows read, and its revenue sync writes at most 1,000 rows a run"
+      "aeo, analytics, docs and watch do less in each run: analytics refuses a window past 100,000 rows read, and its revenue sync writes at most 1,000 rows a run",
+      "The artifacts service is no longer in this repository",
+      "crabkit is one crate: each library is a feature of it, and a service declares the credentials, hosts and tables a library needs in its own crab.toml and migrations"
     ],
     "fixed": [
       "A scheduled wake is armed only once the call that scheduled it has saved, and never when that call fails",

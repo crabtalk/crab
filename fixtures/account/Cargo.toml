@@ -1,9 +1,8 @@
 [package]
 name = "berm-account"
-description = "The reference sign-in service, GitHub and Google sign-in through crabkit-auth, what crabkit-auth is tested against"
+description = "The reference sign-in service, GitHub and Google sign-in through crabkit::auth, what crabkit's auth library is tested against"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
@@ -13,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 berm-lang.workspace = true
-auth.workspace = true
+crabkit = { workspace = true, features = ["auth"] }
 
 [dev-dependencies]
 anyhow.workspace = true

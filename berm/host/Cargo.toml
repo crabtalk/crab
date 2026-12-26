@@ -1,11 +1,11 @@
 [package]
 name = "berm-host"
-description = "The host every berm daemon runs: deployed services, the state they commit, and the calls into them"
+description = "Deploys CrabTalk services, keeps their data and runs the calls into them"
 edition.workspace = true
 version.workspace = true
+homepage.workspace = true
 repository.workspace = true
 license = "AGPL-3.0-only"
-authors.workspace = true
 keywords = ["berm", "wasm", "sandbox", "sqlite", "mcp"]
 categories = ["wasm", "virtualization"]
 
@@ -37,5 +37,8 @@ test = ["dep:berm-build", "dep:wasmparser"]
 
 [dev-dependencies]
 wat.workspace = true
-berm-host = { workspace = true, features = ["test"] }
+berm-host = { path = ".", features = ["test"] }
 toml.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true

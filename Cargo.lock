@@ -296,7 +296,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
- "crabkit-auth",
+ "crabkit",
  "serde_json",
  "tokio",
 ]
@@ -329,7 +329,6 @@ dependencies = [
  "utoipa",
  "wasm-encoder 0.254.0",
  "wasmparser 0.255.0",
- "wat",
 ]
 
 [[package]]
@@ -353,7 +352,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
- "crabkit-stripe",
+ "crabkit",
  "serde_json",
  "tokio",
 ]
@@ -401,7 +400,7 @@ dependencies = [
  "berm-build",
  "berm-host",
  "berm-lang",
- "crabkit-lake",
+ "crabkit",
  "serde_json",
  "tokio",
 ]
@@ -478,7 +477,6 @@ name = "berm-lang"
 version = "0.2.5"
 dependencies = [
  "berm-abi",
- "berm-api",
  "berm-codegen",
  "dlmalloc",
  "itoa",
@@ -503,9 +501,7 @@ name = "berm-linked-services"
 version = "0.2.5"
 dependencies = [
  "berm-lang",
- "crabkit-auth",
- "crabkit-github",
- "crabkit-upstash",
+ "crabkit",
 ]
 
 [[package]]
@@ -537,12 +533,11 @@ name = "berm-site"
 version = "0.2.5"
 dependencies = [
  "anyhow",
- "berm-api",
  "berm-build",
  "berm-host",
  "berm-lang",
  "crab-html",
- "crabkit-crawl",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -558,16 +553,6 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "tokio",
-]
-
-[[package]]
-name = "bezel-canvas"
-version = "0.2.30"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "969612dfe314ea447216ae33a4912927a364c3af0c82ecdac05f3d5d4da17219"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -972,7 +957,7 @@ dependencies = [
  "berm-lang",
  "crab-robots",
  "crab-sitemap",
- "crabkit-webpage",
+ "crabkit",
  "http-link",
  "scraper",
  "serde_json",
@@ -981,67 +966,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "crab-agent"
-version = "0.2.5"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.22.1",
- "berm",
- "berm-api",
- "berm-build",
- "berm-host",
- "berm-rusqlite",
- "bytesize",
- "cargo_toml",
- "chrono",
- "clap",
- "crabtalk-sdk",
- "futures-util",
- "gethostname",
- "getrandom 0.4.3",
- "hex",
- "libc",
- "parking_lot",
- "pulldown-cmark",
- "ratatui",
- "regex",
- "reqwest",
- "rmcp",
- "self_update",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "tokio",
- "toml 1.1.4+spec-1.1.0",
- "tower",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "crab-agent-artifacts"
-version = "0.2.5"
-dependencies = [
- "anyhow",
- "berm-api",
- "berm-build",
- "berm-host",
- "berm-lang",
- "berm-rusqlite",
- "cydonia-artifact",
- "hex",
- "tokio",
-]
-
-[[package]]
 name = "crab-agent-relay"
 version = "0.2.5"
 dependencies = [
  "anyhow",
- "berm",
  "berm-api",
  "berm-build",
  "berm-host",
@@ -1063,8 +991,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "berm-rusqlite",
- "crabkit-cloudflare-analytics",
- "crabkit-search-console",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -1081,8 +1008,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "berm-rusqlite",
- "crabkit-crawl",
- "crabkit-webpage",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -1147,8 +1073,7 @@ dependencies = [
  "berm-host",
  "berm-lang",
  "crab-sitemap",
- "crabkit-crawl",
- "crabkit-webpage",
+ "crabkit",
  "serde_json",
  "tokio",
  "url",
@@ -1158,111 +1083,62 @@ dependencies = [
 name = "crabkit"
 version = "0.2.5"
 dependencies = [
- "crabkit-auth",
- "crabkit-cloudflare-analytics",
- "crabkit-crawl",
- "crabkit-github",
- "crabkit-lake",
- "crabkit-neon",
- "crabkit-search-console",
- "crabkit-stripe",
- "crabkit-supabase",
- "crabkit-upstash",
- "crabkit-webpage",
-]
-
-[[package]]
-name = "crabkit-auth"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
- "crabkit-github",
- "hex",
- "sha2 0.11.0",
-]
-
-[[package]]
-name = "crabkit-cloudflare-analytics"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
- "url",
-]
-
-[[package]]
-name = "crabkit-crawl"
-version = "0.2.5"
-dependencies = [
  "berm-lang",
  "crab-html",
  "crab-robots",
  "crab-sitemap",
- "url",
-]
-
-[[package]]
-name = "crabkit-github"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-lake"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
- "crab-html",
- "xmlparser",
-]
-
-[[package]]
-name = "crabkit-neon"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-search-console"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-stripe"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-supabase"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-upstash"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
-]
-
-[[package]]
-name = "crabkit-webpage"
-version = "0.2.5"
-dependencies = [
- "berm-lang",
+ "crabkit",
+ "hex",
  "htmd",
  "html5ever 0.39.0",
  "http-link",
  "lol_html",
  "scraper",
  "serde_json",
+ "sha2 0.11.0",
  "url",
+ "xmlparser",
+]
+
+[[package]]
+name = "crabtalk"
+version = "0.2.5"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "berm",
+ "berm-api",
+ "berm-build",
+ "berm-host",
+ "berm-rusqlite",
+ "bytesize",
+ "cargo_toml",
+ "chrono",
+ "clap",
+ "crabtalk-sdk",
+ "futures-util",
+ "gethostname",
+ "getrandom 0.4.3",
+ "hex",
+ "libc",
+ "parking_lot",
+ "pulldown-cmark",
+ "ratatui",
+ "regex",
+ "reqwest",
+ "rmcp",
+ "self_update",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml 1.1.4+spec-1.1.0",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -1592,7 +1468,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.4",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1620,43 +1496,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "cydonia-acp"
-version = "0.2.13"
-source = "git+https://github.com/crabtalk/cydonia?rev=9a79401874c9f1870c72421020aef8d76294405a#9a79401874c9f1870c72421020aef8d76294405a"
-dependencies = [
- "cydonia-acp-proto",
-]
-
-[[package]]
-name = "cydonia-acp-proto"
-version = "0.2.13"
-source = "git+https://github.com/crabtalk/cydonia?rev=9a79401874c9f1870c72421020aef8d76294405a#9a79401874c9f1870c72421020aef8d76294405a"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "cydonia-artifact"
-version = "0.2.13"
-source = "git+https://github.com/crabtalk/cydonia?rev=9a79401874c9f1870c72421020aef8d76294405a#9a79401874c9f1870c72421020aef8d76294405a"
-dependencies = [
- "anyhow",
- "bezel-canvas",
- "cydonia-acp",
- "pulldown-cmark",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "similar",
- "thiserror 2.0.20",
- "toml 0.8.23",
- "toml_edit",
- "url",
 ]
 
 [[package]]
@@ -3626,9 +3465,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs8"
@@ -4520,9 +4359,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -4530,18 +4369,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4604,15 +4443,6 @@ dependencies = [
  "itoa",
  "serde",
  "serde_core",
-]
-
-[[package]]
-name = "serde_spanned"
-version = "0.6.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3"
-dependencies = [
- "serde",
 ]
 
 [[package]]
@@ -4755,12 +4585,6 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
-
-[[package]]
-name = "similar"
-version = "2.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
 
 [[package]]
 name = "siphasher"
@@ -5309,25 +5133,13 @@ dependencies = [
 
 [[package]]
 name = "toml"
-version = "0.8.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc1beb996b9d83529a9e75c17a1686767d148d70663143c7854d8b4a09ced362"
-dependencies = [
- "serde",
- "serde_spanned 0.6.9",
- "toml_datetime 0.6.11",
- "toml_edit",
-]
-
-[[package]]
-name = "toml"
 version = "0.9.12+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf92845e79fc2e2def6a5d828f0801e29a2f8acc037becc5ab08595c7d5e9863"
 dependencies = [
  "indexmap",
  "serde_core",
- "serde_spanned 1.1.1",
+ "serde_spanned",
  "toml_datetime 0.7.5+spec-1.1.0",
  "toml_parser",
  "toml_writer",
@@ -5342,20 +5154,11 @@ checksum = "3aace63f4bbcdfc2c965b059de67119c89c4017a70d633be6c104910f67056f5"
 dependencies = [
  "indexmap",
  "serde_core",
- "serde_spanned 1.1.1",
+ "serde_spanned",
  "toml_datetime 1.1.1+spec-1.1.0",
  "toml_parser",
  "toml_writer",
  "winnow 1.0.4",
-]
-
-[[package]]
-name = "toml_datetime"
-version = "0.6.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22cddaf88f4fbc13c51aebbf5f8eceb5c7c5a9da2ac40a13519eb5b0a0e8f11c"
-dependencies = [
- "serde",
 ]
 
 [[package]]
@@ -5377,20 +5180,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "toml_edit"
-version = "0.22.27"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41fe8c660ae4257887cf66394862d21dbca4a6ddd26f04a3560410406a2f819a"
-dependencies = [
- "indexmap",
- "serde",
- "serde_spanned 0.6.9",
- "toml_datetime 0.6.11",
- "toml_write",
- "winnow 0.7.15",
-]
-
-[[package]]
 name = "toml_parser"
 version = "1.1.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5398,12 +5187,6 @@ checksum = "1d38ac1cf9b95face32296c0a3ede1fdc270627c9d9c02a7274dd6d960dc4d56"
 dependencies = [
  "winnow 1.0.4",
 ]
-
-[[package]]
-name = "toml_write"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801"
 
 [[package]]
 name = "toml_writer"
@@ -6519,9 +6302,6 @@ name = "winnow"
 version = "0.7.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
-dependencies = [
- "memchr",
-]
 
 [[package]]
 name = "winnow"

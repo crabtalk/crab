@@ -1,5 +1,5 @@
 //! The reference subscriptions service: Stripe Checkout, the customer portal
-//! and each user's plan through `crabkit-stripe`, and its webhook.
+//! and each user's plan through `crabkit::stripe`, and its webhook.
 
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
@@ -7,7 +7,7 @@ extern crate alloc;
 
 use alloc::string::String;
 use berm_lang::{Result, tool};
-use stripe::{Data, Session, Subscriber};
+use crabkit::stripe::{Data, Session, Subscriber};
 
 /// Checkout
 ///

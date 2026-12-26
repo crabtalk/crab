@@ -2,8 +2,8 @@
 
 use crate::store::Version;
 use berm_lang::Schema;
+use crabkit::webpage::section::Section;
 use std::collections::BTreeMap;
-use webpage::section::Section;
 
 /// A version of a page whose watched sections changed.
 #[derive(Schema)]

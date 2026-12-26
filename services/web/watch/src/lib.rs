@@ -5,14 +5,16 @@
 
 use berm_lang::{CallError, Result, Schema, tool};
 use change::{Change, Edit};
-use crawl::{Body, Crawler, Schedule};
+use crabkit::{
+    crawl::{self, Body, Crawler, Schedule},
+    webpage::{
+        canonical::Canonical, page::Page, reading::Reading, robots::Directive, structured::Block,
+    },
+};
 use list::Entry;
 use sitemap::Sitemap;
 use store::Version;
 use url::Url;
-use webpage::{
-    canonical::Canonical, page::Page, reading::Reading, robots::Directive, structured::Block,
-};
 
 pub mod change;
 pub mod list;

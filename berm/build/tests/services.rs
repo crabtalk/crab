@@ -1,5 +1,5 @@
-//! Built service images and the kits they link.
-use berm_api::{Manifest, host};
+//! Built service images and the libraries they link.
+use berm_api::Manifest;
 use berm_build::fixture;
 
 fn manifest(package: &str) -> Manifest {
@@ -7,9 +7,10 @@ fn manifest(package: &str) -> Manifest {
 }
 
 #[test]
-fn kits_link_their_credentials_and_hosts_without_exporting_tools() {
+fn a_library_without_a_project_file_adds_nothing_to_the_manifest() {
     assert_eq!(manifest("crab-agent-relay").database_size, 64 << 20);
     let linked = manifest("berm-linked-services");
+    assert!(linked.kits.is_empty());
     assert_eq!(
         linked
             .tools
@@ -18,34 +19,17 @@ fn kits_link_their_credentials_and_hosts_without_exporting_tools() {
             .collect::<Vec<_>>(),
         ["inspect"]
     );
-    assert!(linked.deps.secrets.iter().any(|s| s == "GITHUB_TOKEN"));
-    assert!(linked.deps.vars.is_empty());
     assert_eq!(
-        linked.deps.credentials["upstash_redis"].hosts,
-        ["your-database.upstash.io"]
+        linked.deps.secrets,
+        ["GITHUB_TOKEN", "UPSTASH_REDIS_REST_TOKEN"]
     );
-    for kit in ["crabkit-upstash", "crabkit-github"] {
-        assert!(linked.kits.iter().any(|linked| linked.name == kit), "{kit}");
-    }
-    assert!(linked.kits.iter().any(|kit| kit.name == "crabkit-auth"
-        && kit.id.as_deref() == Some("115a99982fc0ce031c0a94fad9aa47a0")));
-    assert!(
-        linked
-            .deps
-            .secrets
-            .iter()
-            .any(|s| s == "UPSTASH_REDIS_REST_TOKEN")
+    assert_eq!(
+        linked.deps.http.fetch,
+        ["api.github.com", "your-database.upstash.io"]
     );
+    assert!(!linked.keeps_database());
     assert_eq!(linked.buffer, berm_api::DEFAULT_BUFFER);
-    assert!(linked.deps.credentials.contains_key("github"));
-    assert!(linked.deps.credentials["github_api"].optional);
-    assert!(linked.keeps_database());
-    assert_eq!(linked.database_size, host::DATABASE_SIZE);
-    let required = linked.deps.unset(&[]);
-    assert!(required.iter().any(|name| name == "GITHUB_CLIENT_ID"));
-    assert!(required.iter().any(|name| name == "GITHUB_CLIENT_SECRET"));
-    assert!(!required.iter().any(|name| name == "GITHUB_TOKEN"));
-    assert!(linked.deps.http.fetch.iter().any(|s| s == "api.github.com"));
+    assert_eq!(linked.deps.unset(&[]), ["UPSTASH_REDIS_REST_TOKEN"]);
 }
 
 #[test]

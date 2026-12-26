@@ -1,4 +1,4 @@
-//! `crabkit-lake`'s tick in berm-feed, against an arranged RSS feed: items stored
+//! `crabkit::lake`'s tick in berm-feed, against an arranged RSS feed: items stored
 //! once, undated or at the watermark included, a failed fetch logged and
 //! retried, and the items read back in order.
 
@@ -73,8 +73,6 @@ async fn the_manifest_carries_lake_and_its_events() -> Result<()> {
     let host = TestHost::open(NOW).await?;
     let service = host.deploy("feed", &fixture::image("berm-feed")?).await?;
     let manifest = &service.manifest;
-    assert_eq!(manifest.kits.len(), 1);
-    assert_eq!(manifest.kits[0].name, "crabkit-lake");
     for syscall in ["berm.get", "berm.set", "berm.sql"] {
         assert!(
             manifest.imports.iter().any(|name| name == syscall),

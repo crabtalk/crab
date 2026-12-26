@@ -8,4 +8,4 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-berm-lang = { git = "https://github.com/crabtalk/crab", tag = "v__VERSION__" }
+berm-lang = { git = "https://github.com/crabtalk/crabtalk", tag = "v__VERSION__" }

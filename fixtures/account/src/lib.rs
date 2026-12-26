@@ -1,13 +1,13 @@
 //! The reference sign-in service: GitHub and Google sign-in through
-//! `crabkit-auth`, each identity's account and its sessions as tools.
+//! `crabkit::auth`, each identity's account and its sessions as tools.
 
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
 extern crate alloc;
 
 use alloc::string::String;
-use auth::{Account, Identity, Session};
 use berm_lang::{Result, tool};
+use crabkit::auth::{Account, Identity, Session};
 
 /// Github
 ///

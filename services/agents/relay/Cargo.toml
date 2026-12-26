@@ -4,8 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-authors.workspace = true
 description = "Persistent identities and conversations for agents across platforms"
+publish = false
 
 [lib]
 name = "agent_relay"
@@ -21,7 +21,6 @@ url.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
-berm.workspace = true
 anyhow.workspace = true
 berm-api.workspace = true
 berm-build.workspace = true

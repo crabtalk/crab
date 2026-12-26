@@ -3,7 +3,6 @@ name = "berm-kit"
 description = "The reference kit, a library berm-keeper depends on, what berm's kits are tested against"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false

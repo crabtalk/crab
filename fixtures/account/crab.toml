@@ -1,4 +1,38 @@
+[http]
+fetch = ["api.github.com", "openidconnect.googleapis.com"]
 
+[credentials.github]
+title = "GitHub OAuth app"
+guide = """
+1. [Register a new OAuth app](https://github.com/settings/applications/new), or for an org, open its Settings, then Developer settings, then OAuth Apps.
+2. Give the app the product's name and homepage, and the Authorization callback URL from this page, then register it.
+3. Copy its Client ID.
+4. Generate a client secret and copy it at once: GitHub shows it only once.
+"""
+copy = { callback = "Authorization callback URL" }
+hosts = ["github.com"]
+secrets = [
+    { name = "GITHUB_CLIENT_ID", label = "Client ID", masked = false },
+    { name = "GITHUB_CLIENT_SECRET", label = "Client secret" },
+]
+
+[credentials.google]
+title = "Google OAuth client"
+guide = """
+1. Open [Credentials](https://console.cloud.google.com/apis/credentials) in Google Cloud. A project with no OAuth consent screen is asked for one first: give it the scopes openid, email and profile.
+2. Create credentials of type OAuth client ID, with application type Web application.
+3. Add the Authorized redirect URI from this page, then create it.
+4. Copy the client ID and client secret it shows.
+"""
+copy = { callback = "Authorized redirect URI" }
+hosts = ["oauth2.googleapis.com"]
+secrets = [
+    { name = "GOOGLE_CLIENT_ID", label = "Client ID", masked = false, pattern = '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$' },
+    { name = "GOOGLE_CLIENT_SECRET", label = "Client secret" },
+]
+
+[storage.migrations]
+service = "../../crates/crabkit/migrations/auth"
 
 [image]
 name = "fixtures/account"

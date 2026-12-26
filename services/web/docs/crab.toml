@@ -5,6 +5,9 @@ pages = """
 /pricing
 """
 
+[http]
+fetch = ["*"]
+
 [storage]
 size = "128MiB"
 

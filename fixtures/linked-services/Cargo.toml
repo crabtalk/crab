@@ -10,6 +10,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 berm-lang.workspace = true
-auth.workspace = true
-github.workspace = true
-upstash.workspace = true
+crabkit = { workspace = true, features = ["github", "upstash"] }

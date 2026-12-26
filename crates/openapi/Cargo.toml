@@ -3,9 +3,11 @@ name = "crab-openapi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-authors.workspace = true
-description = "OpenAPI bindings and tools for berm services"
+description = "Turn an OpenAPI document into Rust bindings and MCP tools for a CrabTalk service"
+keywords = ["openapi", "mcp", "wasm", "codegen", "crabtalk"]
+categories = ["wasm", "api-bindings", "development-tools::procedural-macro-helpers"]
 
 [lib]
 proc-macro = true

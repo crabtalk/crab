@@ -4,7 +4,9 @@
 use crate::site::{self, Site};
 use alloc::{format, string::String, vec::Vec};
 use berm_lang::{Result, Schema, rows, serde_json, sql};
-use search_console::{Dimension, Inspection, Performance, Property, Search, Sitemap};
+use crabkit::search_console::{
+    self, Dimension, Inspection, Performance, Property, Search, Sitemap,
+};
 
 /// How long a URL's inspection answers before Google is asked again.
 const FRESH: u64 = 3_600_000;

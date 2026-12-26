@@ -29,7 +29,7 @@
       "Find CrabTalk services that can help with my task.",
       "Show me the tools available on a CrabTalk service."
     ],
-    "supportURL": "https://github.com/crabtalk/crab/issues",
+    "supportURL": "https://github.com/crabtalk/crabtalk/issues",
     "privacyPolicyURL": "https://crabtalk.ai/privacy",
     "termsOfServiceURL": "https://crabtalk.ai/terms"
   },

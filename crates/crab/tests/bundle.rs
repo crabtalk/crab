@@ -1,5 +1,5 @@
 use berm_api::{Manifest, project::Listing, reference::Reference, skill::Skills};
-use crab_agent::bundle::{Bundle, License};
+use crabtalk::bundle::{Bundle, License};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

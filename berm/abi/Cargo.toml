@@ -1,12 +1,12 @@
 [package]
 name = "berm-abi"
-description = "The contract between a berm service and its host"
+description = "The contract between a CrabTalk service and the host that runs it"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-keywords = ["berm", "wasm", "abi"]
+keywords = ["berm", "wasm", "abi", "mcp", "crabtalk"]
 categories = ["wasm", "no-std"]
 
 [dependencies]

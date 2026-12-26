@@ -6,7 +6,7 @@ use axum::{
 };
 use berm_api::host::{self, Deploy};
 use berm_build::fixture;
-use crab_agent::host::Node;
+use crabtalk::host::Node;
 use crabtalk_sdk::mcp::{Inspection, skill};
 use serde_json::{Value, json};
 use std::time::Duration;

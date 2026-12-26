@@ -1,8 +1,10 @@
 # berm-lang
 
-Build a service for [berm](https://crabtalk.ai/docs).
+Write MCP tools in Rust and run them on [CrabTalk](https://crabtalk.ai), on your machine or online. Each `#[tool]` function is a tool an AI can call, with SQLite storage, HTTP, secrets and schedules to use.
 
-A service is one WebAssembly module, confined to its own memory, reaching the world only through the host calls it was given. This crate owns the ABI, so you never see a call number or a pointer pair.
+Start one with `crab new`, from the [`crab` command](https://crabtalk.ai/docs/platform/quickstart). The [development docs](https://crabtalk.ai/docs/development/introduction) cover each capability.
+
+The tools of one crate make a service. A service is one WebAssembly module, confined to its own memory, reaching the world only through the host calls it was given. This crate owns the ABI, so you never see a call number or a pointer pair.
 
 ```rust
 #![cfg_attr(target_arch = "wasm32", no_std)]

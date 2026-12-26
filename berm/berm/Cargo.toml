@@ -1,10 +1,10 @@
 [package]
 name = "berm"
-description = "The wasm runtime CrabTalk services run on"
+description = "The WebAssembly runtime that runs CrabTalk services, MCP tools with their own SQLite storage"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license = "AGPL-3.0-only"
+homepage.workspace = true
 repository.workspace = true
 keywords = ["wasm", "sandbox", "agent", "mcp", "runtime"]
 categories = ["wasm", "virtualization"]
@@ -46,3 +46,6 @@ required-features = ["sqlite"]
 [[test]]
 name = "size"
 required-features = ["sqlite"]
+
+[package.metadata.docs.rs]
+all-features = true

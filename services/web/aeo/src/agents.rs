@@ -6,8 +6,8 @@ use crate::{
     report::{AgentLink, Discovered, Mcp, State},
 };
 use berm_lang::serde_json::{self, Value};
+use crabkit::webpage::markdown;
 use url::Url;
-use webpage::markdown;
 
 /// The discovery files: each one's name, well-known path, and whether it is
 /// JSON.

@@ -6,7 +6,7 @@
 //! runtime's timer, standing in for an HTTP round trip.
 //!
 //! ```sh
-//! cargo run -p crab-agent -- build fixtures/fixture
+//! cargo run -p crabtalk -- build fixtures/fixture
 //! cargo run --release --example load -p berm
 //! ```
 
@@ -42,9 +42,7 @@ async fn main() -> Result<()> {
         .context("no workspace root")?
         .to_path_buf();
     let image = fs::read(root.join(GUEST)).with_context(|| {
-        format!(
-            "build the guest first: cargo run -p crab-agent -- build fixtures/fixture ({GUEST})"
-        )
+        format!("build the guest first: cargo run -p crabtalk -- build fixtures/fixture ({GUEST})")
     })?;
 
     // `berm.get`, answering every key as never written after [`WAIT`].

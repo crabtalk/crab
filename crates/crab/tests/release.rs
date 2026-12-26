@@ -1,5 +1,5 @@
 use axum::{Json, Router, routing::get};
-use crab_agent::release::{FILE, OFF, Seen};
+use crabtalk::release::{FILE, OFF, Seen};
 use serde_json::json;
 use std::{fs, path::Path, process::Command};
 use tokio::{net::TcpListener, task};

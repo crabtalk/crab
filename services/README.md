@@ -13,7 +13,7 @@ Call an accessible running deployment, or remix a remixable one as your own copy
 
 Tools declare their discovery classification with `catalog` in `#[tool]`. See the [Service catalog guide](https://crabtalk.ai/docs/platform/catalog) for categories, platform prefixes and job names.
 
-Library-only packages live under [services/kits](kits/) and are listed in [crabkit](../crates/crabkit/README.md).
+Libraries with no deployment of their own are in [crabkit](../crates/crabkit/README.md), a feature each.
 
 `crab build` operates on one service directory. `crab deploy [dir]` also accepts a catalog directory, selecting only its descendant services and skipping those that set `deploy = false`; the directory defaults to `.`. For example, run `crab deploy services/web` from the repository root or `crab deploy` inside `services/web`. No catalog-level `crab.toml` is needed. Use repeatable `-p <name>` to select services anywhere in the Cargo workspace instead. Agents call deployed tools through MCP.
 
@@ -26,8 +26,8 @@ All linked code executes inside the consuming service and uses its secrets and d
 Calling an existing deployment or remixing one needs no local build. To modify a service or deploy your own copy from source, install [Crab](https://crabtalk.ai/docs/platform/quickstart#1-install-the-cli), clone this repository, and select the service directory:
 
 ```sh
-git clone --branch main --single-branch https://github.com/crabtalk/crab
-cd crab/services/web/aeo
+git clone --branch main --single-branch https://github.com/crabtalk/crabtalk
+cd crabtalk/services/web/aeo
 crab auth login
 crab deploy
 ```

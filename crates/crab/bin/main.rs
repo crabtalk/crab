@@ -4,7 +4,7 @@ use berm_host::Denied;
 use clap::{
     Args as Arguments, CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind,
 };
-use crab_agent::{cmd, context::Contexts, release::Release};
+use crabtalk::{cmd, context::Contexts, release::Release};
 use crabtalk_sdk::{
     account::{billing::PortalFlow, key::Scope, org::Role, request::Purchase},
     client::{Client, Error, Owner},
@@ -212,8 +212,9 @@ enum Command {
 enum AuthCommand {
     /// Sign in to Cloud and keep the credential as a context.
     ///
-    /// Prints a link and waits until the person approves it in their browser;
-    /// an agent runs it and sends them the link.
+    /// Prints a link and waits until the person approves it in their browser.
+    /// With `--device` nothing waits: an agent runs it, sends them the link,
+    /// and runs it again once they approve.
     Login {
         /// The Cloud to sign in to.
         #[arg(default_value = cmd::login::CLOUD)]
@@ -229,7 +230,7 @@ enum AuthCommand {
         key_name: Option<String>,
         /// The context to keep the credential as; another one signs in to a
         /// second account.
-        #[arg(long, default_value = "cloud")]
+        #[arg(long, default_value = cmd::login::CONTEXT)]
         name: String,
     },
     /// Forget the session of the context in use, or of `--context`.

@@ -14,7 +14,7 @@ A wrapped API is an ordinary service: follow `crab-build` for service reuse, the
 
 ## From an OpenAPI document
 
-Use `crab-openapi` when the provider publishes an OpenAPI 3.0 or 3.1 document. Read its [README](https://github.com/crabtalk/crab/blob/main/crates/openapi/README.md) and [Build from OpenAPI](https://crabtalk.ai/docs/development/openapi) first.
+Use `crab-openapi` when the provider publishes an OpenAPI 3.0 or 3.1 document. Read its [README](https://github.com/crabtalk/crabtalk/blob/main/crates/openapi/README.md) and [Build from OpenAPI](https://crabtalk.ai/docs/development/openapi) first.
 
 - `crab_openapi::service!` maps tool names to operations (`fetch_video: "GET /api/v1/…"`) and generates the request types, an `api` module and `#[tool]` functions. A generated operation accepts the same `#[tool(...)]` declaration and doc-comment title in its operations map. Entries without a doc comment use the operation summary as the title. A missing or invalid summary requires an entry doc comment. The operation description supplies the tool description. Give each entry agents call `access = "public"` and one to three prompts, as for a handwritten tool.
 - Point `spec:` at a local OpenAPI file. When pulling an upstream spec, pin a revision or reviewed digest and review the contract diff before changing it. A build script can prepare that file in `OUT_DIR` and expose it with `cargo::rustc-env=OPENAPI_SPEC=...`, then pass `spec: env!("OPENAPI_SPEC")` to the macro.

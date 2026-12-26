@@ -1,5 +1,13 @@
 [credentials.upstash_redis]
+title = "Upstash Redis database"
 hosts = ["your-database.upstash.io"]
+secrets = [{ name = "UPSTASH_REDIS_REST_TOKEN", label = "REST token" }]
+
+[credentials.github_api]
+title = "GitHub access token"
+optional = true
+hosts = ["api.github.com"]
+secrets = [{ name = "GITHUB_TOKEN", label = "Access token" }]
 
 [image]
 name = "fixtures/linked-services"

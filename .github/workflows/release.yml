@@ -27,9 +27,9 @@ jobs:
       - name: check the tag names the crate version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "crab-agent") | .version')
+            | jq -r '.packages[] | select(.name == "crabtalk") | .version')
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not name crab-agent $version"
+            echo "tag $GITHUB_REF_NAME does not name crabtalk $version"
             exit 1
           fi
 
@@ -82,7 +82,7 @@ jobs:
       - uses: taiki-e/upload-rust-binary-action@v1
         with:
           bin: crab
-          package: crab-agent
+          package: crabtalk
           target: ${{ matrix.target }}
           archive: crab-$target
           tar: none

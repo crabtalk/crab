@@ -4,9 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-authors.workspace = true
 description = "Audit whether AI crawlers and agents can reach and read a site"
 readme = "README.md"
+publish = false
 
 [lib]
 name = "aeo"
@@ -23,7 +23,7 @@ sitemap.workspace = true
 scraper.workspace = true
 http-link.workspace = true
 url.workspace = true
-webpage = { workspace = true, features = ["canonical"] }
+crabkit = { workspace = true, features = ["webpage"] }
 
 [dev-dependencies]
 anyhow.workspace = true

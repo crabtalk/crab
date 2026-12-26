@@ -10,7 +10,7 @@ use berm_api::{
     ui::{Bundle, Csp, Meta},
 };
 use berm_build::fixture;
-use crab_agent::host::{Daemon, Node, Status};
+use crabtalk::host::{Daemon, Node, Status};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, time::Duration};
 use tower::ServiceExt;

@@ -32,7 +32,7 @@ A call that failed or trapped can retain its input and a tape of outside answers
 1. `crab call ls <service> --outcome failed` finds its id.
 2. `crab call replay <service> <id>` runs it again in the CLI's own process, answered from the tape without live services, printing its logs. It exits `2` when it fails again.
 3. Fix the code, then from the service's crate run `crab call replay <service> <id> --build`: it builds the crate, prints the recorded and rebuilt image digests, and replays the same input and tape against the new image. A request that differs from the tape stops the replay, naming the syscall where the code took another path. Exit `0` means the call now succeeds.
-4. `crab call replay <service> <id> --on default` runs the recorded call on the other context's host against its live state. Check authorization for effects before using `--on`. `--build` and `--on` exclude each other.
+4. `crab call replay <service> <id> --on node` runs the recorded call on the other context's host against its live state. Check authorization for effects before using `--on`. `--build` and `--on` exclude each other.
 
 The tape stores response data as received, including any credentials an upstream returns: do not paste it anywhere. See [Replaying](https://crabtalk.ai/docs/platform/replay).
 

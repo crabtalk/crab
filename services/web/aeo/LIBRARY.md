@@ -2,7 +2,7 @@
 
 ```toml
 [dependencies]
-aeo = { package = "crab-aeo", git = "https://github.com/crabtalk/crab", tag = "v0.1.4", default-features = false }
+aeo = { package = "crab-aeo", git = "https://github.com/crabtalk/crabtalk", tag = "v0.2.5", default-features = false }
 ```
 
 ```rust,ignore

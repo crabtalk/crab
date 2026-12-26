@@ -7,7 +7,7 @@
 //! everything it tries to leave behind is refused, nested calls included.
 //!
 //! ```sh
-//! cargo run -p crab-agent -- build fixtures/fixture
+//! cargo run -p crabtalk -- build fixtures/fixture
 //! cargo run --release --example commit -p berm
 //! ```
 
@@ -31,9 +31,7 @@ async fn main() -> Result<()> {
         .context("no workspace root")?
         .to_path_buf();
     let image = fs::read(root.join(GUEST)).with_context(|| {
-        format!(
-            "build the guest first: cargo run -p crab-agent -- build fixtures/fixture ({GUEST})"
-        )
+        format!("build the guest first: cargo run -p crabtalk -- build fixtures/fixture ({GUEST})")
     })?;
 
     let engine = Engine::new(&Config {

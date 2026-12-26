@@ -15,9 +15,9 @@ use crate::{
     sitemaps::{MAX_SITEMAP, Sitemaps},
 };
 use berm_lang::Result;
+use crabkit::webpage::page::MAX_SOURCE;
 use std::collections::{BTreeMap, BTreeSet};
 use url::{Position, Url};
-use webpage::page::MAX_SOURCE;
 
 const MAX_TEXT_FILE: usize = 512 * 1024;
 /// Characters of visible text below which a page that runs scripts is taken
