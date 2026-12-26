@@ -1,5 +1,5 @@
 use anyhow::Result;
-use crab_agent::host::Node;
+use crabtalk::host::Node;
 use crabtalk_sdk::{
     account::secret::{Create, Grant},
     client::{Client, Error},

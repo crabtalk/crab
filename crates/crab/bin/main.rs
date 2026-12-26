@@ -4,7 +4,7 @@ use berm_host::Denied;
 use clap::{
     Args as Arguments, CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind,
 };
-use crab_agent::{cmd, context::Contexts, release::Release};
+use crabtalk::{cmd, context::Contexts, release::Release};
 use crabtalk_sdk::{
     account::{billing::PortalFlow, key::Scope, org::Role, request::Purchase},
     client::{Client, Error, Owner},

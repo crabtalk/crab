@@ -978,47 +978,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "crab-agent"
-version = "0.2.5"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.22.1",
- "berm",
- "berm-api",
- "berm-build",
- "berm-host",
- "berm-rusqlite",
- "bytesize",
- "cargo_toml",
- "chrono",
- "clap",
- "crabtalk-sdk",
- "futures-util",
- "gethostname",
- "getrandom 0.4.3",
- "hex",
- "libc",
- "parking_lot",
- "pulldown-cmark",
- "ratatui",
- "regex",
- "reqwest",
- "rmcp",
- "self_update",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "tokio",
- "toml 1.1.4+spec-1.1.0",
- "tower",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
 name = "crab-agent-artifacts"
 version = "0.2.5"
 dependencies = [
@@ -1259,6 +1218,47 @@ dependencies = [
  "scraper",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "crabtalk"
+version = "0.2.5"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "berm",
+ "berm-api",
+ "berm-build",
+ "berm-host",
+ "berm-rusqlite",
+ "bytesize",
+ "cargo_toml",
+ "chrono",
+ "clap",
+ "crabtalk-sdk",
+ "futures-util",
+ "gethostname",
+ "getrandom 0.4.3",
+ "hex",
+ "libc",
+ "parking_lot",
+ "pulldown-cmark",
+ "ratatui",
+ "regex",
+ "reqwest",
+ "rmcp",
+ "self_update",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml 1.1.4+spec-1.1.0",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]

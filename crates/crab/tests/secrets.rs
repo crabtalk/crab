@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use berm_host::Secrets;
-use crab_agent::host::secrets::{FILE, Grants};
+use crabtalk::host::secrets::{FILE, Grants};
 use crabtalk_sdk::account::secret::{Create, Grant};
 
 #[tokio::test]

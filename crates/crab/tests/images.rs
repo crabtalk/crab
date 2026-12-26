@@ -4,7 +4,7 @@ use axum::{
     http::{Method, StatusCode, Uri},
 };
 use clap::Parser;
-use crab_agent::{
+use crabtalk::{
     cmd::{deploy::Deploy, remix::Remix},
     context::Context,
 };

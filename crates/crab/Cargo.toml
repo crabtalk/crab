@@ -1,5 +1,5 @@
 [package]
-name = "crab-agent"
+name = "crabtalk"
 description = "Deploy and run services on the local node or Cloud"
 edition.workspace = true
 version.workspace = true

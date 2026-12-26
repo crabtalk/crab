@@ -6,7 +6,7 @@
 //! transfer, guest call, result read, teardown.
 //!
 //! ```sh
-//! cargo run -p crab-agent -- build fixtures/fixture
+//! cargo run -p crabtalk -- build fixtures/fixture
 //! cargo run --release --example measure -p berm
 //! ```
 
@@ -36,9 +36,7 @@ async fn main() -> Result<()> {
         .to_path_buf();
 
     let image = fs::read(root.join(GUEST)).with_context(|| {
-        format!(
-            "build the guest first: cargo run -p crab-agent -- build fixtures/fixture ({GUEST})"
-        )
+        format!("build the guest first: cargo run -p crabtalk -- build fixtures/fixture ({GUEST})")
     })?;
     println!("guest: {} bytes", image.len());
 

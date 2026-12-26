@@ -9,7 +9,7 @@ use berm::{
 };
 use berm_api::Image;
 use berm_build::fixture;
-use crab_agent::host::Fetch;
+use crabtalk::host::Fetch;
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},

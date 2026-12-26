@@ -1,7 +1,7 @@
 # crab
 
 [![CI](https://github.com/crabtalk/crabtalk/actions/workflows/ci.yml/badge.svg)](https://github.com/crabtalk/crabtalk/actions/workflows/ci.yml)
-[![Crates.io](https://img.shields.io/crates/v/crab-agent.svg)](https://crates.io/crates/crab-agent)
+[![Crates.io](https://img.shields.io/crates/v/crabtalk.svg)](https://crates.io/crates/crabtalk)
 [![Docs](https://img.shields.io/badge/docs-crabtalk.ai-blue)](https://crabtalk.ai/docs)
 [![Discord](https://img.shields.io/badge/Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/yGZDYnwbx6)
 

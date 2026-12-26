@@ -1,7 +1,7 @@
 //! A credential's guide as the terminal shows it: lists keep their numbers,
 //! and a link's URL follows its text.
 
-use crab_agent::fill::guide;
+use crabtalk::fill::guide;
 
 #[test]
 fn a_guide_keeps_its_numbers_and_shows_each_links_url() {

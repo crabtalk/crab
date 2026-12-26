@@ -1,7 +1,7 @@
 use anyhow::Result;
 use berm_api::host;
 use berm_build::fixture;
-use crab_agent::cmd::bench::{Case, Report};
+use crabtalk::cmd::bench::{Case, Report};
 use crabtalk_sdk::system::meta::{Metering, Rates};
 use serde_json::json;
 use std::fs;

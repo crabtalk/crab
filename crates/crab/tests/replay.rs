@@ -55,7 +55,7 @@ fn built_replays_accept_a_new_image_but_keep_call_exit_codes() -> Result<()> {
     ] {
         let from = source(tool, None)?;
         assert_eq!(
-            crab_agent::cmd::replay::tape(&from, "fixture", 1, Some(&dir))?,
+            crabtalk::cmd::replay::tape(&from, "fixture", 1, Some(&dir))?,
             expected
         );
     }
@@ -65,7 +65,7 @@ fn built_replays_accept_a_new_image_but_keep_call_exit_codes() -> Result<()> {
 #[test]
 fn ordinary_replay_still_checks_the_recorded_digest() -> Result<()> {
     let from = source("echo", Some(b"wrong image".to_vec()))?;
-    let error = crab_agent::cmd::replay::tape(&from, "fixture", 1, None).unwrap_err();
+    let error = crabtalk::cmd::replay::tape(&from, "fixture", 1, None).unwrap_err();
     assert!(error.to_string().contains("another digest"));
     Ok(())
 }

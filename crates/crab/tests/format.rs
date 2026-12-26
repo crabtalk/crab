@@ -1,4 +1,4 @@
-use crab_agent::format;
+use crabtalk::format;
 use serde_json::json;
 
 #[test]
