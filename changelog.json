@@ -22,7 +22,8 @@
       "The paid plan is pro in place of go: crab billing plan pro",
       "crab billing verify is removed: Free no longer asks for GitHub verification",
       "crabtalk-sdk drops teams, their key scopes, GitHub verification, and the account kinds, compute allowance and rates on plans; Rates::held is now per billion MiB-milliseconds",
-      "aeo, analytics, docs and watch do less in each run: analytics refuses a window past 100,000 rows read, and its revenue sync writes at most 1,000 rows a run"
+      "aeo, analytics, docs and watch do less in each run: analytics refuses a window past 100,000 rows read, and its revenue sync writes at most 1,000 rows a run",
+      "The artifacts service is no longer in this repository"
     ],
     "fixed": [
       "A scheduled wake is armed only once the call that scheduled it has saved, and never when that call fails",
