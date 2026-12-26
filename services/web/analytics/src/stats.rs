@@ -46,7 +46,7 @@ pub struct Totals {
 
 impl Totals {
     fn bounce_rate(sessions: u64, bounces: u64) -> Option<f64> {
-        (sessions > 0).then(|| bounces as f64 / sessions as f64)
+        (sessions > 0).then_some(bounces as f64 / sessions as f64)
     }
 }
 

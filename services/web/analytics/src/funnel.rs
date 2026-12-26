@@ -91,7 +91,7 @@ impl Funnel {
             .into_iter()
             .zip(counts)
             .map(|(step, visitors)| {
-                let conversion = (previous > 0).then(|| visitors as f64 / previous as f64);
+                let conversion = (previous > 0).then_some(visitors as f64 / previous as f64);
                 previous = visitors;
                 Step {
                     step,
