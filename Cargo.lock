@@ -329,7 +329,6 @@ dependencies = [
  "utoipa",
  "wasm-encoder 0.254.0",
  "wasmparser 0.255.0",
- "wat",
 ]
 
 [[package]]
@@ -478,7 +477,6 @@ name = "berm-lang"
 version = "0.2.5"
 dependencies = [
  "berm-abi",
- "berm-api",
  "berm-codegen",
  "dlmalloc",
  "itoa",
@@ -537,7 +535,6 @@ name = "berm-site"
 version = "0.2.5"
 dependencies = [
  "anyhow",
- "berm-api",
  "berm-build",
  "berm-host",
  "berm-lang",
@@ -1041,7 +1038,6 @@ name = "crab-agent-relay"
 version = "0.2.5"
 dependencies = [
  "anyhow",
- "berm",
  "berm-api",
  "berm-build",
  "berm-host",

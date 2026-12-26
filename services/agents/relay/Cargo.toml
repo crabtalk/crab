@@ -21,7 +21,6 @@ url.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
-berm.workspace = true
 anyhow.workspace = true
 berm-api.workspace = true
 berm-build.workspace = true
