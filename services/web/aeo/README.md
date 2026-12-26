@@ -57,4 +57,4 @@ The service keeps each domain's latest report, replacing it at each audit. A dom
 - Up to eight sitemaps are read, each up to 8 MiB, and up to 50,000 of the site's pages from them. A page is read up to 4 MiB, and one still over 512 KiB without its scripts, styles and SVG isn't checked.
 - `audits` answers 50 audits a page, up to 200 with `limit`; pass a page's `next` as `after`.
 
-[Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md)
+[Source deployment](https://github.com/crabtalk/crabtalk/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crabtalk/blob/main/services/web/aeo/LIBRARY.md)

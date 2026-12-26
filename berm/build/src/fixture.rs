@@ -53,7 +53,7 @@ pub const COMPAT: &[Compat] = &[
 ];
 
 /// The release that serves every saved image.
-const COMPAT_RELEASE: &str = "https://github.com/crabtalk/crab/releases/download/compat";
+const COMPAT_RELEASE: &str = "https://github.com/crabtalk/crabtalk/releases/download/compat";
 
 impl Compat {
     /// The pair's images, by service.

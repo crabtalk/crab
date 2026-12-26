@@ -8,7 +8,7 @@ Fetches a public HTML page within bounds, reads its metadata, and converts it to
 
 ```toml
 [dependencies]
-crabkit = { git = "https://github.com/crabtalk/crab", tag = "v0.1.4", features = ["webpage"] }
+crabkit = { git = "https://github.com/crabtalk/crabtalk", tag = "v0.1.4", features = ["webpage"] }
 ```
 
 The library is also the crate `crabkit-webpage` on its own. Its default features, `canonical` and `reading`, add the `canonical` and `reading` modules; with `default-features = false`, name the ones the service uses. Its `crab.toml` declares `[http] fetch = ["*"]`, which reaches the service's manifest when the service links the library.

@@ -10,7 +10,7 @@ Add the library to your service's crate:
 
 ```toml
 [dependencies]
-crabkit = { git = "https://github.com/crabtalk/crab", tag = "v0.1.4", features = ["github"] }
+crabkit = { git = "https://github.com/crabtalk/crabtalk", tag = "v0.1.4", features = ["github"] }
 ```
 
 The library is also the crate `crabkit-github` on its own.

@@ -1,4 +1,4 @@
-# Installs `crab` from the latest release of github.com/crabtalk/crab, on
+# Installs `crab` from the latest release of github.com/crabtalk/crabtalk, on
 # Windows.
 #
 #   irm https://crabtalk.ai/install.ps1 | iex
@@ -9,7 +9,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Repo = 'crabtalk/crab'
+$Repo = 'crabtalk/crabtalk'
 $Asset = 'crab-x86_64-pc-windows-msvc.zip'
 $InstallDir = if ($env:CRAB_INSTALL_DIR) { $env:CRAB_INSTALL_DIR } else { Join-Path $HOME '.local\bin' }
 

@@ -9,7 +9,7 @@ Read the relevant source before writing code; [Where the truth is](references/so
 
 ## Choose how to use a capability
 
-Browse agent services in `services/agents/` and website tools in `services/web/`. Library-only packages live under `services/kits/`. Check [services](https://github.com/crabtalk/crab/blob/main/services/README.md) and [crabkit](https://github.com/crabtalk/crab/blob/main/crates/crabkit/README.md) before writing an integration. Call an existing deployment, remix a remixable one, or link its library when those fit the task. Write a product service for its own behavior. Its tools, its database, its secrets and its public surface are the product's.
+Browse agent services in `services/agents/` and website tools in `services/web/`. Library-only packages live under `services/kits/`. Check [services](https://github.com/crabtalk/crabtalk/blob/main/services/README.md) and [crabkit](https://github.com/crabtalk/crabtalk/blob/main/crates/crabkit/README.md) before writing an integration. Call an existing deployment, remix a remixable one, or link its library when those fit the task. Write a product service for its own behavior. Its tools, its database, its secrets and its public surface are the product's.
 
 ## A service
 
@@ -31,7 +31,7 @@ The first doc-comment line is the title: at most 60 characters, no final period.
 
 The text of an `Err` goes to the caller and is kept with the call for the service's owner to read, up to 1,000 characters. Name what went wrong in it, such as `songs.example answered 503`, and keep credentials out of it.
 
-Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/platform/catalog). Internal cron and webhook handlers stay unclassified and take no prompts. Write the README by [the README guide](https://github.com/crabtalk/crab/blob/main/services/README-guide.md).
+Give every tool with `access` a catalog job: see [Catalog](https://crabtalk.ai/docs/platform/catalog). Internal cron and webhook handlers stay unclassified and take no prompts. Write the README by [the README guide](https://github.com/crabtalk/crabtalk/blob/main/services/README-guide.md).
 
 ## Storage
 
@@ -49,8 +49,8 @@ Service code calls running deployments with `berm_lang::call("owner/service", to
 
   ```toml
   [dependencies]
-  berm-lang = { git = "https://github.com/crabtalk/crab", tag = "v0.1.3" }
-  crabkit = { git = "https://github.com/crabtalk/crab", tag = "v0.1.3", features = ["auth"] }
+  berm-lang = { git = "https://github.com/crabtalk/crabtalk", tag = "v0.1.3" }
+  crabkit = { git = "https://github.com/crabtalk/crabtalk", tag = "v0.1.3", features = ["auth"] }
   ```
 
 - A library with host requirements declares them in its own `crab.toml`. For libraries bundled by `crabkit`, enable the matching feature and call the API from your tools, such as `crabkit::auth`. Linking a library is using it: the secrets, fetched hosts and migrations its `crab.toml` declares reach the service's manifest; its tables live in the service's database.
@@ -73,10 +73,10 @@ Size each tool's `#[tool(budget(...))]` from its built WebAssembly execution bef
 - A product builds against a local checkout by patching crab's git source in its root `Cargo.toml`, one path per crate it uses:
 
   ```toml
-  [patch."https://github.com/crabtalk/crab"]
-  berm-lang = { path = "../crab/berm/lang" }
-  crabkit = { path = "../crab/crates/crabkit" }
-  crabkit-auth = { path = "../crab/services/kits/auth" }
+  [patch."https://github.com/crabtalk/crabtalk"]
+  berm-lang = { path = "../crabtalk/berm/lang" }
+  crabkit = { path = "../crabtalk/crates/crabkit" }
+  crabkit-auth = { path = "../crabtalk/services/kits/auth" }
   ```
 
 - What a service needs from berm or a library and cannot get is a change to crab, made in crab. What only one product needs stays in that product's service.

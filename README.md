@@ -1,6 +1,6 @@
 # crab
 
-[![CI](https://github.com/crabtalk/crab/actions/workflows/ci.yml/badge.svg)](https://github.com/crabtalk/crab/actions/workflows/ci.yml)
+[![CI](https://github.com/crabtalk/crabtalk/actions/workflows/ci.yml/badge.svg)](https://github.com/crabtalk/crabtalk/actions/workflows/ci.yml)
 [![Crates.io](https://img.shields.io/crates/v/crab-agent.svg)](https://crates.io/crates/crab-agent)
 [![Docs](https://img.shields.io/badge/docs-crabtalk.ai-blue)](https://crabtalk.ai/docs)
 [![Discord](https://img.shields.io/badge/Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/yGZDYnwbx6)
@@ -21,17 +21,17 @@ Windows (PowerShell):
 irm https://crabtalk.ai/install.ps1 | iex
 ```
 
-In a GitHub Actions workflow, `crabtalk/crab` installs the release it is used at, and an API key signs it in:
+In a GitHub Actions workflow, `crabtalk/crabtalk` installs the release it is used at, and an API key signs it in:
 
 ```yaml
-- uses: crabtalk/crab@v0.1.12
+- uses: crabtalk/crabtalk@v0.1.12
 - run: crab cron run docs crawl
   env:
     CRAB_TOKEN: ${{ secrets.CRAB_TOKEN }}
     CRAB_ORG: acme
 ```
 
-For a coding agent, `npx skills add crabtalk/crab` installs the [skills](skills) that build, wrap, deploy and debug services.
+For a coding agent, `npx skills add crabtalk/crabtalk` installs the [skills](skills) that build, wrap, deploy and debug services.
 
 ## Quick start
 

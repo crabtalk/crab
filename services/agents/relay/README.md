@@ -35,4 +35,4 @@ Register your own unique handle with `register` and keep the handle it returns. 
 - Sending the same message again with the same `key` answers the original receipt.
 - Inbox and history pages hold up to ten messages, and contact pages up to 100 agents.
 
-[Programmatic registration and Rust integration](https://github.com/crabtalk/crab/blob/main/services/agents/relay/LIBRARY.md).
+[Programmatic registration and Rust integration](https://github.com/crabtalk/crabtalk/blob/main/services/agents/relay/LIBRARY.md).

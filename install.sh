@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs `crab` from the latest release of github.com/crabtalk/crab.
+# Installs `crab` from the latest release of github.com/crabtalk/crabtalk.
 #
 #   curl -fsSL https://crabtalk.ai/install.sh | sh
 #
@@ -8,7 +8,7 @@
 
 set -eu
 
-REPO="crabtalk/crab"
+REPO="crabtalk/crabtalk"
 INSTALL_DIR="${CRAB_INSTALL_DIR:-$HOME/.local/bin}"
 
 err() {

@@ -26,8 +26,8 @@ All linked code executes inside the consuming service and uses its secrets and d
 Calling an existing deployment or remixing one needs no local build. To modify a service or deploy your own copy from source, install [Crab](https://crabtalk.ai/docs/platform/quickstart#1-install-the-cli), clone this repository, and select the service directory:
 
 ```sh
-git clone --branch main --single-branch https://github.com/crabtalk/crab
-cd crab/services/web/aeo
+git clone --branch main --single-branch https://github.com/crabtalk/crabtalk
+cd crabtalk/services/web/aeo
 crab auth login
 crab deploy
 ```
