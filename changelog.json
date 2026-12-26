@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.2.5",
+    "date": "2026-12-26",
+    "summary": "Each computer keeps one key that every agent on it shares, and crab says when a newer release is out; a call and the calls it makes share one budget with SQL time counted as CPU, a failed call keeps its error, and plans count calls in place of a compute allowance.",
+    "new": [
+      "crab auth login --device makes one key for the computer, named after it or with --key-name, and an already signed-in computer makes no new one",
+      "crab says when a newer release is out, checked about once a day without waiting for the answer; CI or CRAB_NO_UPDATE_CHECK turns it off",
+      "crab says when the local node runs an older crab than the one you use",
+      "crab call ls prints the error under each call that failed, was denied or was refused, kept up to 1,000 characters",
+      "A deploy takes an image of any ABI version the host runs, and a refused one names the part this host doesn't know",
+      "crab org invite and the member commands take --editor, a role that publishes apps and changes their settings",
+      "crab billing plans shows the calls each plan includes, the largest budget a tool may declare, and the people and custom domains an account may have",
+      "A host can hold one service, one scope's wakes, or a group of scopes to a share of its memory"
+    ],
+    "changed": [
+      "A tool's CPU counts the time its SQL takes, and its budget covers the calls it makes to other services; crab budget bench suggests budgets on the same terms",
+      "A call past the rows it may read or write is stopped and saves nothing",
+      "On CrabTalk, a tool that declares no CPU or rows gets what the account's plan includes in one call, and a call past that stops with E0131 unless the owner pays as they go",
+      "crab billing and crab usage count the plan's calls, and show costs only while pay as you go is on",
+      "The paid plan is pro in place of go: crab billing plan pro",
+      "crab billing verify is removed: Free no longer asks for GitHub verification",
+      "crabtalk-sdk drops teams, their key scopes, GitHub verification, and the account kinds, compute allowance and rates on plans; Rates::held is now per billion MiB-milliseconds",
+      "aeo, analytics, docs and watch do less in each run: analytics refuses a window past 100,000 rows read, and its revenue sync writes at most 1,000 rows a run"
+    ],
+    "fixed": [
+      "A scheduled wake is armed only once the call that scheduled it has saved, and never when that call fails",
+      "Commands stay on a local node once you choose one, even with a Cloud API key in the environment"
+    ]
+  },
+  {
     "version": "0.2.4",
     "date": "2026-12-23",
     "summary": "A service can carry MCP App pages built from a web project, and crab build writes its plugin bundle for ChatGPT, Claude, Grok and Antigravity; the local host is now crab node, with its files in the standard directories, and a credential connects a Cloudflare account as well as a Google one.",
