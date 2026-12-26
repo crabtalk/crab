@@ -5,6 +5,7 @@
     "summary": "Each computer keeps one key that every agent on it shares, and crab says when a newer release is out; a call and the calls it makes share one budget with SQL time counted as CPU, a failed call keeps its error, and plans count calls in place of a compute allowance.",
     "new": [
       "crab auth login --device makes one key for the computer, named after it or with --key-name, and an already signed-in computer makes no new one",
+      "crab auth login --device prints its link and exits, and running it again after the approval finishes the sign-in, so an agent holds no command open; a waiting deploy prints the command that follows it",
       "crab says when a newer release is out, checked about once a day without waiting for the answer; CI or CRAB_NO_UPDATE_CHECK turns it off",
       "crab says when the local node runs an older crab than the one you use",
       "crab call ls prints the error under each call that failed, was denied or was refused, kept up to 1,000 characters",

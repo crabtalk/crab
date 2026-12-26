@@ -5,7 +5,10 @@
 
 use crate::{cmd::login, node};
 use anyhow::{Context as _, Result, bail};
-use crabtalk_sdk::client::{Client, Owner};
+use crabtalk_sdk::{
+    account::request::DeviceAuthorization,
+    client::{Client, Owner},
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, env, fs, io::Write, path::PathBuf};
 use tempfile::NamedTempFile;
@@ -66,6 +69,17 @@ impl Context {
     }
 }
 
+/// A sign-in asked for and not finished: the next `crab auth login --device`
+/// finishes it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pending {
+    pub host: String,
+    pub key: String,
+    /// When the codes run out, in Unix seconds.
+    pub expires_at: i64,
+    pub asked: DeviceAuthorization,
+}
+
 /// Every context, and which one is in use.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Contexts {
@@ -73,6 +87,9 @@ pub struct Contexts {
     pub current: Option<String>,
     #[serde(default)]
     pub contexts: BTreeMap<String, Context>,
+    /// By the context each will be kept as.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pending: BTreeMap<String, Pending>,
 }
 
 impl Contexts {
