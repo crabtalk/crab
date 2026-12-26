@@ -4,7 +4,7 @@ Repository paths refer to the public Crab checkout; use the source links when no
 
 | Question | Source |
 | --- | --- |
-| The CLI, contexts, `crab.toml` | [crates/crab/README.md](https://github.com/crabtalk/crabtalk/blob/main/crates/crab/README.md) |
+| The CLI and contexts | https://crabtalk.ai/docs/platform/cli, https://crabtalk.ai/docs/platform/contexts |
 | The ChatGPT plugin bundle and installation | [plugins/README.md](https://github.com/crabtalk/crabtalk/blob/main/plugins/README.md) |
 | A whole working service to start from: its files and the commands that test, build, deploy and call it | https://crabtalk.ai/docs/development/complete-service |
 | `#[tool(...)]` and its `query`, `cron`, `webhook`, `socket`; `#[derive(Schema)]`, `#[event]`, `emit!`, `#[error_code]`, `declare_service!`: what each accepts and generates | https://crabtalk.ai/docs/development/macros |
@@ -22,6 +22,6 @@ Repository paths refer to the public Crab checkout; use the source links when no
 | An error that names a code, as `[E0001]` | `crab explain E0001`, https://crabtalk.ai/docs/errors/introduction |
 | Writing a service README for crabtalk.ai | [services/README-guide.md](https://github.com/crabtalk/crabtalk/blob/main/services/README-guide.md) |
 | Linking service libraries | https://crabtalk.ai/docs/development/reuse |
-| A service or library's API and setup | `services/{connect,agents,web,ops}/<name>/README.md`, or `services/kits/<name>/README.md` for a library |
+| A service or library's API and setup | `services/{agents,web}/<name>/README.md`, or `services/kits/<name>/README.md` for a library |
 | Classifying tools for discovery and choosing catalog jobs | https://crabtalk.ai/docs/platform/catalog |
 | Building a service from OpenAPI | https://crabtalk.ai/docs/development/openapi; macro reference: [crates/openapi/README.md](https://github.com/crabtalk/crabtalk/blob/main/crates/openapi/README.md) |

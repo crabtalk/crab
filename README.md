@@ -54,7 +54,7 @@ crab deploy
 
 ## In this repository
 
-- [crab](crates/crab/README.md): the CLI, its commands, contexts and `crab.toml`.
+- [crab](crates/crab/README.md): the CLI and the local node.
 - [Berm](berm/berm/README.md): the runtime and host that run services, locally and on Cloud.
 - [SDK](crates/sdk/README.md): the Rust client for the CrabTalk API.
 - [Libraries](crates/crabkit/README.md): libraries to include in your services.
