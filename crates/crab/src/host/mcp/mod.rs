@@ -170,7 +170,9 @@ impl ServerHandler for Mcp {
                 .and_then(|value| value.as_str())
                 .ok_or_else(|| McpError::invalid_params(format!("`{key}` is a string"), None))
         };
-        let action = Action::try_from(request.name.as_ref())
+        let action = request
+            .name
+            .parse::<Action>()
             .map_err(|error| McpError::invalid_params(error, None))?;
         match action {
             Action::Status => {
