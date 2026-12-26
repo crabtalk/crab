@@ -1,6 +1,6 @@
 [package]
 name = "berm-host"
-description = "The host every berm daemon runs: deployed services, the state they commit, and the calls into them"
+description = "Deploys CrabTalk services, keeps their data and runs the calls into them"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true

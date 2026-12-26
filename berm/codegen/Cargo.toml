@@ -1,6 +1,6 @@
 [package]
 name = "berm-codegen"
-description = "Proc-macro codegen for berm services"
+description = "The macros of berm-lang, which turn Rust functions into a CrabTalk service's MCP tools"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

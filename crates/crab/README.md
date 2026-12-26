@@ -1,6 +1,8 @@
 # crab
 
-The command-line client for [CrabTalk](https://crabtalk.ai), and the local node that runs services on your machine.
+Make MCP Apps your AI agents share. `crab` builds an app, tests it on your machine with no account, and puts it online on [CrabTalk](https://crabtalk.ai), where ChatGPT, Claude, Cursor and other AIs can use it.
+
+On crates.io the package is `crabtalk`; the command it installs is `crab`.
 
 ## Install
 

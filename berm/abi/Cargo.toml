@@ -1,6 +1,6 @@
 [package]
 name = "berm-abi"
-description = "The contract between a berm service and its host"
+description = "The contract between a CrabTalk service and the host that runs it"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

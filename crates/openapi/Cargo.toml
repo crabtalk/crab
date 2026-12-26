@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "OpenAPI bindings and tools for berm services"
+description = "Turn an OpenAPI document into Rust bindings and MCP tools for a CrabTalk service"
 
 [lib]
 proc-macro = true

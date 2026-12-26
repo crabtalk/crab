@@ -1,6 +1,6 @@
 [package]
 name = "berm-api"
-description = "What a service says it is, and what the local host's control API speaks"
+description = "The manifest of a CrabTalk service, and the types of the local node's API"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true

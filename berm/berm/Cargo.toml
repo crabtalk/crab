@@ -1,6 +1,6 @@
 [package]
 name = "berm"
-description = "The wasm runtime CrabTalk services run on"
+description = "The WebAssembly runtime that runs CrabTalk services, MCP tools with their own SQLite storage"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

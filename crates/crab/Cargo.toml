@@ -1,6 +1,6 @@
 [package]
 name = "crabtalk"
-description = "Deploy and run services on the local node or Cloud"
+description = "Make MCP Apps your AI agents share: build, test and deploy them with the crab command"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
