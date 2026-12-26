@@ -11,20 +11,22 @@ Share the active link with the person and explain what it deploys, buys or grant
 
 For a Billing, Secrets or key access request that returns a code, run `crab request <code> --wait`. It succeeds on completion and times out after 600 seconds by default. Check the same request if it is still pending. Use `crab request <code> --expire` to end an incorrect request before replacing it. Secrets already saved stay set. Ask before replacing an expired or declined request.
 
+The account's owner approves any of these requests. Someone who can edit the account can approve a deploy, a secret or a custom domain.
+
 For a tool's service request, follow the recorded outcome via its authenticated MCP resource or `crab request <code> --wait`. A builder prepares the review. The person's browser approval starts execution. After a failure, have the person reopen the same review within its execution window. Check the outcome before creating a replacement. See [Service requests](https://crabtalk.ai/docs/platform/service-requests). For a host-managed MCP connection approval, use the installed client's flow and keep it open until completion or expiry. See [MCP connectors](https://crabtalk.ai/docs/platform/mcp#connectors).
 
 For CLI refusals that name an explanation code, use `crab-debug`.
 
 ## Signing in
 
-Sign in with `crab auth login --device`. The command prints a link and code, then waits up to 30 minutes while the person reviews the connection name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key in Settings → API keys. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
+Sign in with `crab auth login --device`. The key belongs to the computer and every agent on it shares it: when the computer is already signed in, the command says so and makes no new key. On a machine of your own, add `--key-name <your name>`, such as `grok-bot`, so the person can tell which key it is. The command prints a link and code, then waits up to 30 minutes while the person reviews the key's name, account, permissions and daily budget and approves a dedicated key. They can also enter the code at `crabtalk.ai/device` and later manage the key under Computers and API keys on their Account page. Plain `crab auth login` requests a personal session and opens the approval page in a browser.
 
 ## Plans and credit
 
-- Personal Free accounts can deploy after GitHub verification while their compute grant lasts. Run `crab billing verify`. If it returns a link, the person connects GitHub to their account there. The default offer is a one-time $1 compute grant valid for 30 days, with storage included. The Cloud can configure the offer and retention. Monthly resets and plan changes never replenish the grant. Go enables hosting if verification fails. Organization Free accounts need a paid plan or a comped entitlement to host. See [Plans](https://crabtalk.ai/docs/platform/plans).
-- `crab billing plans` lists Cloud plans with the compute each includes a period, then the rates, the same on every plan. `crab billing` shows the plan's compute used of what it includes, any overage, prepaid and what of it expires soon, and when a held account's services are retired. Included usage pays compute only; Go's compute past it is charged to the card in $5 steps. Priced tools and rotating IPs are paid from prepaid, which Free cannot use.
+- A personal account on Free can deploy as soon as the person signs in. It includes 50,000 calls each UTC month, each with at most 100 ms of CPU, 10,000 rows read, 500 rows written and 32 MB of memory. Organizations need a paid plan or a comped entitlement to host. `crab billing plans` shows the current limits. See [Plans](https://crabtalk.ai/docs/platform/plans).
+- `crab billing plans` lists Cloud plans with what each includes, then the pay as you go rates, the same on every plan. `crab billing` shows the plan's calls used and left, what pay as you go comes to while it is on, prepaid and what of it expires soon, and when a held account's services are retired. On Pro, pay as you go covers calls past the plan's uses and what a call uses past the amount the plan includes in it, up to the limit the owner sets, $0 by default. Priced tools and rotating IPs are paid from prepaid, which Free cannot use.
 - To buy a plan or credit, run `crab billing plan <slug>` or `crab billing credit` with `--for` saying what it is for. The code lasts 30 minutes.
-- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab storage export OWNER/NAME` or Download in the service's Settings. The SQLite export contains SQL and key-value data.
+- When execution funding ends, services pause. The default recovery window is 30 days. Upgrade before it ends, or use `crab storage export OWNER/NAME` or Download on the app's Storage page. The SQLite export contains SQL and key-value data.
 
 ## Deploying
 

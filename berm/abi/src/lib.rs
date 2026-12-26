@@ -22,11 +22,11 @@ pub mod secrets;
 pub mod wire;
 
 /// The version of the image format a service is built against, written into
-/// each tool record. A deploy accepts only this version.
+/// each tool record.
 pub const ABI_VERSION: u32 = 9;
 
-/// The oldest image format a host loads and runs. Every version from it to
-/// [`ABI_VERSION`] keeps running; loading refuses none. It rises only when no
+/// The oldest image format a host deploys. Every version from it to
+/// [`ABI_VERSION`] deploys and runs; loading refuses none. It rises only when no
 /// deployment runs an image of its version.
 pub const MIN_ABI_VERSION: u32 = 8;
 

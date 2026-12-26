@@ -1,6 +1,6 @@
 //! `/requests` — what an account asks a person to do, handed to them as a
 //! short code: pay for a purchase, set secrets of a service, sign a device in
-//! as them, approve a deploy, verify on GitHub, or let an API key spend.
+//! as them, approve a deploy, or let an API key spend.
 
 use crate::{
     account::{
@@ -28,8 +28,6 @@ pub enum RequestKind {
     /// Approve a deploy of the account's services, which runs as the person
     /// approving it.
     Deploy,
-    /// Verify the person on GitHub, which lets their account deploy on Free.
-    Verify,
     /// Let an API key call other accounts' priced services, or spend more in a
     /// day.
     Grant,
@@ -65,8 +63,8 @@ pub enum RequestStatus {
     Running,
     /// A service action failed; retry retains its request ID and input.
     Failed,
-    /// Paid, the secrets set, the sign-in approved, the deploy approved and
-    /// run, whether or not it went live, or the person verified.
+    /// Paid, the secrets set, the sign-in approved, or the deploy approved
+    /// and run, whether or not it went live.
     Completed,
     /// The person declined it.
     Declined,
@@ -124,14 +122,6 @@ pub enum CreateRequest {
         #[serde(default)]
         context: String,
     },
-    /// Verify the person `account` names on GitHub. It completes once they
-    /// are verified, by its page or any other way.
-    Verify {
-        account: String,
-        /// What it is for, in the asker's words, shown to the person.
-        #[serde(default)]
-        context: String,
-    },
     /// Let the key making the request call `services`, each as `owner/name`,
     /// or spend `budget` USD micros a UTC day, once an owner of its account
     /// approves.
@@ -150,8 +140,8 @@ pub enum CreateRequest {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Request {
-    /// What a person types at `/pay`, `/secrets`, `/device`, `/deploy` or
-    /// `/verify`, as `WDJB-MJHT`.
+    /// What a person types at `/pay`, `/secrets`, `/device` or `/deploy`,
+    /// as `WDJB-MJHT`.
     pub code: String,
     /// The page that opens it.
     pub url: String,
@@ -209,10 +199,6 @@ pub struct Request {
     /// The error code explaining `failure`, as `E0020`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub explain: Option<String>,
-    /// The account is a person's on Hobby, not verified: a deploy request is
-    /// refused when approved until they verify.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unverified: bool,
     /// What a grant request asks for its key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<Access>,

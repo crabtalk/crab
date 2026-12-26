@@ -9,6 +9,7 @@ pub mod format;
 pub mod host;
 pub mod node;
 pub mod project;
+pub mod release;
 pub mod runtime;
 pub mod terminal;
 pub mod watch;

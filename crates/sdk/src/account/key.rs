@@ -107,10 +107,6 @@ pub enum Scope {
     InvitesRead,
     #[serde(rename = "invites:write")]
     InvitesWrite,
-    #[serde(rename = "teams:read")]
-    TeamsRead,
-    #[serde(rename = "teams:write")]
-    TeamsWrite,
     #[serde(rename = "keys:read")]
     KeysRead,
     #[serde(rename = "alerts:read")]
@@ -133,12 +129,11 @@ impl Scope {
                     | (Self::OrgsWrite, Self::OrgsRead)
                     | (Self::MembersWrite, Self::MembersRead)
                     | (Self::InvitesWrite, Self::InvitesRead)
-                    | (Self::TeamsWrite, Self::TeamsRead)
                     | (Self::AlertsWrite, Self::AlertsRead)
             )
     }
 
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 23] = [
         Self::ServicesRead,
         Self::ServicesWrite,
         Self::DomainsRead,
@@ -159,8 +154,6 @@ impl Scope {
         Self::MembersWrite,
         Self::InvitesRead,
         Self::InvitesWrite,
-        Self::TeamsRead,
-        Self::TeamsWrite,
         Self::KeysRead,
         Self::AlertsRead,
         Self::AlertsWrite,

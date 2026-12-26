@@ -110,6 +110,35 @@ impl Analytics {
         output(self.host.call(SERVICE, "sync_revenue", b"{}").await?.result)
     }
 
+    /// Sync until nothing is left, each run held to the rows it may write.
+    /// Answers how many payments they stored and the last run's answer.
+    async fn sync_all(&self) -> Result<(u64, Value)> {
+        let budget = self.service.budget("sync_revenue").unwrap().written;
+        let mut before = self.synced_rows().await?;
+        let mut payments = 0;
+        loop {
+            let synced = self.sync().await?;
+            assert_eq!(synced["error"], Value::Null, "{synced}");
+            let after = self.synced_rows().await?;
+            assert!(after - before <= budget, "{}", after - before);
+            before = after;
+            payments += synced["payment_intents"].as_u64().unwrap();
+            if synced["has_more"] == false {
+                return Ok((payments, synced));
+            }
+        }
+    }
+
+    /// The rows `sync_revenue` has written.
+    async fn synced_rows(&self) -> Result<u64> {
+        let meters = self.host.host.meters(SERVICE).await?;
+        Ok(meters
+            .into_iter()
+            .filter(|meter| meter.tool == "sync_revenue")
+            .map(|meter| meter.written)
+            .sum())
+    }
+
     /// Set the deployment's Stripe credential.
     fn stripe_key(&self) {
         self.host
@@ -586,14 +615,9 @@ async fn stripe_sync_finishes_a_large_history_over_several_calls() -> Result<()>
         analytics.payments(bounds, &rows);
     }
 
-    let mut imported = 0;
-    for (windows, remaining) in [(3, true), (6, true), (8, false)] {
-        let synced = analytics.sync().await?;
-        imported += synced["payment_intents"].as_u64().unwrap();
-        assert_eq!(synced["synced_through"], windows * YEAR);
-        assert_eq!(synced["has_more"], remaining);
-        assert_eq!(imported, windows * PER_WINDOW);
-    }
+    let (imported, synced) = analytics.sync_all().await?;
+    assert_eq!(imported, WINDOWS * PER_WINDOW);
+    assert_eq!(synced["synced_through"], WINDOWS * YEAR);
     let requests = analytics.host.fetched().len();
     let synced = analytics.sync().await?;
     assert_eq!(synced["payment_intents"], 0);
@@ -646,10 +670,9 @@ async fn stripe_shrinks_dense_windows_and_remembers_the_split_after_the_call_cap
             .shared()?
             .query_row("SELECT sum(amount) FROM payments", [], |row| row.get(0))?;
     assert_eq!(first_amount, 1);
-    let second = analytics.sync().await?;
-    assert_eq!(second["synced_through"], 1000);
-    assert_eq!(second["has_more"], false);
-    assert_eq!(second["payment_intents"], 300);
+    let (imported, last) = analytics.sync_all().await?;
+    assert_eq!(last["synced_through"], 1000);
+    assert_eq!(imported, 300);
     let total: (i64, i64) =
         analytics
             .shared()?
@@ -712,11 +735,10 @@ async fn stripe_grows_windows_for_steady_sales_after_a_dense_period() -> Result<
     assert_eq!(first["payment_intents"], 63);
     assert_eq!(first["synced_through"], dense_through + 63 * DAY);
     assert_eq!(first["has_more"], true);
-    let last = analytics.sync().await?;
-    assert_eq!(last["payment_intents"], 302);
+    let (imported, last) = analytics.sync_all().await?;
+    assert_eq!(imported, 302);
     assert_eq!(last["synced_through"], through);
-    assert_eq!(last["has_more"], false);
-    assert_eq!(analytics.host.fetched().len() - requests_before, 13);
+    assert_eq!(analytics.host.fetched().len() - requests_before, 15);
     Ok(())
 }
 
@@ -1122,6 +1144,9 @@ async fn journey_reports_when_visits_pages_or_payments_are_truncated() -> Result
     Ok(())
 }
 
+/// Measured 2026-12-26 on a Mac, SQLite optimized: funnel 124 ms and 83,922
+/// rows read, channels 23 ms and 87,964, stats 36 ms and 82,223, journey 1 ms
+/// and 662.
 #[tokio::test]
 async fn reports_fit_their_budgets_with_fifty_thousand_hits() -> Result<()> {
     let analytics = Analytics::open().await?;

@@ -14,7 +14,7 @@ pub use http::{Http, Reach};
 pub use image::Image;
 pub use manifest::{
     Database, Deps, EventSpec, Kit, Manifest, Migration, Sequence, ServiceRecord, ToolRecord,
-    UnspokenAbi,
+    UnknownPart, UnspokenAbi,
 };
 
 pub mod address;
@@ -197,8 +197,9 @@ pub struct Setting {
     pub value: Option<String>,
 }
 
-/// The most one invocation may use: CPU time in microseconds, nested calls
-/// excluded, rows read, rows written, and bytes of linear memory.
+/// The most one invocation may use: CPU time in microseconds, rows read and
+/// rows written, each with the calls it makes, and bytes of its own linear
+/// memory.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Budget {
@@ -567,12 +568,12 @@ impl From<Output> for Result<String, String> {
 pub const MAX_LOG: usize = 4096;
 
 /// What a call used of one service: its runs, the chains it was the first link
-/// of; its invocations, the CPU time they spent in microseconds, nested calls
-/// excluded, the largest linear memory one
+/// of; its invocations, the CPU time they spent in microseconds, their SQL
+/// included and nested calls excluded, the largest linear memory one
 /// reached, in bytes, their budgets of memory held over their wall-clock time
-/// in MiB-microseconds, the rows they read and wrote, the CPU time their SQL
-/// statements spent on the database's threads in microseconds, the bytes they
-/// logged, and the bytes they sent off the host.
+/// in MiB-microseconds, the rows they read and wrote, the part of the CPU time
+/// their SQL statements spent, in microseconds, the bytes they logged, and the
+/// bytes they sent off the host.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Meter {

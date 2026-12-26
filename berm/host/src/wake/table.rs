@@ -6,11 +6,12 @@ use crate::{
     state::store::Store,
 };
 use anyhow::Result;
+use berm::Armed;
 use berm_api::{
     host::{self as wire, CronJob},
     schedule as cron,
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 /// One pending wake.
 pub(crate) struct Wake {
@@ -25,32 +26,27 @@ pub(crate) struct Wake {
     pub slot: String,
 }
 
-/// Hold a wake for `scope/name`, replacing whatever it had pending.
-pub(crate) async fn arm(
-    store: &Store,
-    scope: &str,
-    name: &str,
-    service: &str,
-    tool: &str,
-    args: &str,
-    due: i64,
-) -> Result<()> {
-    let row = [scope, name, service, tool, args].map(str::to_owned);
-    store
-        .run(move |conn| {
-            let [scope, name, service, tool, args] = row;
-            conn.prepare_cached(
-                "INSERT INTO service_wakes (scope, name, service, tool, args, due)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (scope, name, slot) DO UPDATE
-                    SET service = excluded.service, tool = excluded.tool,
-                        args = excluded.args, due = excluded.due,
-                        armed = service_wakes.armed + 1, failures = 0",
-            )?
-            .execute(params![scope, name, service, tool, args, due])?;
-            Ok(())
-        })
-        .await
+/// Hold `wake`, replacing whatever the service that armed it had pending.
+pub(crate) fn arm(tx: &Transaction<'_>, wake: &Armed) -> rusqlite::Result<()> {
+    let (scope, name) = host::split(&wake.by);
+    let due = i64::try_from(wake.due).unwrap_or(i64::MAX);
+    tx.prepare_cached(
+        "INSERT INTO service_wakes (scope, name, service, tool, args, due)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (scope, name, slot) DO UPDATE
+            SET service = excluded.service, tool = excluded.tool,
+                args = excluded.args, due = excluded.due,
+                armed = service_wakes.armed + 1, failures = 0",
+    )?
+    .execute(params![
+        scope,
+        name,
+        wake.service,
+        wake.tool,
+        wake.args,
+        due
+    ])?;
+    Ok(())
 }
 
 /// Take up to `limit` wakes due at `now` outside the held scopes and stopped
@@ -64,6 +60,10 @@ pub(crate) async fn claim(store: &Store, now: i64, lease: i64, limit: i64) -> Re
                   WHERE rowid IN (SELECT rowid FROM service_wakes
                                    WHERE due <= ?1
                                      AND scope NOT IN (SELECT scope FROM held_scopes)
+                                     AND scope || '/' || name NOT IN
+                                         (SELECT scope FROM held_scopes)
+                                     AND scope || '/' || service NOT IN
+                                         (SELECT scope FROM held_scopes)
                                      AND (scope, name) NOT IN
                                          (SELECT scope, name FROM services WHERE stopped = 1)
                                      AND (scope, service) NOT IN
@@ -208,7 +208,7 @@ pub(crate) async fn crons(
             // The last run, as `calls::call` reads one.
             let mut statement = conn.prepare_cached(
                 "SELECT last_call, last_at, slot, last_source, last_caller, last_outcome, last_ms,
-                        last_meter, last_logs, slot, cron, due, failures, declared
+                        last_meter, last_logs, last_reason, slot, cron, due, failures, declared
                    FROM service_wakes
                   WHERE scope = ?1 AND name = ?2 AND slot <> ''
                   ORDER BY slot",
@@ -219,11 +219,11 @@ pub(crate) async fn crons(
                     None => None,
                 };
                 Ok(CronJob {
-                    tool: row.get(9)?,
-                    cron: row.get(10)?,
-                    due: row.get::<_, Option<i64>>(11)?.map(|due| due as u64),
-                    failures: row.get::<_, i64>(12)? as u64,
-                    default: row.get(13)?,
+                    tool: row.get(10)?,
+                    cron: row.get(11)?,
+                    due: row.get::<_, Option<i64>>(12)?.map(|due| due as u64),
+                    failures: row.get::<_, i64>(13)? as u64,
+                    default: row.get(14)?,
                     last,
                 })
             })?;
@@ -268,11 +268,11 @@ pub(crate) async fn armed(
                     None => None,
                 };
                 Ok(wire::Wake {
-                    tool: row.get(9)?,
-                    args: row.get(10)?,
-                    due: row.get::<_, i64>(11)? as u64,
-                    by: row.get(12)?,
-                    failures: row.get::<_, i64>(13)? as u64,
+                    tool: row.get(10)?,
+                    args: row.get(11)?,
+                    due: row.get::<_, i64>(12)? as u64,
+                    by: row.get(13)?,
+                    failures: row.get::<_, i64>(14)? as u64,
                     last,
                 })
             })?;
@@ -325,6 +325,8 @@ pub(crate) async fn next(store: &Store) -> Result<Option<i64>> {
             conn.prepare_cached(
                 "SELECT MIN(due) FROM service_wakes
                   WHERE scope NOT IN (SELECT scope FROM held_scopes)
+                    AND scope || '/' || name NOT IN (SELECT scope FROM held_scopes)
+                    AND scope || '/' || service NOT IN (SELECT scope FROM held_scopes)
                     AND (scope, name) NOT IN
                         (SELECT scope, name FROM services WHERE stopped = 1)
                     AND (scope, service) NOT IN

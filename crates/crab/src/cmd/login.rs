@@ -4,9 +4,9 @@ use crate::{
     context::{self, Context, Contexts},
     runtime, terminal,
 };
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use crabtalk_sdk::{
-    account::{org::PublicAccount, request::device},
+    account::{auth::Status, org::PublicAccount, request::device},
     client::{Client, Error, Owner},
 };
 use std::{thread, time::Duration};
@@ -14,12 +14,21 @@ use std::{thread, time::Duration};
 /// The Cloud `crab auth login` signs in to unless told another.
 pub const CLOUD: &str = "https://api.crabtalk.ai";
 
-pub fn run(name: &str, host: &str, device: bool) -> Result<()> {
+/// The longest name a key takes.
+const KEY_NAME: usize = 100;
+
+/// Sign in to `host` and keep the credential as context `name`. With `device`
+/// it is an agent key named `key`, or after this computer.
+pub fn run(name: &str, host: &str, device: bool, key: Option<&str>) -> Result<()> {
     context::reserved(name)?;
     let host = host.trim_end_matches('/');
     let client = Client::new(host);
     let asked = if device {
-        runtime::wait(client.ask_agent_login(&format!("crab ({name})")))?
+        if signed_in(name, host)? {
+            return Ok(());
+        }
+        let key = key.map_or_else(computer, str::to_owned);
+        runtime::wait(client.ask_agent_login(&key))?
     } else {
         runtime::wait(client.ask_login())?
     };
@@ -50,7 +59,51 @@ pub fn run(name: &str, host: &str, device: bool) -> Result<()> {
             Err(e) => return Err(e.into()),
         }
     };
-    keep(name, host, signed.token, signed.account)
+    let client = client.token(&signed.token);
+    keep(name, host, signed.token, signed.account)?;
+    if device && let Ok(Status::ApiKey { key }) = runtime::wait(client.auth_status()) {
+        eprintln!("this computer's key is named {:?}", key.label);
+    }
+    Ok(())
+}
+
+/// Whether context `name` still signs in to `host`, which puts it in use. One
+/// whose credential was revoked or expired does not, and is replaced.
+fn signed_in(name: &str, host: &str) -> Result<bool> {
+    let mut contexts = Contexts::load()?;
+    let Some(context) = contexts.contexts.get(name).cloned() else {
+        return Ok(false);
+    };
+    let Some(owner) = context.owner.as_ref().filter(|_| context.host == host) else {
+        bail!(
+            "context {name:?} is for {}; sign in to {host} under another name with `--name`",
+            context.host
+        );
+    };
+    let who = owner.name().to_owned();
+    match runtime::wait(Client::from(context).auth_status()) {
+        Ok(_) => {}
+        Err(Error::Api { status: 401, .. }) => return Ok(false),
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("cannot check the sign-in kept as {name:?}"));
+        }
+    }
+    contexts.current = Some(name.to_owned());
+    contexts.save()?;
+    eprintln!("already signed in as {who}, as context {name}; no new key is needed");
+    Ok(true)
+}
+
+/// This computer's name, without its domain.
+fn computer() -> String {
+    let host = gethostname::gethostname();
+    let host = host.to_string_lossy();
+    let name = host.split('.').next().unwrap_or_default().trim();
+    if name.is_empty() {
+        return "computer".to_owned();
+    }
+    name.chars().take(KEY_NAME).collect()
 }
 
 /// Keep `token` as context `name` on `host`, and use it from now on.

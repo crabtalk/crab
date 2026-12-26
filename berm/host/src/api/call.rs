@@ -2,7 +2,7 @@
 //! setting what each service is.
 
 use crate::{
-    Denied, Stored, deny,
+    Denied, InRunLogs, Stored, deny,
     env::{Env, Images},
     host::{self, Host},
     record::{calls, logs, meter, records, usage},
@@ -17,11 +17,12 @@ use berm::{
 use berm_api::{
     Deps, Listing, Logged, Meter, Output, Setting, Terms, ToolTerms,
     host::{
-        self as wire, Failure, Kind, Link, Metered, Outcome, Reply, Route, Source, Usage, Used,
+        self as wire, Allowance, Failure, Kind, Link, Metered, Outcome, Reply, Route, Share,
+        Source, Usage, Used,
     },
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     ops::Range,
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
@@ -260,7 +261,7 @@ impl<E: Env> Host<E> {
         let (scope, name) = host::split(service);
         Ok(wire::Crons {
             crons: table::crons(&self.store, scope, name, self.unsaved(service)).await?,
-            held: self.holds.holds(scope),
+            held: self.holds.holds_wakes(service),
         })
     }
 
@@ -270,7 +271,7 @@ impl<E: Env> Host<E> {
         let (scope, name) = host::split(service);
         Ok(wire::Wakes {
             wakes: table::armed(&self.store, scope, name, self.unsaved(service)).await?,
-            held: self.holds.holds(scope),
+            held: self.holds.holds_wakes(service),
         })
     }
 
@@ -463,6 +464,7 @@ impl<E: Env> Host<E> {
     ) -> Result<Reply, Denied> {
         let meters = Arc::new(Meters::default());
         let mut launched = false;
+        let mut spent = Share::default();
         let result = async {
             let deployed = self.get(service).ok_or_else(|| {
                 deny(
@@ -481,7 +483,7 @@ impl<E: Env> Host<E> {
                 );
                 Err(deny(StatusCode::FORBIDDEN, message))
             };
-            if self.holds.holds(host::split(service).0) {
+            if self.holds.holds(service) {
                 return refused(format!("{service} is held"));
             }
             if self.stops.stopped(service) {
@@ -514,6 +516,7 @@ impl<E: Env> Host<E> {
                         .iter()
                         .map(|service| Arc::from(service.as_str()))
                         .collect(),
+                    left: link.left,
                 },
                 tool,
                 args,
@@ -527,6 +530,13 @@ impl<E: Env> Host<E> {
                 .await;
             let used = meters.take();
             launched = used.values().any(|used| used.calls > 0);
+            spent = used
+                .values()
+                .fold(Meter::default(), |mut sum, used| {
+                    sum += *used;
+                    sum
+                })
+                .into();
             self.metered(&used);
             let outcome = match outcome {
                 Ok(outcome) => outcome,
@@ -550,6 +560,7 @@ impl<E: Env> Host<E> {
                 launched: Some(launched),
                 result: outcome.result,
                 denied: outcome.denied,
+                spent,
                 meters: used.into_iter().fold(
                     BTreeMap::new(),
                     |mut meters: BTreeMap<String, BTreeMap<String, Meter>>,
@@ -569,6 +580,10 @@ impl<E: Env> Host<E> {
             failure
                 .headers
                 .insert(wire::LAUNCHED.into(), launched.to_string());
+            failure.headers.insert(
+                wire::SPENT.into(),
+                serde_json::to_string(&spent).expect("a share is JSON"),
+            );
             failure.into()
         })
     }
@@ -606,7 +621,7 @@ impl<E: Env> Host<E> {
         event: Bytes,
     ) -> Result<(), Denied> {
         let paused = match () {
-            _ if self.holds.holds(host::split(service).0) => Some("held"),
+            _ if self.holds.holds(service) => Some("held"),
             _ if self.stops.stopped(service) => Some("stopped"),
             _ => None,
         };
@@ -653,7 +668,7 @@ impl<E: Env> Host<E> {
             source,
             "",
             outcome,
-            invoked.as_ref().ok(),
+            invoked.as_ref().map_err(InRunLogs::reason),
             (outcome == Outcome::Failed)
                 .then(|| calls::ran_with(&tool, &kept, None, None, &deployed.digest)),
             (outcome == Outcome::Failed)
@@ -751,6 +766,27 @@ impl<E: Env> Host<E> {
         self.pools.replace(limits);
     }
 
+    /// Hold each call to a scope's services to its allowance in `allowances`,
+    /// in place of those set before. A scope with none is held to its tools'
+    /// budgets alone.
+    pub fn allow(&self, allowances: HashMap<String, Allowance>) {
+        *self.allowances.write() = allowances;
+    }
+
+    /// Hold `scopes` together to `percent` of the memory this host's
+    /// invocations may reserve, beside each one's own limit, in place of the
+    /// scopes held so before. Their retained code counts too, and idle code is
+    /// dropped first. A call past it is refused with `503`, and the rest of the
+    /// host's memory stays for the other scopes.
+    pub fn share(&self, scopes: HashSet<String>, percent: u8) {
+        // A limit of `0` is none, as on a host that sets none.
+        let bytes = match self.reserve.now().limit {
+            0 => 0,
+            reserved => (reserved / 100 * u64::from(percent)).max(1),
+        };
+        self.pools.share(scopes, bytes);
+    }
+
     /// The memory `scope`'s services hold now, each and together, and its
     /// limit.
     pub fn memory(&self, scope: &str) -> wire::Memory {
@@ -772,17 +808,20 @@ impl<E: Env> Host<E> {
         }
     }
 
-    /// Hold `scopes` in place of the scopes held. A held scope's services fire
-    /// no wakes and take no calls from services or peers; what they stored and
-    /// what was due stays, and runs once the scope is released. Calls from
-    /// outside are the daemon's to refuse.
-    pub async fn hold(&self, scopes: Vec<String>) -> Result<(), Denied> {
-        self.holds.replace(scopes.into_iter().collect()).await?;
+    /// Hold `scopes`, each a scope or one service as `scope/name`, in place of
+    /// what was held. A held service fires no wakes and takes no calls from
+    /// services or peers; what it stored and what was due stays, and runs once
+    /// released. Calls from outside are the daemon's to refuse. Each of `wakes`
+    /// fires no wakes and still takes calls.
+    pub async fn hold(&self, scopes: Vec<String>, wakes: Vec<String>) -> Result<(), Denied> {
+        let wakes = wakes.into_iter().map(|scope| (scope, false));
+        let scopes = scopes.into_iter().map(|scope| (scope, true));
+        self.holds.replace(wakes.chain(scopes).collect()).await?;
         self.waking.notify_one();
         Ok(())
     }
 
-    /// The scopes held.
+    /// The scopes and services held.
     pub fn held(&self) -> Vec<String> {
         self.holds.list()
     }

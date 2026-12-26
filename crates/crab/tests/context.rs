@@ -50,6 +50,37 @@ fn a_named_context_wins_over_the_environment() {
 }
 
 #[test]
+fn a_chosen_local_node_wins_over_the_environment() {
+    let mut contexts = named();
+    contexts.contexts.insert(
+        "lab".into(),
+        Context {
+            host: "http://lab.local:7777".into(),
+            token: None,
+            account_id: None,
+            owner: None,
+        },
+    );
+    for local in [NODE, "lab"] {
+        contexts.current = Some(local.into());
+        let vars = || env(&[(TOKEN, "ck_ci"), (ORG, "acme")]);
+        assert_eq!(contexts.chosen_from(None, vars()), Some(local));
+        let context = contexts.get_from(None, vars()).unwrap();
+        assert!(context.owner.is_none() && context.token.is_none());
+    }
+}
+
+#[test]
+fn with_nothing_chosen_a_token_is_the_context_in_use() {
+    let contexts = Contexts::default();
+    let vars = || env(&[(TOKEN, "ck_ci"), (ORG, "acme")]);
+    assert_eq!(contexts.chosen_from(None, vars()), None);
+    let context = contexts.get_from(None, vars()).unwrap();
+    assert_eq!(context.token.as_deref(), Some("ck_ci"));
+    assert_eq!(contexts.chosen_from(None, env(&[])), Some(NODE));
+}
+
+#[test]
 fn a_token_without_an_account_is_refused() {
     assert!(named().get_from(None, env(&[(TOKEN, "ck_ci")])).is_err());
 }

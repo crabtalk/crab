@@ -11,7 +11,7 @@ use crate::{
 use anyhow::{Result, bail};
 use berm_api::{
     Output,
-    host::{self, Failure, Outcome},
+    host::{self, Allowance, Failure, Outcome},
 };
 use std::{
     future::Future,
@@ -34,6 +34,10 @@ pub type Enter = Arc<dyn Fn(&Service, &Callsite) -> Opening + Send + Sync>;
 /// The pool the service deployed as a name draws its memory from, asked once
 /// as it loads.
 pub type Pooled = Arc<dyn Fn(&str) -> Arc<Pool> + Send + Sync>;
+
+/// What one call to the service deployed under a name may use; `None` holds it
+/// to its tools' budgets alone.
+pub type Allowed = Arc<dyn Fn(&str) -> Option<Allowance> + Send + Sync>;
 
 /// What `berm.now` answers: milliseconds since the Unix epoch. Called inside a
 /// syscall, where an unwind aborts the process.
@@ -120,6 +124,7 @@ pub struct Calls {
     pub invoked: Invoked,
     pub remote: Remote,
     pub pool: Pooled,
+    pub allowed: Allowed,
 }
 
 impl Calls {
@@ -145,6 +150,7 @@ impl Calls {
             invoked: Arc::new(|_, _, _, _| {}),
             remote: Arc::new(|_, _, _, _, _| None),
             pool: Arc::new(|_| Arc::default()),
+            allowed: Arc::new(|_| None),
         }
     }
 }
@@ -161,6 +167,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
         invoked: _,
         remote,
         pool: _,
+        allowed: _,
     } = calls;
     Syscall {
         name: abi::CALL.to_owned(),
@@ -214,6 +221,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                     query: at.query,
                     deadline: at.deadline,
                     stack: stack.clone(),
+                    left: Some(at.left()),
                 };
                 if let Some(reaching) = remote(&at, &deployed, tool, args.as_bytes(), link) {
                     let invoked = reaching.await;
@@ -252,6 +260,7 @@ pub(crate) fn syscalls(runtime: Weak<Berm>, calls: Calls) -> Syscall {
                         at.journal.clone(),
                         at.meters.clone(),
                         stack,
+                        None,
                         None,
                         Some(&at),
                     )

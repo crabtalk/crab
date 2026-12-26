@@ -26,7 +26,7 @@ Read one domain's stored audit, of any age, without reading the site:
 crab call {{service}} report '{"site":"example.com"}'
 ```
 
-It answers the stored `report`, how many stored audits scored `below` it and how many there are (`of`), and `scores`, how many passed each of 0 to 9 checks; null for a domain never audited. It needs no sign-in.
+It answers the stored `report`, how many stored audits scored `below` it and how many there are (`of`), and `scores`, how many passed each of 0 to 9 checks; null for a domain never audited. Through the service's own MCP server, it needs no sign-in.
 
 Agents call all three through the service's own MCP server or through [CrabTalk MCP](https://crabtalk.ai/docs/platform/mcp).
 
@@ -44,7 +44,7 @@ Agents call all three through the service's own MCP server or through [CrabTalk 
 | `discovery_files` | The site publishes none of the API catalog, MCP Server Card, Agent Skills index, A2A agent card, OAuth protected resource metadata, `auth.md` or AI catalog, or one isn't valid JSON | `fix` |
 | `mcp_server` | No MCP server answers `initialize` at the endpoint the Server Card names, `mcp.<domain>/`, `mcp.<domain>/mcp` or `<domain>/mcp` | `info` |
 
-The sample pages are the home page and four the sitemaps list, at their start, a quarter, half and three quarters of the way, among those `robots.txt` lets `CrabTalk-AEO` read; when `robots.txt` doesn't answer or answers 5xx, only the home page.
+The sample pages are the home page and four the sitemaps list, at their start, a quarter, half and three quarters of the way, among those `robots.txt` lets `CrabTalk-AEO` read; when `robots.txt` doesn't answer, or answers 5xx or 429, only the home page.
 
 ## What it keeps
 
@@ -54,7 +54,7 @@ The service keeps each domain's latest report, replacing it at each audit. A dom
 
 - Requests carry `User-Agent: CrabTalk-AEO/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`, and a site may answer it differently from the crawlers it names. No JavaScript runs.
 - A request waits eight seconds and follows up to three redirects; sample pages answer as they are. A `robots.txt`, sitemap or sample page that doesn't answer in time raises no issue; a home page that doesn't answer fails the audit, with the reason.
-- Up to eight sitemaps are read, each up to 8 MiB, and up to 50,000 of the site's pages from them. A page is read up to 4 MiB and parsed up to 512 KiB without its scripts, styles and SVG.
+- Up to eight sitemaps are read, each up to 8 MiB, and up to 50,000 of the site's pages from them. A page is read up to 4 MiB, and one still over 512 KiB without its scripts, styles and SVG isn't checked.
 - `audits` answers 50 audits a page, up to 200 with `limit`; pass a page's `next` as `after`.
 
 [Source deployment](https://github.com/crabtalk/crab/blob/main/services/README.md#building-from-source) · [Rust API](https://github.com/crabtalk/crab/blob/main/services/web/aeo/LIBRARY.md)

@@ -3,17 +3,26 @@
 use crate::account::{auth::Client, billing::SubscriptionStatus};
 use serde::{Deserialize, Serialize};
 
-/// What a member may do in an org. An owner administers it — members, teams,
-/// keys, billing, and publishing; everything else is `member`.
+/// What a member may do in an account. A `member` uses its apps, private ones
+/// included; an `editor` also publishes, changes app settings and reads runs;
+/// an `owner` also holds its members, keys and bills, and deletes apps.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
     Owner,
+    Editor,
     #[default]
     Member,
 }
 berm_api::text_enum!(Role);
+
+impl Role {
+    /// Whether it publishes apps and changes their settings.
+    pub fn edits(self) -> bool {
+        matches!(self, Role::Owner | Role::Editor)
+    }
+}
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,7 +172,7 @@ pub struct CreateOrgRequest {
 pub struct CreateOrgResponse {
     #[serde(flatten)]
     pub org: Org,
-    /// Stripe Checkout URL for the org's Go subscription; the org is active
+    /// Stripe Checkout URL for the org's Pro subscription; the org is active
     /// once it is paid.
     pub checkout_url: String,
 }
@@ -191,55 +200,6 @@ pub struct UpdateOrgRequest {
     /// Replaces every link: at most 4 `https://` URLs under 512 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub links: Option<Vec<String>>,
-}
-
-/// A group of an org's members that gates access. Membership overlaps: a
-/// person can hold several teams.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Team {
-    pub org_id: String,
-    /// URL segment, unique within the org: 1–39 chars of `[a-z0-9-]`.
-    pub slug: String,
-    pub name: String,
-    /// How many of the org's members hold this team.
-    pub member_count: i64,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TeamMember {
-    pub org_id: String,
-    pub team: String,
-    pub user_id: String,
-    /// When they joined this team, not when their account was created.
-    pub created_at: i64,
-    pub name: String,
-    pub handle: Option<String>,
-    pub avatar: Option<String>,
-    /// `None` only for a member that is itself an org; a person always has one.
-    pub email: Option<String>,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CreateTeamRequest {
-    /// 1–39 chars of `[a-z0-9-]`, not starting or ending with `-`.
-    pub slug: String,
-    pub name: String,
-}
-
-/// Partial update of a team. Absent fields are left alone.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct UpdateTeamRequest {
-    /// A new slug: the segment in the team's URL. Its memberships follow it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slug: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
 }
 
 /// A pending invitation to join an org. Becomes a [`Member`] when the

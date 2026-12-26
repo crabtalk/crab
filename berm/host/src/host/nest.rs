@@ -13,9 +13,11 @@ use anyhow::{Result, bail};
 use berm::{Caller, Calls, Callsite, Ended, Enter, Meter, Now, Ran};
 use berm_api::{
     address::Address,
-    host::{Kind, Link, NestedCall, Outcome, Reply, Source, User},
+    host::{Allowance, Failure, Kind, Link, NestedCall, Outcome, Reply, Source, User},
 };
+use parking_lot::RwLock;
 use std::{
+    collections::HashMap,
     sync::{Arc, Weak},
     time::Instant,
 };
@@ -23,7 +25,8 @@ use std::{
 /// How `host`'s services call services, `depth` deep at most, committing
 /// through `commits`, with `observe` told of each invocation, `now` the
 /// clock `berm.now` answers, and each service drawing from its scope's pool of
-/// `pools`.
+/// `pools` and held to its scope's allowance of `allowances`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn calls<E: Env>(
     host: &Weak<Inner<E>>,
     depth: u32,
@@ -32,6 +35,7 @@ pub(crate) fn calls<E: Env>(
     observe: E::Observe,
     now: Now,
     pools: Arc<Pools>,
+    allowances: Arc<RwLock<HashMap<String, Allowance>>>,
 ) -> Calls {
     Calls {
         depth,
@@ -40,9 +44,7 @@ pub(crate) fn calls<E: Env>(
             Arc::new(move |at: &Callsite, target: &str, _: &str| {
                 let key = resolve(at, target)?;
                 let alive = host::alive(&host)?;
-                if host::split(&key).0 == host::split(&at.service).0
-                    && alive.holds.holds(host::split(&key).0)
-                {
+                if host::split(&key).0 == host::split(&at.service).0 && alive.holds.holds(&key) {
                     bail!("{target} is held");
                 }
                 if host::split(&key).0 == host::split(&at.service).0 && alive.stops.stopped(&key) {
@@ -146,18 +148,28 @@ pub(crate) fn calls<E: Env>(
                         .iter()
                         .map(|service| service.to_string())
                         .collect(),
+                    left: link.left,
                 };
                 let at = at.clone();
                 Some(Box::pin(async move {
+                    let reached = match peer {
+                        Some(peer) => host.peers.link(&peer, &service, &tool, args, link).await,
+                        None => host.peers.call(&service, &tool, args, link).await,
+                    };
                     let Reply {
                         result,
                         denied,
                         meters,
+                        spent,
                         ..
-                    } = match peer {
-                        Some(peer) => host.peers.link(&peer, &service, &tool, args, link).await?,
-                        None => host.peers.call(&service, &tool, args, link).await?,
-                    };
+                    } = reached.inspect_err(|error| {
+                        if let Some(spent) =
+                            error.downcast_ref::<Failure>().and_then(Failure::spent)
+                        {
+                            at.spend(spent);
+                        }
+                    })?;
+                    at.spend(spent);
                     for (service, tools) in meters {
                         for (tool, used) in tools {
                             at.meter_of(&service, &tool, used);
@@ -168,6 +180,9 @@ pub(crate) fn calls<E: Env>(
             })
         },
         pool: Arc::new(move |service: &str| pools.pool(host::split(service).0)),
+        allowed: Arc::new(move |service: &str| {
+            allowances.read().get(host::split(service).0).copied()
+        }),
     }
 }
 

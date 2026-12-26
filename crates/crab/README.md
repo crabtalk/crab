@@ -79,18 +79,23 @@ The build embeds `[schedules]` in the image. Every deploy applies those schedule
 
 ## Developing
 
-`crab node start` runs the local node on `127.0.0.1:7777` in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `node.log` under its data root. It is one per machine and knows nothing of directories. Services reach it through `crab deploy` on the context `node`, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab node status` prints its pid, data root and start, and `crab node stop` stops it.
+`crab node start` runs the local node on `127.0.0.1:7777` in the foreground until Ctrl-C; `-d`/`--detach` starts it in the background, writing to `node.log` under its data root. It is one per machine and knows nothing of directories. Services reach it through `crab deploy` on the context `node`, which starts it in the background when nothing answers. `crab deploy [dir]` selects the service in that directory, or all Cargo workspace services beneath it with a `crab.toml`. The directory defaults to `.`; `-p <name>`, repeatable, selects services by name anywhere in the workspace instead. `crab start` and `crab stop` serve and stop services, named or the same set, keeping what they committed, and `crab ls` shows which run. `crab rm` with no name deletes the same set, permanently, after asking. `crab node status` prints its pid, data root and start, and `crab node stop` stops it. A node keeps running the `crab` it started with; commands that find it older than theirs say to restart it.
 
 | File | Written by | Override |
 |---|---|---|
 | `~/.crab/contexts.toml` | `crab auth login`, `crab context` | `CRAB_CONFIG` names the directory |
 | `~/.config/crab/node.toml` | you; no command writes it | `--config-file` |
 | `~/.local/share/crab/`: `node.db`, `node.log`, `images/`, `databases/`, `cache/` | the node | `--data-root`, or `data_root` in `node.toml` |
+| `~/.cache/crab/release.json` (`%LOCALAPPDATA%\crab\release.json` on Windows) | the update check | `XDG_CACHE_HOME` |
 | `$XDG_RUNTIME_DIR/crab/` (`$TMPDIR/crab-<uid>/` without it) | the node, while it runs | `--exec-root`, or `exec_root` in `node.toml` |
 
 `node.toml` takes `addr`, `data_root`, `exec_root`, `max_call_depth`, `max_cpu_millis` and `max_call_seconds`, every key optional. A flag to `crab node start` wins over its key for that run and is never saved. `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the defaults; on Windows they are `%APPDATA%\crab` and `%LOCALAPPDATA%\crab`.
 
 `crab --context node auth status` probes the local node at `/meta/health`. On Cloud, `crab auth status` also reads the current credential through `GET /auth/status`: its type and expiry, and for keys, their account, permissions, daily budget and spend, and priced-service grants. This needs no management scope; the selected account stays separate from the credential’s account. Plan details appear when usage access permits them.
+
+## Updates
+
+`crab update` replaces `crab` with the latest release. About once a day a command also asks GitHub, while it works, whether a newer release is out, and says so on stderr when it ends. It never waits for the answer: a command that ends first says nothing, and the next one to run an hour or more later asks again. When a command fails on a `crab.toml` key, a subcommand or a flag this `crab` doesn't know, or on `E0118`, it names the newer release already seen. The check is off when `CI` or `CRAB_NO_UPDATE_CHECK` is set.
 
 ## Contexts
 
@@ -120,15 +125,15 @@ Contexts are kept in `~/.crab/contexts.toml`.
 
 `crab auth login` opens a browser approval page and prints its link and code. Approve the terminal while signed in to the intended account. The CLI saves that personal session as the `cloud` context. On a machine without a browser, open the printed link on another device. Cloud CLI sessions open a browser approval request for `crab rm`. API keys with `services:write` remove services directly. API keys reach only operations their permissions allow; identity, payment and security operations require a personal session.
 
-`crab auth login --device` requests a dedicated agent key. It prints a link and a code and waits while a person signed in to Cloud reviews the connection name, account, permissions and daily budget. The default name is `crab (<context>)`; `--name` chooses the context. The key initially requests the standard read permissions and a $5 daily budget. Manage or revoke it under Settings → API keys. Existing personal sessions remain active; reconnect the agent and revoke its old session under Settings → Security to switch it to a key.
+`crab auth login --device` requests a key for this computer, which every agent on it shares, and keeps it as the context `cloud`. It prints a link and a code and waits while a person signed in to Cloud reviews the key's name, account, permissions and daily budget. When this computer is already signed in, it uses that sign-in and makes no new key; one whose key was revoked or expired is replaced. The key is named after the computer; an agent on a machine of its own gives its name, as `--key-name grok-bot`. When an active key on the account has the name, the person chooses on the approval page to replace it or keep both. `--name` names another context, for a second account. The key initially requests the standard read permissions and a $5 daily budget. Manage or revoke it under Computers and API keys on the Account page. To swap a personal session for a key, run `crab auth logout` first, then revoke the old session under Signed-in devices on the Account page.
 
-`crab billing plans` lists Cloud plans with the compute each includes a period and their limits, then the rates, the same on every plan. On a local context it asks you to sign in with `crab auth login`.
+`crab billing plans` lists Cloud plans with what each includes and their limits, then the pay as you go rates, the same on every plan. On a local context it asks you to sign in with `crab auth login`.
 
-`crab billing` shows the plan's compute used of what it includes, any overage and what of it was collected, prepaid and what of it expires within 30 days, auto-refill, the card, and when a held account's services are retired. A plan's included usage pays compute only; priced tools and rotating IPs are paid from prepaid. `crab billing refill --amount 20 --below 5 --cap 100` refills prepaid under $5, at most $100 a month.
+`crab billing` shows the plan's calls used and left, what pay as you go comes to and what of it was collected while it is on, prepaid and what of it expires within 30 days, auto-refill, the card, and when a held account's services are retired. On Pro, pay as you go covers calls past the plan's uses and what a call uses past the amount the plan includes in it, up to the limit the owner sets, $0 by default. Priced tools and rotating IPs are paid from prepaid. `crab billing refill --amount 20 --below 5 --cap 100` refills prepaid under $5, at most $100 a month.
 
-Verified on GitHub, Free runs your services on the compute it includes each UTC month; once that is used, calls wait for the next month, and services and data are kept. `crab billing plans` shows the current amounts and verification terms.
+Free includes a number of calls each UTC month, and what each may use; once the calls are used, the rest wait for the next month, and services and data are kept. `crab billing plans` shows the current amounts.
 
-`crab billing verify` verifies the account on the GitHub account it signs in with, which lets it deploy on Free: the GitHub account meets the age and stars `crab billing plans` shows, counting its own public repositories, and has verified no other account. When the check fails, it prints a link instead, `https://crabtalk.ai/verify/WDJB-MJHT`, whose page connects GitHub to the account and verifies it, or says why it cannot. `crab billing plan` and `credit` ask a person to pay: each prints a link, `https://crabtalk.ai/pay/WDJB-MJHT`, whose page shows the account, the price and `--for`, and takes the payment or a decline. The code also works typed at `https://crabtalk.ai/pay`, and lasts 30 minutes. A refusal from Cloud that names a code, as `Error: 402 [E0001]: …`, ends with `crab explain E0001`, which prints what it means and what to do about it; the same explanations are at `https://crabtalk.ai/docs/errors/introduction`. `crab request <code> --wait` follows a request: it returns once the request is done, declined or expired, and fails unless it was done. `crab request <code> --expire` ends one now, as if its time had run out; secrets already saved through it stay set.
+`crab billing plan` and `credit` ask a person to pay: each prints a link, `https://crabtalk.ai/pay/WDJB-MJHT`, whose page shows the account, the price and `--for`, and takes the payment or a decline. The code also works typed at `https://crabtalk.ai/pay`, and lasts 30 minutes. A refusal from Cloud that names a code, as `Error: 402 [E0001]: …`, ends with `crab explain E0001`, which prints what it means and what to do about it; the same explanations are at `https://crabtalk.ai/docs/errors/introduction`. `crab request <code> --wait` follows a request: it returns once the request is done, declined or expired, and fails unless it was done. `crab request <code> --expire` ends one now, as if its time had run out; secrets already saved through it stay set.
 
 ```sh
 crab auth login
@@ -139,8 +144,7 @@ crab earnings                  # what the account's priced tools earned, a month
 crab earnings connect          # opens Stripe's onboarding of the account's payout account, a US one
 crab earnings dashboard        # opens the payout account's Stripe dashboard
 crab billing                   # plan, usage, prepaid, refill, card
-crab billing verify
-crab billing plan go --for "Go, to run the crawler past Free"
+crab billing plan pro --for "Pro, to run the crawler past Free"
 crab request WDJB-MJHT --wait
 crab explain E0001             # what an error's code means and what to do about it
 crab feedback "the guide skips setting the var"   # tell CrabTalk, with no sign-in and nothing about you sent
@@ -149,6 +153,7 @@ crab key create ci --days 90
 crab app ls
 crab domain add acme/search mcp.acme.dev   # serve a service's MCP server at a hostname of yours
 crab org create acme
+crab org invite acme bob@example.com --editor   # may publish and change app settings
 crab --org acme billing
 ```
 
@@ -179,7 +184,7 @@ steps:
 
 Service code calls a running deployment with `berm_lang::call("owner/service", tool, args)` without a `calls` declaration. Cross-account targets must be public and accept service callers; priced calls charge the calling service's account. `crab inspect owner/service --idl` writes `idls/service.json`, retaining its owner for generated calls.
 
-Before deployment, measure the built WebAssembly tool on the local node with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 300,000,000 µs CPU (5 min), 1,000,000 rows read, 1,000,000 written and 128 MiB memory; a tool that declares no CPU budget gets 100 ms. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; CLI call meters include nested calls. See [Sizing a budget](https://crabtalk.ai/docs/platform/budgets#size-a-budget-before-deployment).
+Before deployment, measure the built WebAssembly tool on the local node with the largest supported workloads, add headroom, and check every key against the destination's ceilings. Default ceilings are 300,000,000 µs CPU (5 min), 1,000,000 rows read, 1,000,000 written and 128 MiB memory; a tool that declares no CPU budget gets 100 ms, or what the account's plan includes in one call on Cloud. Rebuild and retest under the chosen budget. Native tests and image builds do not establish that it fits; a tool's budget also covers the calls it makes to other services, which CLI call meters include. See [Sizing a budget](https://crabtalk.ai/docs/platform/budgets#size-a-budget-before-deployment).
 
 `status({})` reads the current credential and access on Cloud without `keys:read`; on the local MCP endpoint it reports the unverified caller, or no caller.
 
@@ -197,7 +202,7 @@ crab budget bench services/web/aeo audit --cases cases.jsonl --runs 10
 
 `bench DIRECTORY TOOL` builds and runs JSON Lines workloads on a temporary local node. Cases supply argument objects and HTTP responses, including headers, body files and optional response delays. Each case starts with a fresh migrated database; repetitions share its state. `--live-http` sends real requests instead of fixtures. The command uploads nothing.
 
-The report measures the tool's own CPU, rows and peak memory and suggests a budget with 1.5× headroom. Checks use runtime default ceilings. Incomplete runs and unexpected failures prevent a suggestion; an over-ceiling suggestion is reported without clipping. Exit `2` means the workload or budget did not pass. The whole-chain cost estimate uses rates from the signed-in Cloud context. With `--offline`, without a Cloud login, or when the rates request fails, the report gives measurements only. `--json` gives structured measurements with null costs when rates are unavailable. [Case format and limits](https://crabtalk.ai/docs/platform/bench).
+The report measures the tool's own CPU, its SQL included, with its rows and peak memory, and suggests a budget with 1.5× headroom that also covers the calls it makes to other services. Checks use runtime default ceilings. Incomplete runs and unexpected failures prevent a suggestion; an over-ceiling suggestion is reported without clipping. Exit `2` means the workload or budget did not pass. The whole-chain cost estimate uses rates from the signed-in Cloud context. With `--offline`, without a Cloud login, or when the rates request fails, the report gives measurements only. `--json` gives structured measurements with null costs when rates are unavailable. [Case format and limits](https://crabtalk.ai/docs/platform/bench).
 
 ## Publication and images
 

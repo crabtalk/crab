@@ -1,6 +1,6 @@
-//! What a chain wrote and emitted, held until its first call returns.
+//! What a chain wrote, emitted and armed, held until its first call returns.
 //!
-//! `berm.set`, `berm.delete` and `berm.emit` land here, not in the host. A chain whose first
+//! `berm.set`, `berm.delete`, `berm.emit` and `berm.call.after` land here, not in the host. A chain whose first
 //! call returns a result hands the whole of it back from [`crate::Service::call`]
 //! as [`Changes`]; one that fails, traps or runs past its deadline hands back
 //! nothing. A nested call that fails takes its own entries with it, and the
@@ -17,7 +17,7 @@ use std::{
     sync::Arc,
 };
 
-/// Bytes of keys, values, topics and data one chain may hold before the next
+/// Bytes of keys, values, topics, data and wakes one chain may hold before the next
 /// entry is refused.
 pub const LIMIT: usize = 16 << 20;
 
@@ -28,6 +28,8 @@ pub struct Changes {
     pub writes: Vec<Write>,
     /// Every log, in the order the chain emitted it.
     pub logs: Vec<Log>,
+    /// The last wake each service armed.
+    pub wakes: Vec<Armed>,
 }
 
 /// One key a service wrote, or removed when `value` is `None`.
@@ -44,6 +46,18 @@ pub struct Log {
     pub service: Arc<str>,
     pub topics: Vec<String>,
     pub data: String,
+}
+
+/// A wake one service armed.
+#[derive(Debug, Clone)]
+pub struct Armed {
+    /// The service that armed it.
+    pub by: Arc<str>,
+    /// When it is due, on the host's clock.
+    pub due: u64,
+    pub service: String,
+    pub tool: String,
+    pub args: String,
 }
 
 /// Where in a [`Journal`] a nested call began.
@@ -69,6 +83,7 @@ struct Entries {
 enum Entry {
     Write(Write),
     Log(Log),
+    Wake(Armed),
 }
 
 impl Journal {
@@ -90,6 +105,12 @@ impl Journal {
         self.push(size, Entry::Log(log))
     }
 
+    /// Hold one wake.
+    pub(crate) fn arm(&self, wake: Armed) -> Result<()> {
+        let size = wake.service.len() + wake.tool.len() + wake.args.len();
+        self.push(size, Entry::Wake(wake))
+    }
+
     /// What `service` last wrote under `key` in this chain, if it has:
     /// `Some(None)` when it removed the key.
     pub(crate) fn read(&self, service: &str, key: &str) -> Option<Option<Vec<u8>>> {
@@ -97,7 +118,7 @@ impl Journal {
         let at = *entries.last.get(service)?.get(key)?;
         match &entries.list[at] {
             Entry::Write(write) => Some(write.value.clone()),
-            Entry::Log(_) => None,
+            Entry::Log(_) | Entry::Wake(_) => None,
         }
     }
 
@@ -109,6 +130,9 @@ impl Journal {
         }
         for log in changes.logs {
             self.emit(log)?;
+        }
+        for wake in changes.wakes {
+            self.arm(wake)?;
         }
         Ok(())
     }
@@ -140,7 +164,8 @@ impl Journal {
         }
     }
 
-    /// Everything held, with each key's writes collapsed to its last.
+    /// Everything held, with each key's writes and each service's
+    /// wakes collapsed to the last.
     pub(crate) fn take(&self) -> Changes {
         let list = {
             let mut entries = self.0.lock();
@@ -149,17 +174,22 @@ impl Journal {
         };
         let mut writes = BTreeMap::new();
         let mut logs = Vec::new();
+        let mut wakes = BTreeMap::new();
         for entry in list {
             match entry {
                 Entry::Write(write) => {
                     writes.insert((write.service.clone(), write.key.clone()), write);
                 }
                 Entry::Log(log) => logs.push(log),
+                Entry::Wake(wake) => {
+                    wakes.insert(wake.by.clone(), wake);
+                }
             }
         }
         Changes {
             writes: writes.into_values().collect(),
             logs,
+            wakes: wakes.into_values().collect(),
         }
     }
 
@@ -167,7 +197,7 @@ impl Journal {
         let mut entries = self.0.lock();
         if entries.bytes + size > LIMIT {
             return Err(Refused(format!(
-                "the chain already holds {} bytes of writes and logs, of {LIMIT}",
+                "the chain already holds {} bytes of writes, logs and wakes, of {LIMIT}",
                 entries.bytes
             ))
             .into());

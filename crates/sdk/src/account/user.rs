@@ -42,6 +42,10 @@ pub struct AuthMe {
     /// and `unpaid` mean it ended. `plan` is the entitlement.
     pub subscription: Option<Subscription>,
     pub orgs: Vec<Org>,
+    /// Other people's personal accounts they are a member of, while those pay
+    /// for a plan. Each answers under `/users/{user}`.
+    #[serde(default)]
+    pub joined: Vec<Org>,
 }
 
 /// Partial update of the authenticated user. Every field is optional; an

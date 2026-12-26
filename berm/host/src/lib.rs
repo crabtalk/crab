@@ -11,7 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use berm::bound::cpu::Overrun;
-use berm_api::{Failed, UnspokenAbi, host::Failure};
+use berm_api::{Failed, UnknownPart, UnspokenAbi, host::Failure};
 use serde_json::Value;
 use std::fmt;
 
@@ -62,14 +62,14 @@ pub struct Denied {
 impl Denied {
     pub fn manifest(error: anyhow::Error) -> Self {
         let denied = deny(StatusCode::BAD_REQUEST, format!("{error:#}"));
-        if error.is::<UnspokenAbi>() {
-            denied.explained(Self::UNSPOKEN_ABI)
+        if error.is::<UnspokenAbi>() || error.is::<UnknownPart>() {
+            denied.explained(Self::IMAGE_FORMAT)
         } else {
             denied
         }
     }
 
-    pub(crate) const UNSPOKEN_ABI: &str = "E0118";
+    pub(crate) const IMAGE_FORMAT: &str = "E0118";
 
     pub(crate) const DATA_UNAVAILABLE: &str = "E0079";
     pub(crate) const SEEDED: &str = "E0080";
@@ -135,6 +135,19 @@ impl std::error::Error for Denied {}
 #[derive(Debug)]
 pub struct InRunLogs;
 
+impl InRunLogs {
+    /// Why a call that ended in `error` did not work, as its run logs say it.
+    pub(crate) fn reason(error: &anyhow::Error) -> String {
+        let marked = usize::from(error.is::<Self>());
+        let causes: Vec<String> = error
+            .chain()
+            .skip(marked)
+            .map(ToString::to_string)
+            .collect();
+        causes.join(": ")
+    }
+}
+
 impl fmt::Display for InRunLogs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("the call failed on the host; its run logs say why")
@@ -162,9 +175,9 @@ impl From<anyhow::Error> for Denied {
             return deny(StatusCode::GATEWAY_TIMEOUT, e.to_string())
                 .explained(berm::bound::watchdog::Expired::EXPLANATION);
         }
-        if e.is::<Overrun>() {
+        if let Some(overrun) = e.downcast_ref::<Overrun>() {
             return deny(StatusCode::SERVICE_UNAVAILABLE, e.to_string())
-                .explained(Overrun::EXPLANATION);
+                .explained(overrun.explanation());
         }
         if e.is::<berm::MemoryLimit>() {
             return deny(StatusCode::TOO_MANY_REQUESTS, e.to_string()).explained(Self::MEMORY);

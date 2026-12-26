@@ -14,6 +14,7 @@ use berm::{Calls, clock};
 use berm_api::project::Project;
 use clap::Args;
 use reqwest::StatusCode;
+use self_update::{cargo_crate_version, version};
 use std::{
     env,
     ffi::OsString,
@@ -62,8 +63,8 @@ pub struct Start {
     /// costs ~720 bytes of it, and 64 MiB of guest address space.
     #[arg(long)]
     pub max_call_depth: Option<u32>,
-    /// How many milliseconds of CPU one call may spend, nested calls
-    /// excluded.
+    /// How many milliseconds of CPU one call may spend, with the calls
+    /// it makes.
     #[arg(long)]
     pub max_cpu_millis: Option<u64>,
     /// How many seconds a call may run before it is stopped.
@@ -155,8 +156,9 @@ pub fn start(start: &Start) -> Result<()> {
     if start.detach {
         let at = config.url();
         return match runtime::wait(ask(&at)) {
-            Ok(Some(_)) => {
+            Ok(Some(status)) => {
                 eprintln!("the node is already running on {at}");
+                stale(&status, cargo_crate_version!());
                 Ok(())
             }
             Ok(None) => bail!("something other than the node answers on {at}"),
@@ -203,6 +205,7 @@ fn run(config: &Config, live: Vec<(String, PathBuf, Project)>) -> Result<()> {
                 pid: process::id(),
                 data_root,
                 since: clock::now(),
+                version: Some(cargo_crate_version!().to_owned()),
             },
             live.iter()
                 .map(|(service, dir, project)| (service.clone(), project.ui.dist(dir)))
@@ -232,7 +235,10 @@ pub fn up(base: &str) -> Result<()> {
         return Ok(());
     }
     match runtime::wait(ask(&at)) {
-        Ok(Some(_)) => Ok(()),
+        Ok(Some(status)) => {
+            stale(&status, cargo_crate_version!());
+            Ok(())
+        }
         Ok(None) => bail!("something other than the node answers on {at}"),
         Err(_) => spawn(&config, Vec::new()),
     }
@@ -296,6 +302,7 @@ pub fn status(json: bool) -> Result<()> {
         Ok(None) => bail!("something other than the node answers on {at}"),
         Err(_) => bail!("no node on {at}"),
     };
+    stale(&status, cargo_crate_version!());
     if json {
         return terminal::json(&status);
     }
@@ -306,6 +313,28 @@ pub fn status(json: bool) -> Result<()> {
     );
     println!("data root  {}", status.data_root.display());
     Ok(())
+}
+
+/// Say to restart the node at `node.toml`'s address when it runs a `crab`
+/// older than `version`.
+pub fn updated(version: &str) {
+    if let Ok(config) = Config::load()
+        && let Ok(Some(status)) = runtime::wait(ask(&config.url()))
+    {
+        stale(&status, version);
+    }
+}
+
+/// Say to restart the node `status` describes when it is older than `current`.
+fn stale(status: &Status, current: &str) {
+    let running = match &status.version {
+        Some(version) if !version::bump_is_greater(version, current).unwrap_or(false) => return,
+        Some(version) => format!("crab {version}"),
+        None => "an older crab".to_owned(),
+    };
+    eprintln!(
+        "the local node still runs {running}; restart it with `crab node stop`, then `crab node start -d`"
+    );
 }
 
 /// Stop the node at `node.toml`'s address.

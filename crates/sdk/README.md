@@ -46,13 +46,13 @@ The token is a session token or an API key. Without `owner`, the client addresse
 
 A `429` that names its `Retry-After` is sent again after that wait, up to three times, unless its body streams. `Error::retryable` is true for transport failures, `429` and `5xx` only. A structured refusal carries its stable `code` (e.g. `orgs_closed`); branch on that rather than on the status.
 
-`PublicPlan::usage_micros` is the compute a plan includes each period, at the list rates `/meta/rates` serves. Plans may also carry an overage maximum and GitHub verification terms. `Period` answers what the period's compute cost (`compute_micros`) against what the plan includes (`included_micros`), the overage past it and what of that was collected. `Credit::micros` is prepaid, which pays priced tools and rotating IPs, with `expiring_micros` due within 30 days and the auto-refill settings. `Credit::recovery_until` is when a held account's services are retired.
+`PublicPlan::included` is what a plan includes each period, `call` what it includes in each call. Plans may also carry a pay as you go maximum and a ceiling on what one call may use. `Period` answers what was used of the plan, what pay as you go comes to at the rates `/meta/rates` serves (`compute_micros`) of its limit (`limit_micros`), and what of that was collected. `Credit::micros` is prepaid, which pays priced tools and rotating IPs, with `expiring_micros` due within 30 days and the auto-refill settings. `Credit::recovery_until` is when a held account's services are retired.
 
 ## Modules
 
 | Module    | Holds                                               |
 | --------- | --------------------------------------------------- |
-| `account` | Auth, users, orgs and teams, API keys, apps, billing |
+| `account` | Auth, users, orgs, API keys, apps, billing |
 | `services` | Services: deploys, secrets, meters, costs |
 | `system`  | `/meta` (version, rates) and feedback               |
 | `mcp` | Shared tool names and argument schemas, discovery and inspection types |

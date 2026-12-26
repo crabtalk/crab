@@ -3,7 +3,7 @@
 //! and the timer calls each when it is due.
 
 use crate::{
-    Denied, deny,
+    Denied, InRunLogs, deny,
     env::{Env, Peers},
     execution::Invoked,
     host::{self, Host, Inner},
@@ -13,7 +13,7 @@ use crate::{
 use anyhow::{Result, bail};
 use axum::http::StatusCode;
 use berm::{
-    Callsite, Meter, Syscall,
+    Armed, Callsite, Meter, Syscall,
     syscall::after,
     tape::{Recorder, Taping},
 };
@@ -34,9 +34,9 @@ const CLAIM: i64 = 32;
 /// Milliseconds a wake fired on a peer has to finish in.
 const TIMEOUT: u64 = 60_000;
 
-/// `berm.call.after`: hold the wake for the service arming it, once its target
+/// `berm.call.after`: check the wake a service arms, held once its target
 /// is one of its own tools or a public tool of a deployed service in its
-/// scope, metering the row it writes. A target on a peer is checked there when
+/// scope, metering the row its commit writes. A target on a peer is checked there when
 /// the wake fires.
 pub(crate) fn syscall<E: Env>(host: &Weak<Inner<E>>) -> Syscall {
     let host = host.clone();
@@ -72,24 +72,17 @@ pub(crate) fn syscall<E: Env>(host: &Weak<Inner<E>>) -> Syscall {
                     wake.tool
                 );
             }
-            let due =
-                ((host.now)() as i64).saturating_add(i64::try_from(wake.delay).unwrap_or(i64::MAX));
-            table::arm(
-                &host.store,
-                scope,
-                name,
-                service,
-                &wake.tool,
-                &wake.args,
-                due,
-            )
-            .await?;
             at.meter(Meter {
                 written: 1,
                 ..Meter::default()
             });
-            host.waking.notify_one();
-            Ok(())
+            Ok(Armed {
+                by: at.service.clone(),
+                due: (host.now)().saturating_add(wake.delay),
+                service: service.to_owned(),
+                tool: wake.tool,
+                args: wake.args,
+            })
         }
     })
 }
@@ -138,7 +131,7 @@ impl<E: Env> Host<E> {
     pub async fn run_cron(&self, service: &str, tool: &str) -> Result<CronJob, Denied> {
         self.deployed(service)?;
         let (scope, name) = host::split(service);
-        let paused = if self.holds.holds(scope) {
+        let paused = if self.holds.holds_wakes(service) {
             Some("held")
         } else if self.stops.stopped(service) {
             Some("stopped")
@@ -233,6 +226,7 @@ impl<E: Env> Host<E> {
                     query: false,
                     timeout: TIMEOUT,
                     stack: vec![key.clone()],
+                    left: None,
                 };
                 let Reply { result, .. } = self
                     .peers
@@ -250,7 +244,11 @@ impl<E: Env> Host<E> {
                 return Ok(());
             };
             let _slot = self.gate.acquire().await?;
-            if self.stopped(&key) || self.stopped(&from) || self.holds.holds(&wake.scope) {
+            if self.stopped(&key)
+                || self.stopped(&from)
+                || self.holds.holds_wakes(&key)
+                || self.holds.holds_wakes(&from)
+            {
                 deferred = true;
                 return Ok(());
             }
@@ -295,7 +293,7 @@ impl<E: Env> Host<E> {
                 Source::Service,
                 &from,
                 outcome,
-                invoked.as_ref().ok(),
+                invoked.as_ref().map_err(InRunLogs::reason),
                 (outcome == Outcome::Failed).then(|| {
                     calls::ran_with(&wake.tool, wake.args.as_bytes(), None, None, &target.digest)
                 }),

@@ -4,19 +4,18 @@ use std::{fs, process::Command};
 use tokio::{net::TcpListener, task};
 
 #[tokio::test(flavor = "multi_thread")]
-async fn pricing_commands_show_included_usage_and_one_set_of_rates() {
+async fn pricing_commands_show_what_plans_include_and_one_set_of_rates() {
     let list = json!({
         "runs": 120_000_000, "overage": 24_000, "read": 120_000,
         "written": 120_000_000, "held": 16, "rotating": 1_000_000
     });
     let catalog = json!([
         {
-            "slug": "free", "accounts": ["user"], "usage_micros": 1_000_000,
-            "price_micros": null, "included": {}, "memory": 0
+            "slug": "free", "price_micros": null, "included": {"uses": 50_000}, "memory": 0
         },
         {
-            "slug": "go", "accounts": ["user", "org"], "usage_micros": 5_000_000,
-            "price_micros": 5_000_000, "included": {}, "memory": 0
+            "slug": "pro",
+            "price_micros": 10_000_000, "included": {"uses": 1_000_000}, "memory": 0
         }
     ]);
     let metering = json!({"rates": list, "included_cpu": 100, "max_log": 16384});
@@ -60,8 +59,8 @@ owner = {{ user = "test-account" }}
     );
 
     let shown: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(shown["plans"][0]["usage_micros"], 1_000_000);
-    assert_eq!(shown["plans"][1]["usage_micros"], 5_000_000);
+    assert_eq!(shown["plans"][0]["included"]["uses"], 50_000);
+    assert_eq!(shown["plans"][1]["included"]["uses"], 1_000_000);
     assert_eq!(shown["rates"]["included_cpu"], 100);
     assert_eq!(shown["rates"]["rates"], list);
 }

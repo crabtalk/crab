@@ -24,12 +24,12 @@ crab call {{service}} changes '{}'
 - Pages are compared as Markdown, section by section, cut at headings of level one to three. A line moved within a section, or a section moved within the page, is no change, and blank lines are ignored.
 - An HTML page's head is compared too, as a section with the anchor `head`: its `<title>`, meta description, the canonical that applies to it, its robots meta tags and its JSON-LD `@type`s, one `name: value` line each. Watch `…#head` to follow only those.
 - A plain-text file, such as `/robots.txt` or `/llms.txt`, is watched like a page: its lines are compared, and `#` headings in it cut sections as in Markdown.
-- A sitemap, such as `/sitemap.xml`, is watched as its sorted page URLs, one a line: a page the site adds is an added line, one it drops a removed line. A sitemap index answers its child sitemaps the same way; watch a child for its pages. A sitemap is read up to 4 MiB, a read that isn't a complete sitemap writes no version, and gzipped sitemaps are not read.
+- A sitemap, such as `/sitemap.xml`, is watched as its sorted page URLs, one a line: a page the site adds is an added line, one it drops a removed line. A sitemap index answers its child sitemaps the same way; watch a child for its pages. A sitemap whose URL ends in `.xml` is read up to 4 MiB and any other up to 512 KiB, a read that isn't a complete sitemap writes no version, and gzipped sitemaps are not read.
 - A section watched by its fragment reports only that section. Its anchor is the heading's own link fragment, else the heading lowercased with spaces as `-` and other punctuation dropped.
 
 ## Limits
 
-- A caller watches up to 20 pages. A page is checked until 30 days after you last call `watch` or `changes`; calling `changes` again keeps all your pages checked. Versions are kept for 365 days, and a page's latest always.
+- A caller watches up to 20 pages. A page is checked until 30 days after you last call `watch` or `changes`; calling `changes` again keeps all your pages checked. While a page is checked, its versions are kept for 365 days and its latest always. Once it is no longer checked, all of them are deleted.
 - Requests carry `User-Agent: CrabTalk-Watch/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`. Each check reads the site's `robots.txt` and sitemaps, and a page `robots.txt` disallows to `CrabTalk-Watch` is not fetched and shows as `blocked`.
 - Watch reads the page its server sends and runs no JavaScript or sign-in. A page is asked for Markdown first; one answered with HTML is read up to 512 KiB, its main region, else its article, else its body, without navigation, footers and forms. A page that renders its text in the browser shows as `no text`. A page's head is read from its HTML; `Link` and `X-Robots-Tag` response headers are not.
 - `pages` shows each page as `pending` until first read, then `ok`, `no text`, `blocked` or `error`, with its last error.

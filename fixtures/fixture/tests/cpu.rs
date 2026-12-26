@@ -5,7 +5,10 @@ use berm::{
     Berm, Calls, Callsite, Config, Engine, Meters, Syscall, abi, bound::cpu::Overrun, chain,
     tape::Taping,
 };
-use berm_api::{Budget, Output};
+use berm_api::{
+    Budget, Output,
+    host::{Caller, Failure},
+};
 use berm_build::fixture;
 use berm_host::{Denied, test::TestHost};
 use std::{sync::Arc, thread, time::Duration};
@@ -76,6 +79,25 @@ async fn a_call_past_its_cpu_budget_is_stopped_on_a_fresh_thread() -> Result<()>
     .join()
     .expect("the CPU-budget worker panicked");
     let (host, ran) = ran?;
+    let caller: Caller = serde_json::from_value(serde_json::json!({"id":"alice"}))?;
+    let outside = host
+        .host
+        .call(
+            "fixture",
+            Some(&caller),
+            "spin",
+            br#"{"rounds":1000000000000}"#.to_vec(),
+            false,
+        )
+        .await
+        .expect_err("stopped for a caller outside too");
+    assert_eq!(Failure::from(&outside).launched(), Some(true));
+    let missing = host
+        .host
+        .call("fixture", Some(&caller), "missing", b"{}".to_vec(), false)
+        .await
+        .expect_err("no such tool");
+    assert_eq!(Failure::from(&missing).launched(), None);
     let error = ran.expect_err("the call is stopped");
     let message = format!("{error:#}");
     assert!(
@@ -87,7 +109,7 @@ async fn a_call_past_its_cpu_budget_is_stopped_on_a_fresh_thread() -> Result<()>
     assert_eq!(denied.explain, Some(Overrun::EXPLANATION));
     host.flush().await?;
     let logged = host.logs("fixture", Some("host")).await?;
-    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged.len(), 2, "{logged:?}");
     assert!(logged[0].data.contains("ran past its budget"), "{logged:?}");
     Ok(())
 }

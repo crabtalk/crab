@@ -93,14 +93,13 @@ pub(crate) fn guard(conn: &Connection, capture_wal: bool) -> Result<()> {
     Ok(())
 }
 
-/// What one statement answered: the reply's JSON, the rows it read and
-/// wrote, and the CPU time the thread running it spent, in microseconds.
+/// What one statement answered: the reply's JSON and the rows it read and
+/// wrote.
 pub struct Answer {
     pub json: String,
     pub readonly: bool,
     pub read: u64,
     pub written: u64,
-    pub cpu: u64,
 }
 
 pub(crate) fn readonly(conn: &Connection, sql: &str) -> Result<bool> {
@@ -110,14 +109,27 @@ pub(crate) fn readonly(conn: &Connection, sql: &str) -> Result<bool> {
     Ok(result?)
 }
 
-/// Run one of the service's statements.
+/// Run one of the service's statements, charging the CPU time this thread
+/// spends to its invocation, whether it answers or fails.
 pub(crate) fn run(conn: &Connection, statement: &Statement, read_only: bool) -> Result<Answer> {
     let params: Vec<serde_json::Value> =
         serde_json::from_str(&statement.params).context("the parameters are not a JSON array")?;
     let start = cpu::now();
     let deadline = statement.deadline;
     anyhow::ensure!(Instant::now() < deadline, watchdog::Expired);
-    conn.progress_handler(1000, Some(move || Instant::now() >= deadline))?;
+    let left = statement.cpu.as_ref().map_or(u64::MAX, |cpu| cpu.left);
+    let began = Instant::now();
+    conn.progress_handler(
+        1000,
+        Some(move || {
+            let now = Instant::now();
+            // A thread spends no more CPU than time has passed, and its CPU
+            // clock is the slower one to read.
+            now >= deadline
+                || (now.duration_since(began).as_nanos() >= u128::from(left)
+                    && cpu::now().saturating_sub(start) >= left)
+        }),
+    )?;
     let guest = Guest::enter();
     let ran = (|| {
         let mut prepared = conn
@@ -170,12 +182,16 @@ pub(crate) fn run(conn: &Connection, statement: &Statement, read_only: bool) -> 
             readonly,
             read,
             written,
-            cpu: cpu::now().saturating_sub(start) / 1_000,
         })
     })();
     drop(guest);
     conn.progress_handler(0, None::<fn() -> bool>)?;
+    let charged = statement
+        .cpu
+        .as_ref()
+        .map_or(Ok(()), |cpu| cpu.charge(cpu::now().saturating_sub(start)));
     anyhow::ensure!(Instant::now() < deadline, watchdog::Expired);
+    charged?;
     ran
 }
 

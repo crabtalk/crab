@@ -24,7 +24,7 @@ use search_console::{Dimension, Performance, Sitemap};
     access = "public",
     catalog = "web.analytics-add-site",
     prompt = "Add bezel.gallery to my analytics.",
-    budget(written = 10, memory = 16)
+    budget(read = 10, written = 10, memory = 16)
 )]
 pub fn add_site(domain: String) -> Result<Site> {
     owner()?;
@@ -38,7 +38,7 @@ pub fn add_site(domain: String) -> Result<Site> {
     access = "public",
     catalog = "web.analytics-remove-site",
     prompt = "Stop measuring bezel.gallery.",
-    budget(written = 10, memory = 16)
+    budget(read = 10, written = 10, memory = 16)
 )]
 pub fn remove_site(domain: String) -> Result<Site> {
     owner()?;
@@ -53,7 +53,7 @@ pub fn remove_site(domain: String) -> Result<Site> {
     access = "public",
     catalog = "web.analytics-sites",
     prompt = "Which sites does crabtalk/analytics measure?",
-    budget(memory = 16)
+    budget(read = 1000, written = 1, memory = 16)
 )]
 pub fn sites() -> Result<Vec<Site>> {
     Site::all()
@@ -66,7 +66,7 @@ pub fn sites() -> Result<Vec<Site>> {
 #[tool(
     access = "anonymous",
     catalog = "web.analytics-track",
-    budget(written = 10, memory = 16)
+    budget(read = 20, written = 20, memory = 16)
 )]
 pub fn track(
     domain: String,
@@ -97,7 +97,7 @@ pub fn track(
     access = "public",
     catalog = "web.analytics-event",
     prompt = "Record a signup for this visitor on crabtalk.ai.",
-    budget(written = 10, memory = 16)
+    budget(read = 20, written = 20, memory = 16)
 )]
 pub fn event(domain: String, visitor: String, session: String, name: String) -> Result<()> {
     owner()?;
@@ -112,7 +112,7 @@ pub fn event(domain: String, visitor: String, session: String, name: String) -> 
     access = "public",
     catalog = "web.analytics-funnel",
     prompt = "How many visitors went from crabtalk.ai's pricing page to the subscribe click last week?",
-    budget(cpu = 100000, read = 1000000, memory = 32)
+    budget(cpu = 500000, read = 100000, written = 1, memory = 32)
 )]
 pub fn funnel(
     steps: Vec<String>,
@@ -136,7 +136,7 @@ pub fn funnel(
     access = "public",
     catalog = "web.analytics-channels",
     prompt = "Which channels brought crabtalk.ai's paying customers this month, first touch?",
-    budget(cpu = 100000, read = 1000000, memory = 32)
+    budget(cpu = 500000, read = 100000, written = 1, memory = 32)
 )]
 pub fn channels(
     /// Inclusive Unix timestamp in seconds.
@@ -168,7 +168,7 @@ pub fn channels(
     access = "public",
     catalog = "web.analytics-cloudflare-traffic",
     prompt = "Show Cloudflare's visits and top pages for crabtalk.ai last week.",
-    budget(cpu = 50000, written = 10, memory = 32)
+    budget(cpu = 50000, read = 10, written = 10, memory = 32)
 )]
 pub fn cloudflare_traffic(
     domain: String,
@@ -191,7 +191,7 @@ pub fn cloudflare_traffic(
     catalog = "google.search-console",
     prompt = "What did people search to find crabtalk.ai this month?",
     prompt = "Which searches show my pricing page but rarely get clicked?",
-    budget(cpu = 20000, memory = 16)
+    budget(cpu = 20000, read = 10, written = 1, memory = 16)
 )]
 pub fn search_queries(
     domain: String,
@@ -222,7 +222,7 @@ pub fn search_queries(
     catalog = "google.search-console",
     prompt = "Which of crabtalk.ai's pages get the most clicks from Google?",
     prompt = "Which page ranks for the search hosting mcp server?",
-    budget(cpu = 20000, memory = 16)
+    budget(cpu = 20000, read = 10, written = 1, memory = 16)
 )]
 pub fn search_pages(
     domain: String,
@@ -270,7 +270,7 @@ pub fn search_inspect(
     access = "public",
     catalog = "google.search-console",
     prompt = "Has Google read crabtalk.ai's sitemap, and did it find errors?",
-    budget(cpu = 20000, memory = 16)
+    budget(cpu = 20000, read = 10, written = 1, memory = 16)
 )]
 pub fn search_sitemaps(domain: String) -> Result<Vec<Sitemap>> {
     search::sitemaps(&domain)
@@ -286,7 +286,7 @@ pub fn search_sitemaps(domain: String) -> Result<Vec<Sitemap>> {
     catalog = "web.analytics-stats",
     prompt = "Compare daily visitors across crabtalk.ai, cydonia.sh and bezel.gallery this month.",
     prompt = "Show crabtalk.ai's weekly traffic and revenue since January.",
-    budget(cpu = 100000, read = 800000, memory = 32)
+    budget(cpu = 500000, read = 100000, written = 1, memory = 32)
 )]
 pub fn stats(
     /// Inclusive Unix timestamp in seconds.
@@ -314,7 +314,7 @@ pub fn stats(
     access = "public",
     catalog = "web.analytics-journey",
     prompt = "Show what this crabtalk.ai customer visited before they paid.",
-    budget(cpu = 100000, read = 300000, memory = 32)
+    budget(cpu = 100000, read = 10000, written = 1, memory = 32)
 )]
 pub fn journey(
     /// Stripe customer ID or website visitor ID.
@@ -327,7 +327,7 @@ pub fn journey(
 ///
 /// Import a bounded part of Stripe history with the deployment's key, and run
 /// again at once while more is left.
-#[tool(cron, budget(written = 100000, memory = 32))]
+#[tool(cron, budget(read = 10000, written = 1000, memory = 32))]
 pub fn sync_revenue() -> Result<Synced> {
     let synced = Stripe::sync()?;
     if synced.has_more && synced.error.is_none() {

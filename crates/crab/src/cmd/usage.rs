@@ -32,7 +32,7 @@ pub fn run(client: &Client, name: &str, json: bool) -> Result<()> {
         "OVERAGE",
         "READ",
         "WRITTEN",
-        "SQL CPU µs",
+        "of it SQL",
         "MEMORY",
         "DATABASE",
         "ROTATING"
@@ -102,23 +102,35 @@ pub fn account(client: &Client, json: bool) -> Result<()> {
         });
     }
 
+    // What running an app costs shows once the owner pays as they go.
+    let paying = period.limit_micros > 0;
     let width = services.keys().map(String::len).max().unwrap_or(0).max(7);
     println!(
-        "{:<width$}  {:>10}  {:>10}  {:>10}  {:>6}  {:>10}  {:>12}",
-        "SERVICE", "RUNS", "CALLS", "FAILED", "", "COST", "ROTATING"
+        "{:<width$}  {:>10}  {:>10}  {:>10}  {:>6}  {:>12}  {}",
+        "SERVICE",
+        "RUNS",
+        "CALLS",
+        "FAILED",
+        "",
+        "ROTATING",
+        if paying { "COST" } else { "" }
     );
     for (name, sum) in &services {
         println!(
-            "{name:<width$}  {:>10}  {:>10}  {:>10}  {:>6}  {:>10}  {:>12}",
+            "{name:<width$}  {:>10}  {:>10}  {:>10}  {:>6}  {:>12}  {}",
             format::count(sum.runs),
             format::count(sum.calls),
             format::count(sum.failed),
             failed(sum),
-            format::usd(sum.cost_micros as f64),
-            display::decimal_bytes(sum.rotating_bytes)
+            display::decimal_bytes(sum.rotating_bytes),
+            if paying {
+                format::usd(sum.cost_micros as f64)
+            } else {
+                String::new()
+            }
         );
     }
-    println!("over the last 30 days, at the rates");
+    println!("over the last 30 days");
     println!();
     println!(
         "plan {}, {} through {}",
@@ -126,49 +138,48 @@ pub fn account(client: &Client, json: bool) -> Result<()> {
         format::day(period.since.into()),
         format::day(i64::from(period.until) - 1)
     );
-    // A unit's label, what was used of it, how it reads, and the unit its cost
-    // is kept under.
-    type Line = (&'static str, u64, fn(u64) -> String, Unit);
-    let compute: [Line; 6] = [
-        ("runs", period.used.runs, format::count, Unit::Runs),
-        ("CPU µs", period.used.cpu, format::count, Unit::Cpu),
-        ("rows read", period.used.read, format::count, Unit::Read),
-        (
-            "rows written",
-            period.used.written,
-            format::count,
-            Unit::Written,
-        ),
-        (
-            "memory held",
-            period.used.held,
-            format::gb_hours,
-            Unit::Held,
-        ),
-        (
-            "domain-days",
-            period.used.domains,
-            format::count,
-            Unit::Domains,
-        ),
-    ];
-    for (label, used, size, unit) in compute {
+    if paying {
+        // A unit's label, what was used of it, how it reads, and the unit its cost
+        // is kept under.
+        type Line = (&'static str, u64, fn(u64) -> String, Unit);
+        let compute: [Line; 5] = [
+            ("runs", period.used.runs, format::count, Unit::Runs),
+            ("CPU µs", period.used.cpu, format::count, Unit::Cpu),
+            ("rows read", period.used.read, format::count, Unit::Read),
+            (
+                "rows written",
+                period.used.written,
+                format::count,
+                Unit::Written,
+            ),
+            (
+                "memory held",
+                period.used.held,
+                format::gb_hours,
+                Unit::Held,
+            ),
+        ];
+        for (label, used, size, unit) in compute {
+            println!(
+                "  {label:<14}  {:>10}  {}",
+                size(used),
+                format::usd(period.costs.get(&unit).copied().unwrap_or(0) as f64)
+            );
+        }
         println!(
-            "  {label:<14}  {:>10}  {}",
-            size(used),
-            format::usd(period.costs.get(&unit).copied().unwrap_or(0) as f64)
+            "  pay as you go  {:>10}  of {}, {} collected",
+            format::usd(period.compute_micros as f64),
+            format::usd(period.limit_micros as f64),
+            format::usd(period.collected_micros as f64)
         );
     }
-    println!(
-        "  compute        {:>10}  of {} included",
-        format::usd(period.compute_micros as f64),
-        format::usd(period.included_micros as f64)
-    );
-    if period.overage_micros > 0 {
+    if period.included.uses > 0 {
         println!(
-            "  overage        {:>10}  {} collected",
-            format::usd(period.overage_micros as f64),
-            format::usd(period.collected_micros as f64)
+            "  {:<14}  {:>10} of {:<10}  {:>5}",
+            "calls",
+            format::count(period.used.uses),
+            format::count(period.included.uses),
+            format::percent(period.used.uses as f64 / period.included.uses as f64)
         );
     }
     let limits = [

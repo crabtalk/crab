@@ -13,7 +13,7 @@ fn rates() -> Rates {
         overage: 20_000,
         read: 1_000_000,
         written: 1_000_000_000,
-        held: 12,
+        held: 12_000,
         rotating: None,
     }
 }
@@ -106,26 +106,17 @@ fn metering_requires_compute_rates_and_accepts_an_absent_ceiling() -> serde_json
 }
 
 #[test]
-fn plans_accept_legacy_rates_and_optional_terms() -> serde_json::Result<()> {
+fn plans_accept_optional_terms() -> serde_json::Result<()> {
     let mut response = json!({
         "slug": "free",
-        "accounts": ["user"],
         "included": {},
-        "memory": 1,
-        "rates": rates()
+        "memory": 1
     });
     let plan: PublicPlan = serde_json::from_value(response.clone())?;
-    assert_eq!(plan.rates.unwrap().runs, rates().runs);
     assert!(plan.overage_max_micros.is_none());
-    assert!(plan.verification.is_none());
 
-    response.as_object_mut().unwrap().remove("rates");
     response["overage_max_micros"] = json!(25_000_000);
-    response["verification"] = json!({"days": 365, "stars": 10});
     let plan: PublicPlan = serde_json::from_value(response)?;
-    assert!(plan.rates.is_none());
     assert_eq!(plan.overage_max_micros, Some(25_000_000));
-    let verification = plan.verification.unwrap();
-    assert_eq!((verification.days, verification.stars), (365, 10));
     Ok(())
 }

@@ -26,15 +26,16 @@ All four (`search`, `read`, `grep`, and `status`) are read-only and free. `statu
 
 ## Crawling
 
-The var `site` is the docs' URL, such as `https://docs.example.com/docs/`: its origin finds `robots.txt` and the sitemaps, and pages outside its path are skipped unless the var `pages` names them, a URL or a path on the site a line, such as `/pricing`. A remix sets its own in `crab.remix.toml`.
+The var `site` is the docs' URL, such as `https://docs.example.com/docs/`: its origin finds `robots.txt` and the sitemaps, and pages outside its path are skipped unless the var `pages` names them, a URL or a path on the site a line, such as `/pricing`. A remix sets its own in `crab.remix.toml`, and takes a Pro plan on CrabTalk, since a crawl reads more in a run than Free allows.
 
 The service crawls its site once a day, at midnight UTC: it reads its `robots.txt` and sitemaps, then fetches every page that is new, changed or failed last time, a run after another until none is left. The first crawl reads every page; a site of a few hundred pages with Markdown copies fills in minutes. Everything it reads stays in the service's database.
 
 ## Limits
 
 - Requests carry `User-Agent: CrabTalk-Docs/1.0 (+https://crabtalk.ai/docs/reference/crawlers)`. Pages come from the site's sitemaps, as its `robots.txt` allows them to `CrabTalk-Docs`. Pages no sitemap lists are not read, and a page dropped from the sitemaps is no longer answered and is deleted when the crawl finishes.
-- Docs reads static pages and runs no JavaScript. A page is asked for Markdown first, with `Accept: text/markdown`, and Markdown it answers is kept as the site serves it: one request a page. A page answered with HTML costs a second request for its Markdown copy (at `<url>.md`, or `index.html.md` / `<trimmed>.md` for trailing-slash URLs). Sitemap `.md` duplicates under the docs prefix are skipped unless explicitly named in `pages`.
-- A page with no Markdown is read from the HTML its server sends, up to 512 KiB: its main region, else its article, else its body, becomes Markdown, and navigation, footers and forms are left out. A page that renders its text in the browser, as a single-page app does, is kept without text. Serve Markdown copies, or render the docs on the server.
+- Docs reads static pages and runs no JavaScript. A page is asked for Markdown first, with `Accept: text/markdown`, and Markdown it answers is kept as the site serves it: one request a page. A page answered with HTML costs another request for its Markdown copy, at `<url>.md`, or two for a trailing-slash URL, at `index.html.md` and `<trimmed>.md`. Sitemap `.md` duplicates under the docs prefix are skipped unless explicitly named in `pages`.
+- A page with no Markdown is read from the HTML its server sends, up to 512 KiB: its main region, else its article, else its body, becomes Markdown, and navigation, footers and forms are left out. A page that renders its text in the browser, as a single-page app does, is not indexed. Serve Markdown copies, or render the docs on the server.
 - A crawl fetches a page again when its sitemap `lastmod` changes. A page with no `lastmod` is asked again each crawl with `If-None-Match` and `If-Modified-Since`, and one that answers unchanged is kept as it is.
-- A run takes up to 20 pages answered as Markdown, or one read from HTML, so a site served only as HTML takes about a run a page.
+- A run writes at most 1,000 rows, index entries included: up to 100 URLs a sitemap added, changed or dropped, or up to 150 sections. The rest waits for the next run, right after, so a page just read is searched a run later.
+- A run takes up to 20 pages answered as Markdown and stops after one answered with HTML, even when its `.md` copy is kept, so a site that answers HTML takes about a run a page.
 - Sections are cut at headings of level one to three. `search` matches any word of the query, common question words aside, ranked by SQLite full-text search: sections matching more of the words rank higher, and a word in a heading counts ten times one in the text.

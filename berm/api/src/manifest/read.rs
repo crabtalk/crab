@@ -5,7 +5,7 @@ use crate::{
     Image, ToolSpec,
     credential::Credential,
     events::Source,
-    manifest::{EventSpec, Kit, Manifest, ServiceRecord, ToolRecord, UnspokenAbi},
+    manifest::{EventSpec, Kit, Manifest, ServiceRecord, ToolRecord, UnknownPart, UnspokenAbi},
     ui,
 };
 use anyhow::{Context, Result, bail};
@@ -55,10 +55,8 @@ impl Manifest {
     /// from [`MIN_ABI_VERSION`] to [`ABI_VERSION`].
     pub fn retained(image: &[u8]) -> Result<Self> {
         let manifest = Self::accepted(image)?;
-        match manifest.abi_version {
-            Some(version) if (MIN_ABI_VERSION..=ABI_VERSION).contains(&version) => Ok(manifest),
-            version => Err(UnspokenAbi(version).into()),
-        }
+        spoken(manifest.abi_version)?;
+        Ok(manifest)
     }
 
     /// `image`'s manifest, with every check a deploy makes when `deploying`.
@@ -83,7 +81,7 @@ impl Manifest {
             abi_version = abi_version.or_else(|| version_of(&record));
             let kind = |key: &str| record.get(key).is_some();
             if deploying && (kind("tool") || kind("abi_version")) {
-                versioned(&record)?;
+                spoken(version_of(&record))?;
             }
             if kind("tool") {
                 let ToolEntry { tool, krate, .. } = match decode(record, deploying, ABI_SECTION) {
@@ -103,7 +101,14 @@ impl Manifest {
                     Err(_) => {}
                 }
             } else if deploying {
-                bail!("service's {ABI_SECTION} holds a record this host doesn't know");
+                let kind = record
+                    .as_object()
+                    .and_then(|record| record.keys().find(|key| !SHARED.contains(&key.as_str())));
+                return Err(UnknownPart {
+                    section: ABI_SECTION,
+                    name: kind.cloned().unwrap_or_default(),
+                }
+                .into());
             }
         }
 
@@ -375,11 +380,13 @@ impl FromStr for Manifest {
     }
 }
 
-/// Refuse a record whose `abi_version` isn't [`ABI_VERSION`], or that carries
-/// none.
-fn versioned(record: &serde_json::Value) -> Result<()> {
-    match version_of(record) {
-        Some(ABI_VERSION) => Ok(()),
+/// The keys any [`ABI_SECTION`] record may carry beside the one naming its kind.
+const SHARED: &[&str] = &["abi_version", "crate"];
+
+/// Refuse a version outside [`MIN_ABI_VERSION`] to [`ABI_VERSION`], or none.
+fn spoken(version: Option<u32>) -> Result<()> {
+    match version {
+        Some(MIN_ABI_VERSION..=ABI_VERSION) => Ok(()),
         version => Err(UnspokenAbi(version).into()),
     }
 }
@@ -397,7 +404,7 @@ fn version_of(record: &serde_json::Value) -> Option<u32> {
 #[derive(Deserialize)]
 struct ToolEntry {
     tool: Box<ToolRecord>,
-    /// Checked by [`versioned`] on the raw record, before decoding.
+    /// Checked by [`spoken`] on the raw record, before decoding.
     #[serde(default, rename = "abi_version")]
     _abi_version: Option<u32>,
     #[serde(rename = "crate")]
@@ -415,17 +422,15 @@ struct EventEntry {
 fn decode<T: DeserializeOwned>(
     value: serde_json::Value,
     deploying: bool,
-    section: &str,
+    section: &'static str,
 ) -> Result<T> {
     let mut unknown = None;
     let decoded: T = serde_ignored::deserialize(value, |path| {
         unknown.get_or_insert_with(|| path.to_string());
     })
     .with_context(|| format!("service's {section} is not valid"))?;
-    if deploying && let Some(path) = unknown {
-        bail!(
-            "service's {section} declares `{path}`, which this host doesn't know; build it with this host's crab"
-        );
+    if deploying && let Some(name) = unknown {
+        return Err(UnknownPart { section, name }.into());
     }
     Ok(decoded)
 }

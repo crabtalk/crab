@@ -13,7 +13,7 @@
 
 use anyhow::{Context, Result, ensure};
 use berm::{
-    Berm, Calls, Changes, Config, Engine, Output,
+    Armed, Berm, Calls, Changes, Config, Engine, Output,
     syscall::{after, emit, store},
 };
 use parking_lot::Mutex;
@@ -52,7 +52,15 @@ async fn main() -> Result<()> {
         |_, _, _| async { Ok(false) },
     );
     syscalls.push(emit::services(|_, _| async { Ok(false) }));
-    syscalls.push(after::services(|_, _| async { Ok(()) }));
+    syscalls.push(after::services(|at, wake| async move {
+        Ok(Armed {
+            by: at.service,
+            due: wake.delay,
+            service: wake.service,
+            tool: wake.tool,
+            args: wake.args,
+        })
+    }));
     let berm = Berm::new(&engine, Calls::by_name(Calls::DEFAULT_DEPTH), syscalls);
     berm.deploy("outer", &image)?;
     berm.deploy("inner", &image)?;

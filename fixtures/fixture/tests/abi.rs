@@ -4,7 +4,7 @@
 
 use anyhow::Result;
 use berm::{Berm, Calls, Config, Engine, MissingHostCall};
-use berm_abi::ABI_VERSION;
+use berm_abi::{ABI_VERSION, MIN_ABI_VERSION};
 use berm_api::host::DATABASE_SIZE;
 use berm_host::{Denied, test::TestHost};
 
@@ -76,11 +76,11 @@ async fn a_deploy_of_a_call_the_host_lacks_carries_its_code() -> Result<()> {
     Ok(())
 }
 
-/// `image` with every record's `abi_version` the one before [`ABI_VERSION`],
+/// `image` with every record's `abi_version` the one before [`MIN_ABI_VERSION`],
 /// padded with JSON whitespace so no section changes length.
 fn unspoken(image: &[u8]) -> Vec<u8> {
     let current = ABI_VERSION.to_string();
-    let below = format!("{:>1$}", ABI_VERSION - 1, current.len());
+    let below = format!("{:>1$}", MIN_ABI_VERSION - 1, current.len());
     let (from, to) = (
         format!(r#""abi_version":{current}"#),
         format!(r#""abi_version":{below}"#),
@@ -104,7 +104,7 @@ async fn a_deploy_of_an_abi_version_the_host_does_not_speak_carries_its_code() -
     let host = TestHost::open(0).await?;
     let image = unspoken(&berm_build::fixture::image("berm-keeper")?);
     let Err(refused) = host.deploy("keeper", &image).await else {
-        panic!("a deploy accepts only ABI_VERSION");
+        panic!("a deploy accepts no version before MIN_ABI_VERSION");
     };
     let denied = refused.downcast_ref::<Denied>().expect("a refusal");
     assert_eq!(denied.status.as_u16(), 400);

@@ -1,14 +1,18 @@
 //! What a chain used, by service.
 
-use crate::{Refused, code::Code};
+use crate::{
+    Refused,
+    bound::cpu::{Of, Overrun, Used},
+    code::Code,
+};
 use anyhow::{Result, bail};
 use berm_api::{
     Meter,
-    host::{Busy, Failure, Memory},
+    host::{Busy, Failure, Memory, Share},
 };
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     error, fmt,
     sync::{
         Arc, Weak,
@@ -35,6 +39,11 @@ impl Meters {
     /// CPU microseconds over every service.
     pub(crate) fn cpu(&self) -> u64 {
         self.0.lock().values().map(|meter| meter.cpu).sum()
+    }
+
+    /// MiB-microseconds of memory held over every service.
+    pub(crate) fn held(&self) -> u64 {
+        self.0.lock().values().map(|meter| meter.held).sum()
     }
 
     pub fn take(&self) -> ByTool {
@@ -73,6 +82,10 @@ pub struct Pool {
     pub(crate) codes: Mutex<Vec<Weak<Code>>>,
     /// Woken whenever an invocation gives memory back.
     freed: Notify,
+    /// The pool it shares with others, held to a limit of its own.
+    share: RwLock<Option<Arc<Pool>>>,
+    /// The pools sharing it, whose loaded code counts toward its limit.
+    members: RwLock<Vec<Weak<Pool>>>,
 }
 
 /// Retained code and running guests exceed a scope's memory allowance.
@@ -100,11 +113,57 @@ impl Pool {
         self.limit.store(bytes, Ordering::Relaxed);
     }
 
+    /// Have `members`, in place of its earlier ones, share it: their loaded
+    /// code and their invocations' budgets draw from it too. Invocations
+    /// running keep the pool they started in.
+    pub fn share(self: &Arc<Self>, members: &[Arc<Pool>]) {
+        let mut sharing = self.members.write();
+        let kept: HashSet<_> = members.iter().map(Arc::as_ptr).collect();
+        for member in sharing.iter().filter_map(Weak::upgrade) {
+            if !kept.contains(&Arc::as_ptr(&member)) {
+                *member.share.write() = None;
+            }
+        }
+        for member in members {
+            *member.share.write() = Some(self.clone());
+        }
+        *sharing = members.iter().map(Arc::downgrade).collect();
+    }
+
+    /// Have `member` share it beside those that do.
+    pub fn join(self: &Arc<Self>, member: &Arc<Pool>) {
+        self.members.write().push(Arc::downgrade(member));
+        *member.share.write() = Some(self.clone());
+    }
+
+    /// The pool it shares, if any.
+    pub fn shared(&self) -> Option<Arc<Pool>> {
+        self.share.read().clone()
+    }
+
+    fn members(&self) -> Vec<Arc<Pool>> {
+        self.members
+            .read()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
+    }
+
+    /// Accounted bytes of code it and the pools sharing it retain.
+    fn loaded(&self) -> u64 {
+        self.loaded.load(Ordering::Relaxed)
+            + self
+                .members()
+                .iter()
+                .map(|member| member.loaded.load(Ordering::Relaxed))
+                .sum::<u64>()
+    }
+
     /// What it holds now, and its limit.
     pub fn now(&self) -> Memory {
         Memory {
             limit: self.limit.load(Ordering::Relaxed),
-            loaded: self.loaded.load(Ordering::Relaxed),
+            loaded: self.loaded(),
             running: self.running.load(Ordering::Relaxed),
             services: BTreeMap::new(),
         }
@@ -167,6 +226,9 @@ impl Pool {
         for code in codes {
             code.reclaim(self);
         }
+        for member in self.members() {
+            member.reclaim();
+        }
     }
 
     /// Give `bytes` of an invocation's back, waking those waiting for room.
@@ -178,7 +240,7 @@ impl Pool {
     /// Take `bytes` more for an invocation, refused past its limit.
     pub(crate) fn grow(&self, bytes: u64) -> Result<()> {
         let running = self.running.fetch_add(bytes, Ordering::Relaxed) + bytes;
-        let mut held = running + self.loaded.load(Ordering::Relaxed);
+        let mut held = running + self.loaded();
         let limit = self.limit.load(Ordering::Relaxed);
         if limit != 0 && held > limit {
             self.reclaim();
@@ -202,7 +264,7 @@ pub(crate) struct Held {
     running: Arc<Running>,
     pool: Arc<Pool>,
     memory: u64,
-    reserve: Arc<Pool>,
+    reserve: Reserve,
     /// Bytes of linear memory it may grow to, reserved from `reserve`.
     budget: u64,
     /// When `budget` was last set.
@@ -214,6 +276,37 @@ pub(crate) struct Held {
     waiting: Option<u64>,
 }
 
+/// What an invocation's budget is reserved from: the engine's memory, and the
+/// pool its scope shares when it started.
+#[derive(Debug)]
+struct Reserve {
+    engine: Arc<Pool>,
+    share: Option<Arc<Pool>>,
+}
+
+impl Reserve {
+    /// Take `bytes` of both, or of neither.
+    fn grow(&self, bytes: u64) -> Result<(), Busy> {
+        if let Some(share) = &self.share {
+            share.grow(bytes).map_err(|_| Busy::Shared)?;
+        }
+        self.engine.grow(bytes).map_err(|_| {
+            if let Some(share) = &self.share {
+                share.release(bytes);
+            }
+            Busy::Memory
+        })
+    }
+
+    /// The engine's last: [`Held::resume`] waits on it for room in both.
+    fn release(&self, bytes: u64) {
+        if let Some(share) = &self.share {
+            share.release(bytes);
+        }
+        self.engine.release(bytes);
+    }
+}
+
 impl Held {
     /// Refused when `reserve` cannot spare `budget` bytes.
     pub(crate) fn new(
@@ -222,8 +315,11 @@ impl Held {
         reserve: Arc<Pool>,
         budget: u64,
     ) -> Result<Self> {
-        reserve.grow(budget).map_err(|_| {
-            let busy = Busy::Memory;
+        let reserve = Reserve {
+            engine: reserve,
+            share: pool.shared(),
+        };
+        reserve.grow(budget).map_err(|busy| {
             anyhow::Error::new(Refused(busy.message().to_owned())).context(Failure::from(busy))
         })?;
         running.calls.fetch_add(1, Ordering::Relaxed);
@@ -276,17 +372,16 @@ impl Held {
         let more = budget - self.budget;
         if more > 0 {
             loop {
-                let freed = self.reserve.freed.notified();
+                let freed = self.reserve.engine.freed.notified();
                 tokio::pin!(freed);
                 freed.as_mut().enable();
-                if self.reserve.grow(more).is_ok() {
+                let Err(busy) = self.reserve.grow(more) else {
                     break;
-                }
+                };
                 if tokio::time::timeout_at(deadline.into(), freed)
                     .await
                     .is_err()
                 {
-                    let busy = Busy::Memory;
                     return Err(anyhow::Error::new(Refused(busy.message().to_owned()))
                         .context(Failure::from(busy)));
                 }
@@ -364,21 +459,139 @@ impl wasmtime::ResourceLimiter for Held {
     }
 }
 
-/// What one invocation used itself, the services it called left out, and its
-/// budgets of rows read and rows written.
+/// What a chain's invocations use together of the budget they share: the first
+/// call's, or what a chain begun on another runtime had left.
+#[derive(Debug)]
+pub(crate) struct Chain {
+    /// Microseconds.
+    cpu: AtomicU64,
+    read: AtomicU64,
+    written: AtomicU64,
+    /// Nanoseconds.
+    used_cpu: AtomicU64,
+    used_read: AtomicU64,
+    used_written: AtomicU64,
+    /// The most the account lets a call use.
+    most: Option<Share>,
+}
+
+impl Chain {
+    /// A chain sharing `budget`, held to `most`.
+    pub(crate) fn new(budget: Share, most: Option<Share>) -> Self {
+        let Share { cpu, read, written } = most.map_or(budget, |most| budget.under(most));
+        Self {
+            most,
+            cpu: AtomicU64::new(cpu),
+            read: AtomicU64::new(read),
+            written: AtomicU64::new(written),
+            used_cpu: AtomicU64::new(0),
+            used_read: AtomicU64::new(0),
+            used_written: AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) fn budget(&self) -> Share {
+        Share {
+            cpu: self.cpu.load(Ordering::Relaxed),
+            read: self.read.load(Ordering::Relaxed),
+            written: self.written.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Hold it to `to` from now on, `0` keeping each.
+    pub(crate) fn lower(&self, to: Share) {
+        for (held, to) in [
+            (&self.cpu, to.cpu),
+            (&self.read, to.read),
+            (&self.written, to.written),
+        ] {
+            if to != 0 {
+                held.fetch_min(to, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// What it used so far, the polls running now left out.
+    pub(crate) fn used(&self) -> Share {
+        Share {
+            cpu: self.used_cpu.load(Ordering::Relaxed) / 1_000,
+            read: self.used_read.load(Ordering::Relaxed),
+            written: self.used_written.load(Ordering::Relaxed),
+        }
+    }
+
+    /// The budget of `used` an invocation ran past: the account's when the
+    /// chain spent all of that, its own when `own` says it spent it, and
+    /// otherwise the chain's.
+    pub(crate) fn overrun(&self, used: Used, spent: bool, own: (bool, u64)) -> Overrun {
+        let of = |share: Share| match used {
+            Used::Cpu => share.cpu,
+            Used::Read => share.read,
+            Used::Written => share.written,
+        };
+        let budget = of(self.budget());
+        let (of, budget) = match own {
+            _ if spent && self.most.is_some_and(|most| budget >= of(most)) => (Of::Account, budget),
+            (true, own) => (Of::Tool, own),
+            (false, _) => (Of::Chain, budget),
+        };
+        Overrun { used, budget, of }
+    }
+
+    pub(crate) fn left(&self) -> Share {
+        let budget = self.budget();
+        Share {
+            cpu: self.cpu_left() / 1_000,
+            read: budget
+                .read
+                .saturating_sub(self.used_read.load(Ordering::Relaxed)),
+            written: budget
+                .written
+                .saturating_sub(self.used_written.load(Ordering::Relaxed)),
+        }
+    }
+
+    /// Nanoseconds left, the polls running now left out.
+    pub(crate) fn cpu_left(&self) -> u64 {
+        self.budget()
+            .cpu
+            .saturating_mul(1_000)
+            .saturating_sub(self.used_cpu.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn spend_cpu(&self, nanos: u64) {
+        self.used_cpu.fetch_add(nanos, Ordering::Relaxed);
+    }
+
+    fn spend_rows(&self, read: u64, written: u64) {
+        self.used_read.fetch_add(read, Ordering::Relaxed);
+        self.used_written.fetch_add(written, Ordering::Relaxed);
+    }
+
+    /// Take off what a call on another runtime used of it.
+    pub(crate) fn spend(&self, used: Share) {
+        self.spend_cpu(used.cpu.saturating_mul(1_000));
+        self.spend_rows(used.read, used.written);
+    }
+}
+
+/// What one invocation used itself, the services it called left out, its
+/// budgets of rows read and rows written, and what its chain shares.
 #[derive(Debug)]
 pub(crate) struct Own {
     used: Mutex<Meter>,
     read: AtomicU64,
     written: AtomicU64,
+    pub(crate) chain: Arc<Chain>,
 }
 
 impl Own {
-    pub(crate) fn new(read: u64, written: u64) -> Self {
+    pub(crate) fn new(read: u64, written: u64, chain: Arc<Chain>) -> Self {
         Self {
             used: Mutex::default(),
             read: AtomicU64::new(read),
             written: AtomicU64::new(written),
+            chain,
         }
     }
 
@@ -402,24 +615,53 @@ impl Own {
 
     pub(crate) fn add(&self, used: Meter) {
         *self.used.lock() += used;
+        self.chain.spend_rows(used.read, used.written);
     }
 
     pub(crate) fn take(&self) -> Meter {
         std::mem::take(&mut *self.used.lock())
     }
 
-    /// Refused once its rows read or its rows written are used.
+    /// The budget of rows it or its chain is past.
+    pub(crate) fn overrun(&self) -> Option<Overrun> {
+        let used = *self.used.lock();
+        let (read, written) = self.budget();
+        let (chain, budget) = (self.chain.used(), self.chain.budget());
+        [
+            (Used::Read, used.read, read, chain.read, budget.read),
+            (
+                Used::Written,
+                used.written,
+                written,
+                chain.written,
+                budget.written,
+            ),
+        ]
+        .into_iter()
+        .find(|(_, own, most, chain, shared)| own > most || chain > shared)
+        .map(|(used, own, most, chain, shared)| {
+            self.chain.overrun(used, chain > shared, (own > most, most))
+        })
+    }
+
+    /// Refused once its rows read or its rows written are used, or its chain's.
     pub(crate) fn left(&self) -> Result<()> {
         let used = *self.used.lock();
         let (read, written) = self.budget();
-        if used.read >= read {
-            return Err(Refused(format!("this call has read its budget of {read} rows")).into());
-        }
-        if used.written >= written {
-            return Err(Refused(format!(
-                "this call has written its budget of {written} rows"
-            ))
-            .into());
+        let left = self.chain.left();
+        for (what, own, most, chain) in [
+            (Used::Read, used.read, read, left.read),
+            (Used::Written, used.written, written, left.written),
+        ] {
+            if own >= most || chain == 0 {
+                let overrun = self.chain.overrun(what, chain == 0, (own >= most, most));
+                let explained = overrun.explanation();
+                return Err(Refused(format!(
+                    "another statement would have the call {} ({explained})",
+                    overrun.to_string().replacen("ran", "run", 1)
+                ))
+                .into());
+            }
         }
         Ok(())
     }

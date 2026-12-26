@@ -32,10 +32,12 @@ pub fn call(service: &str, tool: &str, args: &str) -> Result<String, CallError> 
 /// berm_lang::after(300, "weather", "poll", "{}")?;
 /// ```
 ///
-/// One wake per service: arming again drops whatever this one had pending. The
-/// invocation it starts carries nothing from this one; what the woken tool
-/// needs goes in [`crate::set`]. Its failure is logged by the host and reaches
-/// no one; the service and tool are checked when it is armed.
+/// It is armed once this invocation returns ok, with what the invocation
+/// wrote: one that fails arms nothing. One wake per service: arming again drops
+/// whatever this one had pending. The invocation it starts carries nothing from
+/// this one; what the woken tool needs goes in [`crate::set`]. Its failure is
+/// logged by the host and reaches no one; the service and tool are checked by
+/// this call.
 pub fn after(delay: u64, service: &str, tool: &str, args: &str) -> Result<(), CallError> {
     let request = wire::request(&[
         itoa::Buffer::new().format(delay).as_bytes(),

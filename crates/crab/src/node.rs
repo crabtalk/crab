@@ -122,6 +122,17 @@ fn config_dir() -> Result<PathBuf> {
     .join("crab"))
 }
 
+/// Where `crab` keeps what it can fetch again: `$XDG_CACHE_HOME/crab`,
+/// `~/.cache/crab` without it, `%LOCALAPPDATA%\crab` on Windows.
+#[cfg(not(windows))]
+pub fn cache_dir() -> Result<PathBuf> {
+    Ok(match xdg("XDG_CACHE_HOME") {
+        Some(dir) => dir,
+        None => home()?.join(".cache"),
+    }
+    .join("crab"))
+}
+
 #[cfg(not(windows))]
 fn data_dir() -> Result<PathBuf> {
     Ok(match xdg("XDG_DATA_HOME") {
@@ -150,6 +161,11 @@ fn known(var: &str) -> Result<PathBuf> {
 #[cfg(windows)]
 fn config_dir() -> Result<PathBuf> {
     Ok(known("APPDATA")?.join("crab"))
+}
+
+#[cfg(windows)]
+pub fn cache_dir() -> Result<PathBuf> {
+    data_dir()
 }
 
 #[cfg(windows)]

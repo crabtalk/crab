@@ -23,6 +23,10 @@ pub mod store;
 /// Bytes a tick stores before it reads and fetches no more.
 const BUDGET: usize = 8 << 20;
 
+/// URLs a tick drops or writes of those its sites' reads changed, each up to
+/// four rows written with its indexes.
+const URLS: usize = 100;
+
 /// When a crawler reads and fetches. Times are in milliseconds.
 pub struct Schedule {
     /// Before a site's robots.txt and sitemaps are read again by [`tick`]; a
@@ -221,6 +225,10 @@ pub fn pass<C: Crawler>(since: u64) -> Result<bool> {
 /// Read the sites last read by `sites`, then fetch the pages due by `pages`.
 fn run<C: Crawler>(sites: u64, pages: u64) -> Result<bool> {
     let schedule = C::SCHEDULE;
+    // What an earlier read left comes first, on a tick of its own.
+    if store::settle(URLS)? {
+        return Ok(true);
+    }
     let now = berm_lang::now();
     let mut stored = 0;
     let due = store::sites_due(sites, schedule.failures, schedule.sites)?;
@@ -241,6 +249,9 @@ fn run<C: Crawler>(sites: u64, pages: u64) -> Result<bool> {
                 berm_lang::emit!(ReadFailed { domain, error })?;
             }
         }
+    }
+    if store::settle(URLS)? {
+        return Ok(true);
     }
     let mut due: VecDeque<store::Due> = store::pages_due(pages, schedule.pages)?.into();
     let mut read = 0;

@@ -66,8 +66,8 @@ pub(crate) async fn page(store: &Store, page: RecordsPage, floor: u64) -> Result
                 .query_map(params![stored_calls, floor as i64, page.limit], |row| {
                     Ok(RecordedCall {
                         call: calls::call(row)?,
-                        scope: row.get(9)?,
-                        service: row.get(10)?,
+                        scope: row.get(10)?,
+                        service: row.get(11)?,
                         nested: Vec::new(),
                         input: None,
                         tape: None,

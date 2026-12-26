@@ -154,10 +154,11 @@ pub fn deadline() -> u64 {
     sys::DEADLINE(0, 0)
 }
 
-/// Microseconds of CPU this call has left of its budget.
+/// Microseconds of CPU this call has left of its budget, or of what is left
+/// of the first call's in its chain when that is less.
 ///
-/// Work inside host calls counts against it. A call that runs past its budget
-/// is stopped and commits nothing.
+/// Work inside host calls and its SQL counts against it. A call that runs past
+/// it is stopped and commits nothing.
 pub fn cpu_left() -> u64 {
     sys::CPU_LEFT(0, 0)
 }

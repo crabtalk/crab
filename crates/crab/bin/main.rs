@@ -1,9 +1,12 @@
 use anyhow::{Result, bail};
+use berm_api::project::UnknownKey;
 use berm_host::Denied;
-use clap::{Args as Arguments, Parser, Subcommand};
-use crab_agent::{cmd, context::Contexts};
+use clap::{
+    Args as Arguments, CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind,
+};
+use crab_agent::{cmd, context::Contexts, release::Release};
 use crabtalk_sdk::{
-    account::{billing::PortalFlow, key::Scope, request::Purchase},
+    account::{billing::PortalFlow, key::Scope, org::Role, request::Purchase},
     client::{Client, Error, Owner},
 };
 use std::{cell::OnceCell, io::IsTerminal, path::PathBuf, process::ExitCode};
@@ -158,7 +161,7 @@ enum Command {
         on: Option<String>,
     },
     /// The most one call of a tool may use, what its runs of the last 30
-    /// days used, and the `budget` for its `crab.toml` they fit; with
+    /// days used, and the `budget` for its `#[tool]` they fit; with
     /// `bench`, measure workloads in a temporary host.
     #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
     Budget {
@@ -215,10 +218,17 @@ enum AuthCommand {
         /// The Cloud to sign in to.
         #[arg(default_value = cmd::login::CLOUD)]
         host: String,
-        /// Request a dedicated agent key. A person approves it at the printed link.
+        /// Request a key for this computer, which every agent on it shares. A
+        /// person approves it at the printed link. Uses the sign-in this
+        /// computer already has when it still works.
         #[arg(long)]
         device: bool,
-        /// The context to keep the credential as.
+        /// The key's name, in place of the computer's: an agent on a machine
+        /// of its own gives its name.
+        #[arg(long, requires = "device")]
+        key_name: Option<String>,
+        /// The context to keep the credential as; another one signs in to a
+        /// second account.
         #[arg(long, default_value = "cloud")]
         name: String,
     },
@@ -382,13 +392,6 @@ enum BillingCommand {
         #[arg(long, default_value = "")]
         r#for: String,
     },
-    /// Verify the account on GitHub, which lets it deploy on Free: here when
-    /// the check passes, else a code whose page the person verifies at.
-    Verify {
-        /// What it is for, shown to the person who verifies.
-        #[arg(long, default_value = "")]
-        r#for: String,
-    },
     /// Ask a person to buy credit: a code whose page takes the amount.
     Credit {
         /// What it is for, shown to the person who pays.
@@ -509,7 +512,7 @@ enum AppCommand {
 enum OrgCommand {
     /// List the orgs you belong to.
     Ls,
-    /// Start an org you own, on the Go plan: prints the checkout that
+    /// Start an org you own, on the Pro plan: prints the checkout that
     /// activates it.
     Create {
         handle: String,
@@ -539,15 +542,20 @@ enum OrgCommand {
         org: String,
         email: String,
         /// As an owner.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "editor")]
         owner: bool,
+        /// As an editor, who publishes apps and changes their settings.
+        #[arg(long)]
+        editor: bool,
     },
-    /// Make a member an owner, or with `--member`, a member.
+    /// Change what a member may do: `--owner`, `--editor` or `--member`.
     Role {
         org: String,
         member_id: String,
-        #[arg(long, conflicts_with = "member")]
+        #[arg(long, conflicts_with_all = ["editor", "member"])]
         owner: bool,
+        #[arg(long, conflicts_with = "member")]
+        editor: bool,
         #[arg(long)]
         member: bool,
     },
@@ -558,8 +566,11 @@ enum OrgCommand {
         org: String,
         email: String,
         /// As an owner.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "editor")]
         owner: bool,
+        /// As an editor, who publishes apps and changes their settings.
+        #[arg(long)]
+        editor: bool,
     },
     /// An org's pending invitations.
     Invites { org: String },
@@ -595,8 +606,12 @@ enum ContextCommand {
 }
 
 fn main() -> ExitCode {
-    let e = match run() {
-        Ok(code) => return code,
+    let mut release = Release::load();
+    let e = match run(&mut release) {
+        Ok(code) => {
+            release.notice(false);
+            return code;
+        }
         Err(e) => e,
     };
     eprintln!("Error: {e:?}");
@@ -620,11 +635,52 @@ fn main() -> ExitCode {
     if let Some((Some(code), _)) = refusal {
         eprintln!("\nFor more information about this error, try `crab explain {code}`.");
     }
+    release.notice(matches!(refusal, Some((Some("E0118"), _))) || e.chain().any(unknown_key));
     ExitCode::FAILURE
 }
 
-fn run() -> Result<ExitCode> {
-    let args = Args::parse();
+/// Leave the global `--context` out of `command`'s help and its subcommands',
+/// where it still works: `crab --help` lists it.
+fn hide_context(command: &mut clap::Command) {
+    *command = std::mem::take(command).mut_args(|arg| {
+        let hide = arg.is_hide_set() || (arg.is_global_set() && arg.get_id() == "context");
+        arg.hide(hide)
+    });
+    command.get_subcommands_mut().for_each(hide_context);
+}
+
+/// Whether `cause` is a settings file's key this `crab` doesn't know.
+fn unknown_key(cause: &(dyn std::error::Error + 'static)) -> bool {
+    cause.is::<UnknownKey>()
+        || cause
+            .downcast_ref::<toml::de::Error>()
+            .is_some_and(|error| error.message().starts_with("unknown field"))
+}
+
+fn run(release: &mut Release) -> Result<ExitCode> {
+    let mut command = Args::command();
+    command.build();
+    command.get_subcommands_mut().for_each(hide_context);
+    let args = match command
+        .try_get_matches()
+        .and_then(|matches| Args::from_arg_matches(&matches))
+    {
+        Ok(args) => args,
+        Err(error) => {
+            let _ = error.print();
+            release.notice(matches!(
+                error.kind(),
+                ErrorKind::InvalidSubcommand | ErrorKind::UnknownArgument
+            ));
+            return Ok(ExitCode::from(error.exit_code() as u8));
+        }
+    };
+    if !matches!(
+        args.command,
+        Command::Update | Command::Node(NodeCommand::Start(_))
+    ) {
+        release.ask();
+    }
     let json = args.json || !std::io::stdout().is_terminal();
     let yes = args.yes;
     let loaded = OnceCell::new();
@@ -653,9 +709,12 @@ fn run() -> Result<ExitCode> {
     let cloud = || contexts()?.cloud(args.context.as_deref());
 
     match &args.command {
-        Command::Auth(AuthCommand::Login { host, device, name }) => {
-            cmd::login::run(name, host, *device)?
-        }
+        Command::Auth(AuthCommand::Login {
+            host,
+            device,
+            key_name,
+            name,
+        }) => cmd::login::run(name, host, *device, key_name.as_deref())?,
         Command::Auth(AuthCommand::Logout) => cmd::logout::run(args.context.as_deref())?,
         Command::Auth(AuthCommand::Status) => {
             cmd::status::run(&client()?, contexts()?, args.context.as_deref(), json)?
@@ -831,7 +890,6 @@ fn run() -> Result<ExitCode> {
                 BillingCommand::Plan { slug, r#for } => {
                     cmd::billing::ask(&client, Purchase::Plan, Some(slug), r#for, json)?
                 }
-                BillingCommand::Verify { r#for } => cmd::billing::verify(&client, r#for, json)?,
                 BillingCommand::Credit { r#for } => {
                     cmd::billing::ask(&client, Purchase::Credit, None, r#for, json)?
                 }
@@ -912,26 +970,33 @@ fn run() -> Result<ExitCode> {
                 }
                 OrgCommand::Rm { org } => cmd::org::rm(&client, org, yes)?,
                 OrgCommand::Members { org } => cmd::org::members(&client, org, json)?,
-                OrgCommand::Add { org, email, owner } => {
-                    cmd::org::add(&client, org, email, *owner)?
-                }
+                OrgCommand::Add {
+                    org,
+                    email,
+                    owner,
+                    editor,
+                } => cmd::org::add(&client, org, email, role(*owner, *editor))?,
                 OrgCommand::Role {
                     org,
                     member_id,
                     owner,
+                    editor,
                     member,
                 } => {
-                    if !owner && !member {
-                        anyhow::bail!("say `--owner` or `--member`");
+                    if !owner && !editor && !member {
+                        anyhow::bail!("say `--owner`, `--editor` or `--member`");
                     }
-                    cmd::org::set_role(&client, org, member_id, *owner)?
+                    cmd::org::set_role(&client, org, member_id, role(*owner, *editor))?
                 }
                 OrgCommand::Remove { org, member_id } => {
                     cmd::org::remove(&client, org, member_id, yes)?
                 }
-                OrgCommand::Invite { org, email, owner } => {
-                    cmd::org::invite(&client, org, email, *owner, json)?
-                }
+                OrgCommand::Invite {
+                    org,
+                    email,
+                    owner,
+                    editor,
+                } => cmd::org::invite(&client, org, email, role(*owner, *editor), json)?,
                 OrgCommand::Invites { org } => cmd::org::invites(&client, org, json)?,
                 OrgCommand::Uninvite { org, token } => cmd::org::uninvite(&client, org, token)?,
             }
@@ -987,4 +1052,13 @@ fn run() -> Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The role an org command's flags name: a member with neither.
+fn role(owner: bool, editor: bool) -> Role {
+    match (owner, editor) {
+        (true, _) => Role::Owner,
+        (_, true) => Role::Editor,
+        _ => Role::Member,
+    }
 }

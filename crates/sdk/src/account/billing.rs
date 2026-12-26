@@ -1,6 +1,6 @@
 //! Billing, plan-catalog, and invoice wire types.
 
-use crate::{account::org::Kind, system::meta::Rates};
+use berm_api::{Budget, host::Share};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -10,39 +10,38 @@ use std::collections::BTreeMap;
 pub struct PublicPlan {
     /// Identifier used in `POST /orgs/{org}/billing/checkout?plan=<slug>`.
     pub slug: String,
-    pub accounts: Vec<Kind>,
-    /// Usage included each period, in USD micros at the list rates. It pays
-    /// compute only and resets with the period.
-    #[serde(default)]
-    pub usage_micros: u64,
-    /// `usage_micros` under its earlier name, sent for clients that require it.
-    #[serde(default)]
-    pub credit_micros: u64,
     /// Monthly gross price in microdollars — what the customer is charged.
     /// `null` is a plan that is not sold: a granted rung.
     pub price_micros: Option<i64>,
-    /// The list rates `/meta/rates` serves, sent for clients that require them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rates: Option<Rates>,
-    /// The largest overage allowance the plan permits, in USD micros.
+    /// The most an owner on the plan may allow pay as you go a period, in USD
+    /// micros.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overage_max_micros: Option<u64>,
-    /// GitHub verification terms when the plan requires verification.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub verification: Option<VerificationTerms>,
     /// The plan's storage and outbound data limits.
     pub included: Included,
     /// Bytes of memory the account's services may hold at once, their images
     /// and their calls running; `0` is no limit.
     pub memory: u64,
-}
-
-/// Minimum GitHub account age in days and stars across its own public repositories.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VerificationTerms {
-    pub days: u32,
-    pub stars: u32,
+    /// People in the account at once, its owners and pending invitations
+    /// included; `0` is no limit.
+    #[serde(default)]
+    pub members: u32,
+    /// Whether members' calls to the account's apps count against its calls;
+    /// each counts against the member's own plan otherwise.
+    #[serde(default)]
+    pub shared: bool,
+    /// Custom domains the account's services may hold together.
+    #[serde(default)]
+    pub domains: u32,
+    /// What one call includes, with the calls inside it: what a tool declaring
+    /// no number gets, and where a call stops unless its app's owner pays as
+    /// they go. The tool's budget alone holds a call when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<Share>,
+    /// The largest budget a tool may declare on the plan; the deployment's
+    /// own ceiling when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ceiling: Option<Budget>,
 }
 
 /// Bytes held against the account's storage limit.
@@ -78,16 +77,16 @@ pub struct Period {
     pub used: Usage,
     /// Legacy storage aggregate; not database allocation.
     pub stored: u64,
-    /// What the plan includes this period, in USD micros; it pays compute only.
+    /// The most pay as you go may reach this period, in USD micros; `0` while
+    /// it is off.
     #[serde(default)]
-    pub included_micros: i64,
-    /// What its services' compute cost this period at the rates, in USD micros.
+    pub limit_micros: i64,
+    /// What pay as you go comes to this period, in USD micros at the rates:
+    /// calls past the plan's uses, and what calls used past the amount it
+    /// includes in each.
     #[serde(default)]
     pub compute_micros: i64,
-    /// `compute_micros` past `included_micros`.
-    #[serde(default)]
-    pub overage_micros: i64,
-    /// Overage charged to the card and paid.
+    /// Charged to the card so far.
     #[serde(default)]
     pub collected_micros: i64,
     /// What `compute_micros` is made of, by unit, in USD micros, each rounded
@@ -164,6 +163,8 @@ pub enum Unit {
     Stored,
     Sent,
     Domains,
+    /// The owner's spending limit for pay as you go.
+    Spending,
     /// Spelled `credit` on the wire, which released clients know.
     #[serde(rename = "credit")]
     Owed,
@@ -223,6 +224,10 @@ pub struct Included {
     /// other sites, rotating traffic left out. Past it the account's services
     /// take no calls until the period ends; `0` is no cap.
     pub sent: u64,
+    /// Calls the account may make, and its services' scheduled and signed-out
+    /// runs, together. Past it they are refused until the period ends; `0` is
+    /// no cap.
+    pub uses: u64,
 }
 
 /// What an account's services used in a period, summed over them.
@@ -245,21 +250,10 @@ pub struct Usage {
     pub stored: u64,
     /// Bytes counted against [`Included::sent`].
     pub sent: u64,
+    /// Calls counted against [`Included::uses`].
+    pub uses: u64,
     /// Days custom domains were held, summed over them, each day begun counted.
     pub domains: u64,
-}
-
-/// A person's verification, which lets an account on Free deploy.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Verification {
-    /// When it was verified, in Unix seconds; `None` until it is.
-    pub verified_at: Option<i64>,
-    /// Why verifying it now fails; `None` when verified or when it would pass.
-    pub reason: Option<String>,
-    /// The person signs in with GitHub.
-    #[serde(default)]
-    pub github: bool,
 }
 
 /// A plan subscribed: the Checkout URL to pay at, or `None` when an active

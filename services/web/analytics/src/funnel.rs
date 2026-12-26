@@ -1,6 +1,9 @@
-use crate::period::Window;
-use alloc::{string::String, vec::Vec};
+use crate::period::{self, Window};
+use alloc::{format, string::String, vec, vec::Vec};
 use berm_lang::{Result, Schema, rows};
+
+/// The character standing for no step matched, past those JSON escapes.
+const MASK: u32 = 0x100;
 
 #[derive(Schema)]
 pub struct Funnel {
@@ -29,39 +32,66 @@ impl Funnel {
             return Err("Funnel steps must be 1 to 2049 bytes".into());
         }
 
-        let counts = rows::<(u64,)>(
-            "WITH RECURSIVE
-             steps AS (SELECT key AS idx, value AS step FROM json_each(?1)),
-             reached(visitor, idx, at, hit) AS (
-               SELECT DISTINCT visitor, -1, ?2, 0 FROM hits
-               WHERE at >= ?2 AND at < ?3 AND (?4 IS NULL OR domain = ?4)
-               UNION ALL
-               SELECT reached.visitor, steps.idx, next.at, next.id
-               FROM reached JOIN steps ON steps.idx = reached.idx + 1
-               JOIN hits AS next ON next.id = (
-                 SELECT h.id FROM hits AS h
-                 WHERE h.visitor = reached.visitor AND h.at >= reached.at AND h.at < ?3
-                   AND (?4 IS NULL OR h.domain = ?4)
-                   AND (h.at, h.id) > (reached.at, reached.hit)
-                   AND CASE
-                     WHEN substr(steps.step, 1, 1) <> '/' THEN h.kind = 'event' AND h.name = steps.step
-                     WHEN substr(steps.step, -1) = '*' THEN h.kind = 'view'
-                       AND substr(h.path, 1, length(steps.step) - 1) = substr(steps.step, 1, length(steps.step) - 1)
-                     ELSE h.kind = 'view' AND h.path = steps.step
-                   END
-                 ORDER BY h.at, h.id LIMIT 1
-               )
-             )
-             SELECT count(reached.hit) FROM steps LEFT JOIN reached USING (idx)
-             GROUP BY steps.idx ORDER BY steps.idx",
-            &(&steps, window.since, window.until, domain),
+        // Each hit as the set of steps it matches, a visitor's in time order as
+        // one string, and how many visitors share each string.
+        let matches: Vec<(bool, &str)> = steps
+            .iter()
+            .map(|step| match step.strip_suffix('*') {
+                Some(prefix) if step.starts_with('/') => (true, prefix),
+                _ => (false, step.as_str()),
+            })
+            .collect();
+        let masks = matches
+            .iter()
+            .enumerate()
+            .map(|(idx, (prefix, text))| {
+                let matched = match (*prefix, text.starts_with('/')) {
+                    (true, _) => format!(
+                        "kind = 'view' AND substr(path, 1, {}) = ?4 ->> {idx}",
+                        text.chars().count()
+                    ),
+                    (_, true) => format!("kind = 'view' AND path = ?4 ->> {idx}"),
+                    _ => format!("kind = 'event' AND name = ?4 ->> {idx}"),
+                };
+                format!("(COALESCE({matched}, 0) << {idx})")
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let texts: Vec<&str> = matches.iter().map(|(_, text)| *text).collect();
+        let (days, edges) = window.split();
+        let trails = rows::<(Option<String>, u64)>(
+            &format!(
+                "SELECT (SELECT group_concat(char({MASK} + mask), '') FROM (
+                           SELECT {masks} AS mask FROM hits
+                           WHERE visitor = v.visitor AND at >= ?5 AND at < ?6
+                             AND (?1 IS NULL OR domain = ?1)
+                           ORDER BY at, id
+                         ) WHERE mask <> 0) AS trail, count(*)
+                 FROM (SELECT DISTINCT visitor FROM ({})) v GROUP BY trail",
+                period::spans("?2", "?3")
+            ),
+            &(domain, &days, &edges, &texts, window.since, window.until),
         )?;
+        let mut counts = vec![0; steps.len()];
+        for (trail, visitors) in trails {
+            let mut reached = 0;
+            for mask in trail
+                .iter()
+                .flat_map(|trail| trail.chars())
+                .map(|hit| u32::from(hit) - MASK)
+            {
+                if reached < counts.len() && mask & (1 << reached) != 0 {
+                    counts[reached] += visitors;
+                    reached += 1;
+                }
+            }
+        }
         let mut previous = 0;
         let steps = steps
             .into_iter()
             .zip(counts)
-            .map(|(step, (visitors,))| {
-                let conversion = (previous > 0).then(|| visitors as f64 / previous as f64);
+            .map(|(step, visitors)| {
+                let conversion = (previous > 0).then_some(visitors as f64 / previous as f64);
                 previous = visitors;
                 Step {
                     step,

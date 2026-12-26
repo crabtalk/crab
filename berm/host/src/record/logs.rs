@@ -104,7 +104,10 @@ impl Pending {
             call: Some(call),
             at: (self.now)(),
             topics: vec![HOST.into()],
-            data: format!("{error:#}").chars().take(1000).collect(),
+            data: format!("{error:#}")
+                .chars()
+                .take(wire::REASON_MAX)
+                .collect(),
         });
     }
 

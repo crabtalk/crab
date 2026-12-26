@@ -20,9 +20,9 @@ const FILE: &str = "contexts.toml";
 /// The environment variable naming the directory in place of `~/.crab`.
 pub const CONFIG: &str = "CRAB_CONFIG";
 
-/// The environment variable holding a Cloud API key. Set, and with no
-/// `--context` given, it and [`ORG`] or [`USER`] are the context in use, on
-/// [`HOST`] or [`login::CLOUD`].
+/// The environment variable holding a Cloud API key. Set, it and [`ORG`] or
+/// [`USER`] are the context in use, on [`HOST`] or [`login::CLOUD`], unless
+/// `--context` names another or a local node was chosen.
 pub const TOKEN: &str = "CRAB_TOKEN";
 /// The org a [`TOKEN`] context acts for, by handle or id.
 pub const ORG: &str = "CRAB_ORG";
@@ -138,16 +138,38 @@ impl Contexts {
         self.get_from(name, |key| env::var(key).ok())
     }
 
-    /// [`Contexts::get`], reading the environment through `var`. With no
-    /// `name`, a set [`TOKEN`] is the context in use.
+    /// The name of the context [`Contexts::get`] answers, or `None` when it is
+    /// the one [`TOKEN`] holds.
+    pub fn chosen<'a>(&'a self, name: Option<&'a str>) -> Option<&'a str> {
+        self.chosen_from(name, |key| env::var(key).ok())
+    }
+
+    /// [`Contexts::chosen`], reading the environment through `var`.
+    pub fn chosen_from<'a>(
+        &'a self,
+        name: Option<&'a str>,
+        var: impl Fn(&str) -> Option<String>,
+    ) -> Option<&'a str> {
+        if name.is_some() {
+            return name;
+        }
+        let current = self.current.as_deref();
+        let local = current.is_some_and(|name| {
+            name == NODE || self.contexts.get(name).is_some_and(|at| at.owner.is_none())
+        });
+        if !local && var(TOKEN).is_some_and(|token| !token.trim().is_empty()) {
+            return None;
+        }
+        Some(current.unwrap_or(NODE))
+    }
+
+    /// [`Contexts::get`], reading the environment through `var`.
     pub fn get_from(
         &self,
         name: Option<&str>,
         var: impl Fn(&str) -> Option<String>,
     ) -> Result<Context> {
-        if name.is_none()
-            && let Some(token) = var(TOKEN).filter(|token| !token.trim().is_empty())
-        {
+        let Some(name) = self.chosen_from(name, &var) else {
             let owner = match (var(ORG), var(USER)) {
                 (Some(org), _) => Owner::Org(org),
                 (_, Some(user)) => Owner::User(user),
@@ -155,12 +177,11 @@ impl Contexts {
             };
             return Ok(Context {
                 host: var(HOST).unwrap_or_else(|| login::CLOUD.to_owned()),
-                token: Some(token.trim().to_owned()),
+                token: var(TOKEN).map(|token| token.trim().to_owned()),
                 account_id: None,
                 owner: Some(owner),
             });
-        }
-        let name = name.or(self.current.as_deref()).unwrap_or(NODE);
+        };
         if name == NODE {
             return Ok(Context {
                 host: node::Config::load()?.url(),

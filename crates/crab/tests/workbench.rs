@@ -91,6 +91,7 @@ async fn ui_bundle_serves_via_host_and_crab_dev_workbench() -> Result<()> {
             pid: 1,
             data_root: root.path().into(),
             since: 0,
+            version: None,
         },
     );
     let router = dev.router();
@@ -166,6 +167,7 @@ async fn ui_bundle_serves_via_host_and_crab_dev_workbench() -> Result<()> {
             pid: 1,
             data_root: root.path().into(),
             since: 0,
+            version: None,
         },
         dirs,
     )

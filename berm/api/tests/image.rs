@@ -1,10 +1,10 @@
 //! What a manifest is read from: an image's `.berm.abi`, `.berm.service` and
 //! `.berm.kits` sections, and what it refuses.
 
-use berm_abi::{ABI_SECTION, ABI_VERSION, KITS_SECTION, SERVICE_SECTION};
+use berm_abi::{ABI_SECTION, ABI_VERSION, KITS_SECTION, MIN_ABI_VERSION, SERVICE_SECTION};
 use berm_api::{
-    Access, Credential, CredentialSecret, Deps, Image, Kit, Manifest, ServiceRecord, UnspokenAbi,
-    host,
+    Access, Credential, CredentialSecret, Deps, Image, Kit, Manifest, ServiceRecord, UnknownPart,
+    UnspokenAbi, host,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -176,17 +176,19 @@ fn a_kit_named_twice_is_refused() {
 #[test]
 fn an_image_with_a_record_this_host_does_not_know_is_refused_at_deploy() {
     let old = format!(
-        r#"{}{{"abi_version":{ABI_VERSION},"tools":[]}}"#,
+        r#"{}{{"abi_version":{ABI_VERSION},"workflow":{{"name":"audit"}},"crate":"demo"}}"#,
         tool("search", "demo")
     );
-    assert!(Manifest::try_from(&*image(&old, Some(&service()), &[])).is_err());
+    let refused = Manifest::try_from(&*image(&old, Some(&service()), &[])).unwrap_err();
+    let part = refused.downcast_ref::<UnknownPart>().expect("the record");
+    assert_eq!(part.name, "workflow");
 }
 
 #[test]
 fn an_image_of_an_abi_version_this_host_does_not_speak_is_refused_at_deploy_and_loads() {
     let current = format!(r#""abi_version":{ABI_VERSION},"#);
     for unspoken in [
-        format!(r#""abi_version":{},"#, ABI_VERSION - 1),
+        format!(r#""abi_version":{},"#, MIN_ABI_VERSION - 1),
         format!(r#""abi_version":{},"#, ABI_VERSION + 1),
         String::new(),
     ] {

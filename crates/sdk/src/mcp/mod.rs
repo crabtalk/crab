@@ -3,7 +3,7 @@
 use berm_api::{Service, ToolSpec};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, str::FromStr};
 
 pub mod skill;
 pub mod ui;
@@ -109,9 +109,9 @@ impl Action {
         }
     }
 }
-impl TryFrom<&str> for Action {
-    type Error = String;
-    fn try_from(name: &str) -> Result<Self, Self::Error> {
+impl FromStr for Action {
+    type Err = String;
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
         Self::ALL
             .into_iter()
             .find(|action| action.name() == name)

@@ -96,7 +96,7 @@ pub struct Rates {
     pub overage: u64,
     pub read: u64,
     pub written: u64,
-    /// MiB-microseconds of a call's memory budget held, waiting included.
+    /// MiB-milliseconds of memory a call held, waiting included.
     pub held: u64,
     /// USD micros per GB of hosted rotating traffic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -133,10 +133,9 @@ impl Rates {
     pub fn costs(&self, units: [u64; 6]) -> BTreeMap<Unit, i64> {
         CHARGED
             .into_iter()
-            .zip(units)
-            .zip(self.rates())
-            .filter_map(|((unit, units), rate)| {
-                let micros = (units as u128 * rate as u128 / RATE_SCALE) as i64;
+            .zip(self.charges(units))
+            .filter_map(|(unit, charge)| {
+                let micros = (charge / RATE_SCALE) as i64;
                 (micros > 0).then_some((unit?, micros))
             })
             .collect()
@@ -170,13 +169,15 @@ impl Rates {
         UNITS
             .into_iter()
             .zip(counted)
-            .zip(self.rates())
-            .filter(|((resource, units), rate)| *resource != "rotating" || *units > 0 || *rate > 0)
-            .map(|((resource, units), rate)| Resource {
+            .zip(self.rates().into_iter().zip(self.charges(counted)))
+            .filter(|((resource, units), (rate, _))| {
+                *resource != "rotating" || *units > 0 || *rate > 0
+            })
+            .map(|((resource, units), (rate, charge))| Resource {
                 resource: resource.to_owned(),
                 units,
                 rate,
-                cost_micros_decimal: decimal(units as u128 * rate as u128),
+                cost_micros_decimal: decimal(charge),
             })
             .collect()
     }
@@ -195,11 +196,17 @@ impl Rates {
 
     /// What `units` of [`UNITS`] cost, in billionths of a USD micro.
     pub fn metered(&self, units: [u64; 6]) -> u128 {
-        units
-            .iter()
-            .zip(self.rates())
-            .map(|(units, rate)| *units as u128 * rate as u128)
-            .sum()
+        self.charges(units).into_iter().sum()
+    }
+
+    /// What each of `units` of [`UNITS`] costs, in billionths of a USD micro.
+    /// Memory is metered in microseconds and charged by the millisecond.
+    fn charges(&self, units: [u64; 6]) -> [u128; 6] {
+        let rates = self.rates();
+        let mut charges: [u128; 6] =
+            std::array::from_fn(|index| units[index] as u128 * rates[index] as u128);
+        charges[4] /= 1000;
+        charges
     }
 }
 

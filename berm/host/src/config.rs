@@ -17,7 +17,7 @@ pub struct Config {
     /// its tool's budget of memory; `0` is no limit.
     #[serde(default)]
     pub reserved: u64,
-    /// The most CPU time one invocation may spend, nested calls excluded, as a
+    /// The most CPU time one invocation may spend, the calls it makes included, as a
     /// duration like `"50ms"`.
     #[serde(default = "cpu", with = "humantime_serde")]
     pub cpu: Duration,

@@ -1,6 +1,5 @@
 //! `crab billing` — the account's plan, credit and payments. A purchase is a
-//! payment request: a code whose page the person paying opens; so is verifying
-//! on GitHub, when it cannot be done from here.
+//! payment request: a code whose page the person paying opens.
 
 use crate::{cmd::request, format, runtime, terminal};
 use anyhow::{Result, bail};
@@ -8,7 +7,6 @@ use crabtalk_sdk::{
     account::{
         auth::Client as Surface,
         billing::{PortalFlow, RefillRequest},
-        org::Kind,
         request::Purchase,
     },
     client::Client,
@@ -41,15 +39,19 @@ pub fn status(client: &Client, json: bool) -> Result<()> {
         format::day(period.since.into()),
         format::day(i64::from(period.until) - 1)
     );
-    println!(
-        "usage   {} of {}",
-        format::usd(period.compute_micros as f64),
-        format::usd(period.included_micros as f64)
-    );
-    if period.overage_micros > 0 {
+    match period.included.uses {
+        0 => println!("uses    {}", period.used.uses),
+        uses => println!(
+            "uses    {} of {uses}, {} left",
+            period.used.uses,
+            uses.saturating_sub(period.used.uses)
+        ),
+    }
+    if period.limit_micros > 0 {
         println!(
-            "overage {}, {} collected",
-            format::usd(period.overage_micros as f64),
+            "pay as you go  {} of {}, {} collected",
+            format::usd(period.compute_micros as f64),
+            format::usd(period.limit_micros as f64),
             format::usd(period.collected_micros as f64)
         );
     }
@@ -62,7 +64,7 @@ pub fn status(client: &Client, json: bool) -> Result<()> {
     }
     if let Some(until) = credit.recovery_until {
         println!(
-            "held    services retired {} unless the account fits Free's limits; use `crab storage export OWNER/NAME` or Download in service Settings",
+            "held    services retired {} unless the account fits Free's limits; use `crab storage export OWNER/NAME` or Download on the app's Storage page",
             format::date(until)
         );
     }
@@ -118,28 +120,6 @@ pub fn refill(client: &Client, amount: u32, below: u32, cap: u32) -> Result<()> 
     Ok(())
 }
 
-/// Verify the account on GitHub and print when it was verified; when the check
-/// fails, ask the person to verify at a code's page instead, with `context`
-/// shown to them.
-pub fn verify(client: &Client, context: &str, json: bool) -> Result<()> {
-    let verification = runtime::wait(async {
-        let verification = client.verification().await?;
-        match verification.verified_at.is_none() && verification.reason.is_none() {
-            true => client.verify().await,
-            false => Ok(verification),
-        }
-    })?;
-    let Some(at) = verification.verified_at else {
-        let asked = runtime::wait(client.ask_verify(context))?;
-        return request::asked(&asked, json);
-    };
-    if json {
-        return terminal::json(&verification);
-    }
-    println!("verified {}", format::date(at));
-    Ok(())
-}
-
 pub fn invoices(client: &Client, json: bool) -> Result<()> {
     let invoices = runtime::wait(client.invoices())?;
     if json {
@@ -183,35 +163,32 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
             || "not sold".to_owned(),
             |micros| format!("{}/month", format::usd(micros as f64)),
         );
-        let audience = plan
-            .accounts
-            .iter()
-            .map(|kind| match kind {
-                Kind::User => "individuals",
-                Kind::Org => "organizations",
-            })
-            .collect::<Vec<_>>()
-            .join(" and ");
-        println!("{}  {price}  for {audience}", plan.slug);
-        if plan.usage_micros > 0 {
-            println!(
-                "  {} of compute included a period, at the rates below",
-                format::usd(plan.usage_micros as f64)
-            );
+        println!("{}  {price}", plan.slug);
+        if plan.included.uses > 0 {
+            println!("  {} uses a period", plan.included.uses);
         }
         println!(
             "  {} storage, {} outbound data a period",
             display::bytes(plan.included.stored),
             display::bytes(plan.included.sent)
         );
+        match plan.members {
+            0 => {}
+            1 => println!("  no other members"),
+            members => println!("  {members} people in the account"),
+        }
+        if plan.domains > 0 {
+            println!("  {} custom domains", plan.domains);
+        }
         match plan.memory {
             0 => println!("  no limit on memory held"),
             memory => println!("  {} of memory held at once", display::bytes(memory)),
         }
-        if let Some(terms) = &plan.verification {
+        if let Some(most) = &plan.ceiling {
             println!(
-                "  deploys after GitHub verification: an account {} days old or more, with {} stars or more on its own public repositories",
-                terms.days, terms.stars
+                "  a tool may use {} ms of CPU and {} of memory a call",
+                most.cpu / 1000,
+                display::bytes(most.memory)
             );
         }
     }
@@ -227,7 +204,7 @@ pub fn plans(client: &Client, json: bool) -> Result<()> {
     println!("rows written  {}", per_million(rates.written));
     println!(
         "memory held   ${} per million GB-s, waiting included",
-        rates.held as f64 * meta::GB_SECOND as f64 / 1e9
+        rates.held as f64 * meta::GB_SECOND as f64 / 1e12
     );
     if let Some(rotating) = rates.rotating {
         println!(

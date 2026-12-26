@@ -7,7 +7,7 @@
 
 use crate::{
     Budget, Invocation, Meter, Pool, abi,
-    bound::{cpu::Overrun, watchdog},
+    bound::watchdog,
     code::{Code, Resident},
     syscall::{self, Abort, Door, Table},
     tape::{self, Answer},
@@ -362,23 +362,23 @@ impl Image {
             .map(|(_, export)| export)
             .with_context(|| format!("service exports no entry named {export:?}"))?;
         let deadline = invocation.at.deadline;
-        let cpu = invocation.cpu.clone();
-        let clock = invocation.clock.clone();
+        let clock = invocation.at.clock.clone();
+        let own = invocation.at.own.clone();
         let mut store = Store::new(&self.engine, invocation);
         store.limiter(|invocation| &mut invocation.held);
 
         // Checked at every tick: a guest past its deadline traps as interrupted,
-        // one past its CPU budget is stopped and marked so, and any other
+        // one past its budget of CPU or rows is stopped and marked so, and any other
         // yields its thread to the calls waiting for one.
         let over = Arc::new(AtomicBool::new(false));
         store.set_epoch_deadline(1);
         store.epoch_deadline_callback({
-            let (clock, over, cpu) = (clock.clone(), over.clone(), cpu.clone());
+            let (clock, own, over) = (clock.clone(), own.clone(), over.clone());
             move |_| {
                 if Instant::now() >= deadline {
                     return Err(Trap::Interrupt.into());
                 }
-                if clock.spent() / 1_000 > cpu.load(Ordering::Relaxed) {
+                if clock.left() == 0 || own.overrun().is_some() {
                     over.store(true, Ordering::Relaxed);
                     return Err(Trap::Interrupt.into());
                 }
@@ -418,14 +418,16 @@ impl Image {
             .map_or(0, |memory| memory.data_size(&store) as u64);
         store.data().at.meter(Meter {
             cpu: clock.spent() / 1_000,
+            sql_cpu: clock.sql() / 1_000,
             memory,
             held: store.data().held.held(),
             ..Meter::default()
         });
-        if over.load(Ordering::Relaxed) || clock.spent() / 1_000 > cpu.load(Ordering::Relaxed) {
-            bail!(Overrun {
-                budget: cpu.load(Ordering::Relaxed)
-            });
+        if let Some(overrun) = own.overrun() {
+            bail!(overrun);
+        }
+        if over.load(Ordering::Relaxed) || clock.left() == 0 {
+            bail!(clock.overrun());
         }
         if Instant::now() >= deadline {
             bail!(watchdog::Expired);

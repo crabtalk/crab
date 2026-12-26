@@ -1,6 +1,6 @@
 //! What a host's daemons and peers send it, and what it answers with.
 
-use crate::{Logged, Meter, Output};
+use crate::{Budget, Logged, Meter, Output};
 use http::{HeaderName, HeaderValue, Response, header};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,7 +18,11 @@ pub const SQLITE: &str = "application/vnd.sqlite3";
 /// Header carrying a tool call's [`Meter`], summed over every
 /// service the call reached, as JSON.
 pub const METER: &str = "berm-meter";
+/// Header on a refused call: whether its tool had begun to run.
 pub const LAUNCHED: &str = "berm-launched";
+/// Header on a refused call between hosts: what it used of [`Link::left`], as
+/// a JSON [`Share`].
+pub const SPENT: &str = "berm-spent";
 
 /// Header on the answer of an event tool's call: the data it read on this
 /// host, as JSON [`Watch`]es.
@@ -33,15 +37,26 @@ pub const HTTP_DESTINATION: &str = "E0091";
 #[derive(Clone, Copy, Debug)]
 pub enum Busy {
     Memory,
+    /// The memory the caller's group of scopes shares is taken.
+    Shared,
     Calls,
 }
 
 impl Busy {
     pub const EXPLANATION: &str = "E0098";
+    pub const SHARED: &str = "E0127";
+
+    pub fn explain(self) -> &'static str {
+        match self {
+            Self::Shared => Self::SHARED,
+            Self::Memory | Self::Calls => Self::EXPLANATION,
+        }
+    }
 
     pub fn message(self) -> &'static str {
         match self {
             Self::Memory => "the host holds as much memory as it may; retry",
+            Self::Shared => "the memory these services share is taken; retry",
             Self::Calls => "every call slot is taken; retry",
         }
     }
@@ -52,7 +67,7 @@ impl From<Busy> for Failure {
         Self {
             status: 503,
             headers: BTreeMap::new(),
-            body: serde_json::json!({"error":busy.message(), "explain":Busy::EXPLANATION}),
+            body: serde_json::json!({"error":busy.message(), "explain":busy.explain()}),
         }
     }
 }
@@ -366,6 +381,69 @@ pub struct Link {
     pub timeout: u64,
     /// The services the call sits under, outermost first, the called one last.
     pub stack: Vec<String>,
+    /// What the chain has left to use. `None` for a chain's first call, which
+    /// has its tool's budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Share>,
+}
+
+/// CPU microseconds, rows read and rows written of the budget a chain shares.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Share {
+    pub cpu: u64,
+    pub read: u64,
+    pub written: u64,
+}
+
+impl Share {
+    /// Each held to at most `most`'s.
+    pub fn under(self, most: Self) -> Self {
+        Self {
+            cpu: self.cpu.min(most.cpu),
+            read: self.read.min(most.read),
+            written: self.written.min(most.written),
+        }
+    }
+
+    /// What it is past `within`.
+    pub fn past(self, within: Self) -> Self {
+        Self {
+            cpu: self.cpu.saturating_sub(within.cpu),
+            read: self.read.saturating_sub(within.read),
+            written: self.written.saturating_sub(within.written),
+        }
+    }
+}
+
+/// What one call to an account's services may use, together with the calls
+/// inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Allowance {
+    /// The budget of a tool for each of these it declares none of.
+    pub included: Share,
+    /// The most a call uses, whatever its tool declares.
+    pub most: Share,
+}
+
+impl From<Meter> for Share {
+    fn from(used: Meter) -> Self {
+        Self {
+            cpu: used.cpu,
+            read: used.read,
+            written: used.written,
+        }
+    }
+}
+
+impl From<Budget> for Share {
+    fn from(budget: Budget) -> Self {
+        Self {
+            cpu: budget.cpu,
+            read: budget.read,
+            written: budget.written,
+        }
+    }
 }
 
 /// How a call between hosts ended, when the called service ran.
@@ -380,6 +458,9 @@ pub struct Reply {
     /// that ran.
     #[serde(default)]
     pub meters: BTreeMap<String, BTreeMap<String, Meter>>,
+    /// What the call used of [`Link::left`].
+    #[serde(default)]
+    pub spent: Share,
 }
 
 /// What was used. Variants are in the order SQLite sorts their names.
@@ -671,7 +752,15 @@ pub struct Call {
     pub meter: Option<Meter>,
     /// How many logs it emitted.
     pub logs: u64,
+    /// What a call that failed, was denied or was refused was told, or the
+    /// host's own failure, cut at [`REASON_MAX`] characters. `None` for a call
+    /// that worked, or one recorded before hosts kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
+
+/// The most characters of a call's reason a host keeps.
+pub const REASON_MAX: usize = 1000;
 
 /// One nested invocation on the host the run ran on.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -1035,12 +1124,19 @@ pub struct Failure {
 
 impl Failure {
     pub fn launched(&self) -> Option<bool> {
+        self.header(LAUNCHED)?.parse().ok()
+    }
+
+    /// What the call used before it failed.
+    pub fn spent(&self) -> Option<Share> {
+        serde_json::from_str(self.header(SPENT)?).ok()
+    }
+
+    fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(LAUNCHED))?
-            .1
-            .parse()
-            .ok()
+            .find(|(held, _)| held.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
     }
 }
 

@@ -108,7 +108,10 @@ impl Client {
         &self,
         set: &DeploySetRequest,
     ) -> Result<BTreeMap<String, DeployResult>, Error> {
-        let path = format!("{}/deploys", self.addressed().services());
+        let path = match &self.owner {
+            Some(owner) => format!("/services/{}", owner.name()),
+            None => format!("{}/deploys", self.addressed().services()),
+        };
         self.json(self.at(Method::POST, &path).json(set)).await
     }
 

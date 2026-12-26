@@ -231,17 +231,16 @@ fn want(url: &str, first: bool) -> Result<bool, CallError> {
 #[tool(
     cron,
     access = "internal",
-    budget(cpu = 100000, read = 1000000, written = 100000, memory = 64)
+    budget(cpu = 100000, read = 1000000, written = 1000, memory = 64)
 )]
 pub fn check() -> Result<()> {
     let now = berm_lang::now();
     let pass = match berm_lang::get::<u64>(PASS)? {
         Some(since) => Some(since),
         None if now.saturating_sub(berm_lang::get::<u64>(LAST)?.unwrap_or(0)) >= PASSES => {
-            let (urls, domains) = store::expire(now)?;
-            crawl::unlist(&urls)?;
-            crawl::unwatch(&domains)?;
-            store::prune(now.saturating_sub(RETENTION))?;
+            if store::expire(now, now.saturating_sub(RETENTION))? {
+                return Ok(berm_lang::after(0, "", "check", "{}")?);
+            }
             berm_lang::set(PASS, &now)?;
             berm_lang::set(LAST, &now)?;
             Some(now)

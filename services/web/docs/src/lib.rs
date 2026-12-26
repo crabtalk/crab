@@ -135,9 +135,12 @@ impl Crawler for Docs {
 #[tool(
     cron,
     access = "internal",
-    budget(cpu = 100000, read = 1000000, written = 100000, memory = 64)
+    budget(cpu = 100000, read = 1000000, written = 1000, memory = 64)
 )]
 pub fn crawl() -> Result<()> {
+    if store::cut()? {
+        return Ok(berm_lang::after(0, "", "crawl", "{}")?);
+    }
     let host = site()?.host_str().unwrap_or_default().to_owned();
     crawl::watch(&[host])?;
     let since = match berm_lang::get::<u64>(PASS)? {
@@ -148,10 +151,9 @@ pub fn crawl() -> Result<()> {
             now
         }
     };
-    if crawl::pass::<Docs>(since)? {
+    if crawl::pass::<Docs>(since)? || store::uncut()? || store::prune()? {
         berm_lang::after(0, "", "crawl", "{}")?;
     } else {
-        store::prune()?;
         berm_lang::delete(PASS)?;
     }
     Ok(())
@@ -168,7 +170,7 @@ pub fn crawl() -> Result<()> {
     catalog = "web.docs",
     prompt = "How do I install it?",
     prompt = "Where do the docs explain authentication?",
-    budget(cpu = 50000, read = 20000, written = 1, memory = 16)
+    budget(cpu = 50000, read = 10000, written = 1, memory = 16)
 )]
 pub fn search(
     /// Words describing what to find.
@@ -223,7 +225,7 @@ pub fn read(
     catalog = "web.docs",
     prompt = "Find every mention of rate limits in the docs.",
     prompt = "Which pages mention the configuration file?",
-    budget(cpu = 50000, read = 20000, written = 1, memory = 16)
+    budget(cpu = 100000, read = 10000, written = 1, memory = 16)
 )]
 pub fn grep(
     /// The text to find.
@@ -241,7 +243,7 @@ pub fn grep(
     access = "anonymous",
     catalog = "web.docs",
     prompt = "How many docs pages are indexed and when were they last crawled?",
-    budget(cpu = 50000, read = 20000, written = 1, memory = 16)
+    budget(cpu = 50000, read = 10000, written = 1, memory = 16)
 )]
 pub fn status() -> Result<Status> {
     Ok(store::status(String::from(site()?))?)

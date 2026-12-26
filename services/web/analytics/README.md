@@ -12,7 +12,7 @@ crab call {{service}} channels '{"since":0,"model":"first","domain":"crabtalk.ai
 
 ## Set up a remix
 
-1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe, Cloudflare and Google Search Console credentials; each is optional.
+1. Run `crab remix crabtalk/analytics`, then `crab remix` in the folder it writes. The deploy page offers the Stripe, Cloudflare and Google Search Console credentials; each is optional. On CrabTalk it takes a Pro plan: `funnel`, `channels` and `stats` read more in a call than Free allows.
 
    A remix is private unless `crab.remix.toml` sets `public = true`: it answers only your account, its members, keys and apps; everyone else gets `404`. Your snippets still record visits, because each calls through one of your account's apps. Setting `public = true` lets anyone signed in read your reports and revenue, as with `crabtalk/analytics`.
 2. Add each site, as the deployment's owner:
@@ -63,14 +63,14 @@ Single-page apps call `crabtalk.track()` on navigation, and `crabtalk.track("sub
 
 Revenue comes only from Stripe; no tool takes an amount. Copy the browser's ids into Stripe metadata as `crabtalk_visitor_id` and `crabtalk_session_id`: for payment-mode Checkout, both the session's `metadata` and `payment_intent_data.metadata`; for subscription-mode Checkout, both the session's `metadata` and `subscription_data.metadata`.
 
-The Stripe credential is a restricted key with Read on Checkout Sessions, PaymentIntents, Customers and Invoices. `sync_revenue` runs every hour, and again at once while more history is left. It reads newly created objects in bounded windows and keeps its progress; `channels` answers how far it has synced in `revenue_synced_through`. An object that completes or is paid after its creation time passes the cursor can be missed. Revenue records gross payments and subscription renewals, without later refunds.
+The Stripe credential is a restricted key with Read on Checkout Sessions, PaymentIntents, Customers and Invoices. `sync_revenue` runs every hour, and again at once while more history is left; a run writes at most 1,000 rows, about 200 payments. It reads newly created objects in bounded windows and keeps its progress; `channels` answers how far it has synced in `revenue_synced_through`. An object that completes or is paid after its creation time passes the cursor can be missed. Revenue records gross payments and subscription renewals, without later refunds.
 
 ## Reports
 
 `funnel`, `channels` and `stats` take an inclusive `since` and an exclusive `until` in Unix seconds; omit `until` for now. Each takes an optional `domain` for one site; without it they report every site together, and revenue counts toward a site through visitors who visited it.
 
 - `funnel` counts visitors who completed two to eight page or event steps in order within the window. A step starting with `/` is a page, ending in `*` a page prefix; any other step is an event name.
-- `channels` reports visitors, paying customers and revenue by currency. Set `by` to `channel` (the default), `source`, `medium`, `campaign` or `landing`. First touch uses the earliest hit; last touch the latest hit before the visitor's first payment in the window, or their latest hit if unpaid. Missing values and unmatched payments appear as `unattributed`.
+- `channels` reports visitors, paying customers and revenue by currency. Set `by` to `channel` (the default), `source`, `medium`, `campaign` or `landing`. First touch uses the earliest hit; last touch the latest hit before the visitor's first payment in the window, or their latest hit if unpaid. By `landing`, both use the earliest page view. Missing values and unmatched payments appear as `unattributed`.
 - `stats` compares totals with the preceding period of equal length, with UTC buckets by `interval`, `day` (the default) or `week` (starting Monday). Conversion is paying customers divided by visitors. Revenue and revenue per visitor are in minor units by currency. Bounce rate is the share of sessions that start in the period with exactly one page view.
 - `journey` takes a Stripe customer id or a visitor id in `customer`, and answers each visit's time, landing page, channel and pages, and the payments, in order, with the days from the first visit to the first payment. It keeps the earliest 25 visits, 25 pages a visit and 100 payments, flagging each list that was cut.
 - `cloudflare_traffic` answers what Cloudflare served for a site: successful HTML responses, their visits, daily counts, and up to ten paths and referrers, for up to 31 days. The site's zone is found through the connected Cloudflare account, which grants Zone Read and Analytics Read, the first time it is asked. Sampled counts are marked.
@@ -92,4 +92,4 @@ crab call {{service}} search_queries '{"domain":"crabtalk.ai","days":28}'
 
 ## Limits
 
-Browser visits and events can be forged: anyone who reads a page can call `track` with its app id. Only added domains are counted, and the host limits each address per minute. Keep conversions you need to trust on Stripe or on your backend through `event`. The tools are free to call; storage counts toward the deployment owner's plan.
+Browser visits and events can be forged: anyone who reads a page can call `track` with its app id. Only added domains are counted, and the host limits each address per minute. Keep conversions you need to trust on Stripe or on your backend through `event`. `funnel`, `channels` and `stats` each read at most 100,000 rows, enough for about 50,000 visits and events in the window; a wider window is refused, so ask for a shorter one or one `domain`. The tools are free to call; storage counts toward the deployment owner's plan.

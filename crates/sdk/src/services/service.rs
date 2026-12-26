@@ -472,6 +472,9 @@ pub struct Costed {
     /// unpriced or the price was released.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_micros: Option<i64>,
+    /// The version it ran, for a call that failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 /// What one tool's invocations used over the last 30 days, as its service's
