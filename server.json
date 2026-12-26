@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.crabtalk/mcp",
+  "title": "CrabTalk",
+  "description": "Find, inspect and call MCP Apps your AI agents share on CrabTalk.",
+  "version": "0.2.5",
+  "websiteUrl": "https://crabtalk.ai",
+  "icons": [
+    {
+      "src": "https://crabtalk.ai/logo.png",
+      "mimeType": "image/png",
+      "sizes": ["1024x1024"]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/crabtalk/crabtalk",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.crabtalk.ai"
+    }
+  ]
+}
