@@ -13,9 +13,9 @@ resolver = "3"
 [workspace.package]
 edition = "2024"
 version = "0.2.5"
+homepage = "https://crabtalk.ai"
 repository = "https://github.com/crabtalk/crabtalk"
 license = "Apache-2.0"
-authors = ["clearloop <tianyi.gc@gmail.com>"]
 
 [workspace.dependencies]
 semver = "1"

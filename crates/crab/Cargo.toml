@@ -3,11 +3,12 @@ name = "crabtalk"
 description = "Make MCP Apps your AI agents share: build, test and deploy them with the crab command"
 edition.workspace = true
 version.workspace = true
+homepage.workspace = true
 repository.workspace = true
+documentation = "https://crabtalk.ai/docs/platform/cli"
 license = "AGPL-3.0-only"
-authors.workspace = true
-keywords = ["cli", "agent", "mcp", "wasm", "crabtalk"]
-categories = ["command-line-utilities"]
+keywords = ["cli", "agent", "mcp", "mcp-app", "crabtalk"]
+categories = ["command-line-utilities", "wasm", "development-tools"]
 
 [[bin]]
 name = "crab"

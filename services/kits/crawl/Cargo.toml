@@ -3,10 +3,10 @@ name = "crabkit-crawl"
 version.workspace = true
 description = "An incremental crawler for CrabTalk services: robots.txt, sitemaps, and the pages of the kinds a service names, recrawled when they change."
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-keywords = ["crawler", "sitemap", "robots", "berm", "crabtalk"]
+keywords = ["crawler", "sitemap", "robots", "wasm", "crabtalk"]
 categories = ["wasm", "web-programming"]
 
 [dependencies]

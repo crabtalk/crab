@@ -3,7 +3,6 @@ name = "berm-socket"
 description = "A reference guest whose socket tool keeps a room of WebSocket connections"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false

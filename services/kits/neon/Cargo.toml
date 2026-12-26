@@ -3,10 +3,10 @@ name = "crabkit-neon"
 version.workspace = true
 description = "Neon's SQL over HTTP for CrabTalk services: parameterized statements and transactions through berm.http.fetch."
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-keywords = ["neon", "postgres", "berm", "wasm", "crabtalk"]
+keywords = ["neon", "postgres", "sql", "wasm", "crabtalk"]
 categories = ["wasm", "database"]
 
 [dependencies]

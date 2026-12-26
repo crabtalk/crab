@@ -4,9 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-authors.workspace = true
 description = "Website traffic, funnels, channel attribution for Stripe revenue, and Google Search Console data"
 readme = "README.md"
+publish = false
 
 [lib]
 name = "analytics"

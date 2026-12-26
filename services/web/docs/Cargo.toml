@@ -4,9 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-authors.workspace = true
 description = "Serve a site's documentation to agents over MCP: search, read and exact lookups"
 readme = "README.md"
+publish = false
 
 [lib]
 name = "docs"

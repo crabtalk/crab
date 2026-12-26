@@ -3,10 +3,12 @@ name = "crabkit-webpage"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-authors.workspace = true
 description = "Read public HTML pages as Markdown"
 readme = "README.md"
+keywords = ["html", "markdown", "scraper", "seo", "wasm"]
+categories = ["wasm", "web-programming", "parser-implementations"]
 
 [lib]
 name = "webpage"

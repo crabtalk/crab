@@ -3,7 +3,6 @@ name = "berm-fixture"
 description = "The reference guest berm is measured and tested against"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false

@@ -3,10 +3,10 @@ name = "berm-lang"
 description = "Write MCP tools in Rust, with SQLite storage, HTTP, secrets and schedules, and run them on CrabTalk"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-keywords = ["berm", "service", "sandbox", "wasm"]
+keywords = ["mcp", "mcp-app", "wasm", "sandbox", "crabtalk"]
 categories = ["wasm", "no-std"]
 
 [lib]

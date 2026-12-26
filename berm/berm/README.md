@@ -1,6 +1,8 @@
 # berm
 
-The runtime of services. A service is one hash-pinned WebAssembly module, validated and compiled at deployment. Executable code is cached separately from deployment metadata and reloaded on demand. Each invocation gets a fresh Wasmtime instance and store; no guest state crosses between calls.
+The WebAssembly runtime that runs [CrabTalk](https://crabtalk.ai) services: MCP tools written in Rust with [`berm-lang`](https://crates.io/crates/berm-lang). To build and run a service, use the [`crab` command](https://crabtalk.ai/docs/platform/quickstart); this crate is for embedding the runtime in a host.
+
+A service is one hash-pinned WebAssembly module, validated and compiled at deployment. Executable code is cached separately from deployment metadata and reloaded on demand. Each invocation gets a fresh Wasmtime instance and store; no guest state crosses between calls.
 
 ```rust
 let calls = Calls::by_name(Calls::DEFAULT_DEPTH);

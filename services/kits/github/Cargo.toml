@@ -3,11 +3,11 @@ name = "crabkit-github"
 version.workspace = true
 description = "GitHub repositories, issues, pull requests, releases and OAuth sign-in for a service's own tools."
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-keywords = ["github", "berm", "wasm", "crabtalk"]
-categories = ["wasm", "web-programming"]
+keywords = ["github", "oauth", "mcp", "wasm", "crabtalk"]
+categories = ["wasm", "api-bindings", "web-programming"]
 
 [dependencies]
 berm-lang.workspace = true

@@ -3,11 +3,11 @@ name = "crabkit-stripe"
 version.workspace = true
 description = "Stripe subscriptions for a product's users: Checkout, the customer portal, and each user's plan."
 edition.workspace = true
-authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
-keywords = ["stripe", "subscriptions", "berm", "wasm", "crabtalk"]
-categories = ["wasm", "web-programming"]
+keywords = ["stripe", "subscriptions", "payments", "wasm", "crabtalk"]
+categories = ["wasm", "api-bindings", "web-programming"]
 
 [dependencies]
 berm-lang.workspace = true

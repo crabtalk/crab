@@ -4,9 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-authors.workspace = true
 description = "Feedback agents and people send, kept for the deployment's owner"
 readme = "README.md"
+publish = false
 
 [lib]
 name = "feedback"

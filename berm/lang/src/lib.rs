@@ -1,4 +1,4 @@
-//! Build a berm service.
+//! Write MCP tools in Rust and run them on CrabTalk.
 //!
 //! A service is one WebAssembly module, confined to its own memory and reaching
 //! the world only through the host calls it was given. Each `#[tool]` function
