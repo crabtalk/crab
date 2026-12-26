@@ -20,7 +20,6 @@ use std::{
 /// The Cloud `crab auth login` signs in to unless told another.
 pub const CLOUD: &str = "https://api.crabtalk.ai";
 
-/// The context a sign-in is kept as unless told another.
 pub const CONTEXT: &str = "cloud";
 
 const DECLINED: &str = "the person declined the sign-in";
@@ -28,7 +27,6 @@ const DECLINED: &str = "the person declined the sign-in";
 /// The longest name a key takes.
 const KEY_NAME: usize = 100;
 
-/// How a poll of a sign-in ended.
 enum Answer {
     Signed(DeviceToken),
     Pending,
@@ -38,8 +36,7 @@ enum Answer {
 }
 
 /// Sign in to `host` and keep the credential as context `name`. With `device`
-/// it is an agent key named `key`, or after this computer, and nothing waits:
-/// the first run asks and a run after the approval finishes.
+/// it is an agent key named `key`, or after this computer.
 pub fn run(name: &str, host: &str, device: bool, key: Option<&str>) -> Result<()> {
     context::reserved(name)?;
     let host = host.trim_end_matches('/');
@@ -65,7 +62,6 @@ pub fn run(name: &str, host: &str, device: bool, key: Option<&str>) -> Result<()
     }
 }
 
-/// Finish the sign-in pending as context `name`, or ask for one.
 fn computer_key(name: &str, host: &str, key: Option<&str>) -> Result<()> {
     if signed_in(name, host)? {
         return Ok(());
@@ -141,7 +137,6 @@ fn show(asked: &DeviceAuthorization, minutes: i64) {
     );
 }
 
-/// Print `pending`'s link for the person, and the command that finishes it.
 fn hand_over(name: &str, pending: &Pending) {
     show(&pending.asked, (pending.expires_at - now() + 59) / 60);
     println!("{}", pending.asked.verification_uri_complete);
